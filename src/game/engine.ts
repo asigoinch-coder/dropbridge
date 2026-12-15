@@ -276,7 +276,40 @@ export class LastBridgeEngine {
   private campaign: CampaignSave;
   private readonly previewPlanet: PlanetId | null = null;
   private readonly previewPlanetIdx: number = -1;
-  private readonly previewAutoplay: boolean = false;
+  private previewAutoplay: boolean = false;
+  private qaCampaign = false;
+  private qaFinished = false;
+  private qaMatchGameSec = 0;
+  private qaLastRenderMs = 0;
+  private qaTimerId: number | null = null;
+  private qaStats = {
+    matches: 0,
+    wins: 0,
+    losses: 0,
+    defensesWon: 0,
+    defensesLost: 0,
+    consecutiveLosses: 0,
+    maxConsecutiveLosses: 0,
+    adsUsed: 0,
+    stalls: 0,
+    walls: [] as Array<{
+      planet: string;
+      zone: number;
+      city: string;
+      streak: number;
+      upgrades: number[];
+    }>,
+    planetStats: CAMPAIGN_PLANETS.map((p) => ({
+      id: p.id,
+      name: p.name,
+      matches: 0,
+      wins: 0,
+      losses: 0,
+      defensesWon: 0,
+      defensesLost: 0,
+      adsUsed: 0
+    }))
+  };
   private autoplayThinkTimer = 0;
   private autoplayDesiredX = 0;
   private readonly isDevMode =
@@ -409,7 +442,20 @@ export class LastBridgeEngine {
     this.meta = loadMeta();
     this.campaign = loadCampaign();
     const params = new URLSearchParams(window.location.search);
-    this.previewAutoplay = params.get('previewAutoplay') === '1';
+    this.qaCampaign = this.isDevMode && params.get('qaCampaign') === '1';
+    this.previewAutoplay = this.qaCampaign || params.get('previewAutoplay') === '1';
+    if (this.qaCampaign) {
+      this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
+      this.campaign = {
+        conqueredCities: [],
+        defendedZones: [],
+        underAttackZoneId: null,
+        selectedPlanetIndex: 0,
+        selectedRegionIndex: 0,
+        selectedTerritoryIndex: 0,
+        selectedCityIndex: 0
+      };
+    }
     const rawPreview = params.get('previewPlanet');
     const previewIdx = CAMPAIGN_PLANETS.findIndex((p) => p.id === rawPreview);
     if (previewIdx >= 0) {
@@ -958,7 +1004,7 @@ export class LastBridgeEngine {
   }
 
   private flushTelemetry(outcome: 'victory' | 'gameover'): void {
-    if (!this.isDevMode || !this.telemetry.active) return;
+    if (!this.isDevMode || !this.telemetry.active || this.qaCampaign) return;
     this.telemetry.active = false;
     const now = performance.now();
     const planet = this.getCurrentPlanet();
@@ -1711,18 +1757,11 @@ export class LastBridgeEngine {
     this.scene.add(rig.root);
     this.bossRig = rig;
 
-    const stats = WEAPON_CONFIGS[this.weapon];
-    const effectivePower = Math.pow(Math.max(1, this.squadCount), 0.72);
-    const estDps =
-      (stats.damage *
-        stats.pellets *
-        effectivePower *
-        getEffectiveDamageMult(this.meta) *
-        this.bonusDamageMult) /
-      (stats.fireInterval / getEffectiveFireRateMult(this.meta));
     const globalCity = this.getGlobalCityNumber();
-    const baseBossHp = 820 + zone.level * 820 + globalCity * 240;
-    this.bossMaxHp = Math.round(Math.max(1450, baseBossHp * 1.05 + estDps * 1.65));
+    const planetIdx = this.campaign.selectedPlanetIndex;
+    this.bossMaxHp = Math.round(
+      1400 + zone.level * 1050 + globalCity * 580 + planetIdx * 1200
+    );
     this.bossHp = this.bossMaxHp;
     this.bossHitFlash = 0;
     this.bossFireTimer = 0.55;
@@ -1740,9 +1779,9 @@ export class LastBridgeEngine {
 
   private fireBossWeapon(): void {
     const zone = this.getCurrentRegion();
-    const shotCount = zone.level >= 4 ? 5 : zone.level >= 3 ? 4 : 3;
-    const speed = 18.5 + zone.level * 1.4;
-    const spreadStep = shotCount % 2 === 1 ? 0.18 : 0.16;
+    const shotCount = zone.level >= 5 ? 4 : zone.level >= 3 ? 3 : 2;
+    const speed = 15.5 + zone.level * 1.1;
+    const spreadStep = shotCount === 4 ? 0.22 : shotCount === 3 ? 0.24 : 0.22;
 
     const enemyCol = this.getPlanetEnemyColor();
     for (let i = 0; i < shotCount; i++) {
@@ -1763,7 +1802,7 @@ export class LastBridgeEngine {
         z: this.bossZ + 1.5,
         vx: Math.sin(baseAngle) * speed,
         vz: Math.cos(baseAngle) * speed,
-        blastRadius: 1.45,
+        blastRadius: 1.12,
         life: 2.2
       });
     }
@@ -1813,7 +1852,7 @@ export class LastBridgeEngine {
 
       this.bossFireTimer -= dt;
       if (this.bossFireTimer <= 0) {
-        this.bossFireTimer = Math.max(0.62, 1.08 - zone.level * 0.09);
+        this.bossFireTimer = Math.max(0.88, 1.32 - zone.level * 0.085);
         this.fireBossWeapon();
       }
     }
@@ -3343,22 +3382,184 @@ export class LastBridgeEngine {
     });
   }
 
-  private loop = (now: number): void => {
-    this.rafId = requestAnimationFrame(this.loop);
-    if (this.status === 'menu') {
-      this.lastFrameTime = now;
+  private postCampaignQa(payload: Record<string, unknown>): void {
+    if (!this.isDevMode || !this.qaCampaign) return;
+    fetch('/__campaign_qa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timestamp: new Date().toISOString(), ...payload }),
+      keepalive: true
+    }).catch(() => {});
+  }
+
+  private handleQaCampaignMatchEnd(): void {
+    if (!this.qaCampaign || this.qaFinished) return;
+    const planetIdx = this.campaign.selectedPlanetIndex;
+    const region = this.getCurrentRegion();
+    const city = this.getCurrentCity();
+    const pStat = this.qaStats.planetStats[planetIdx];
+    const isDefenseMatch =
+      this.lastOutcomeKind === 'defense_win' || this.lastOutcomeKind === 'defense_loss';
+
+    this.qaStats.matches += 1;
+    pStat.matches += 1;
+
+    // Spend earned coins greedily on cheapest upgrade (human-style balancing)
+    const upgradeKeys: UpgradeKey[] = ['squad', 'damage', 'fireRate'];
+    let bought = true;
+    while (bought) {
+      bought = false;
+      let bestKey: UpgradeKey = 'squad';
+      let bestCost = Infinity;
+      for (const k of upgradeKeys) {
+        const c = getUpgradeCost(k, this.meta);
+        if (c < bestCost) {
+          bestCost = c;
+          bestKey = k;
+        }
+      }
+      if (this.meta.coins >= bestCost) {
+        bought = this.buyUpgrade(bestKey);
+      }
+    }
+
+    if (this.status === 'gameover') {
+      this.qaStats.losses += 1;
+      pStat.losses += 1;
+      if (isDefenseMatch) {
+        this.qaStats.defensesLost += 1;
+        pStat.defensesLost += 1;
+      }
+      this.qaStats.consecutiveLosses += 1;
+      if (this.qaStats.consecutiveLosses > this.qaStats.maxConsecutiveLosses) {
+        this.qaStats.maxConsecutiveLosses = this.qaStats.consecutiveLosses;
+      }
+      if (this.qaStats.consecutiveLosses === 3) {
+        this.postCampaignQa({
+          event: 'DIFFICULTY_SPIKE',
+          planet: pStat.id,
+          zone: region.index + 1,
+          zoneLevel: region.level,
+          city: city.name,
+          mode: isDefenseMatch ? 'defense' : 'city',
+          streak: 3,
+          upgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel],
+          coins: this.meta.coins,
+          match: this.qaStats.matches
+        });
+      }
+      if (this.qaStats.consecutiveLosses >= 6) {
+        const wallEntry = {
+          planet: pStat.id,
+          zone: region.index + 1,
+          city: city.name,
+          streak: this.qaStats.consecutiveLosses,
+          upgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel]
+        };
+        this.qaStats.walls.push(wallEntry);
+        this.postCampaignQa({
+          event: 'HARD_WALL',
+          ...wallEntry,
+          zoneLevel: region.level,
+          mode: isDefenseMatch ? 'defense' : 'city',
+          coins: this.meta.coins,
+          match: this.qaStats.matches
+        });
+        const lowestKey: UpgradeKey =
+          this.meta.startSquadLevel <= this.meta.damageLevel &&
+          this.meta.startSquadLevel <= this.meta.fireRateLevel
+            ? 'squad'
+            : this.meta.damageLevel <= this.meta.fireRateLevel
+              ? 'damage'
+              : 'fireRate';
+        this.grantAdUpgrade(lowestKey);
+        this.qaStats.adsUsed += 1;
+        pStat.adsUsed += 1;
+        this.qaStats.consecutiveLosses = 3;
+      }
+      this.qaMatchGameSec = 0;
+      this.startCity();
       return;
     }
 
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
-    this.lastFrameTime = now;
+    // Victory
+    this.qaStats.wins += 1;
+    pStat.wins += 1;
+    this.qaStats.consecutiveLosses = 0;
+
+    if (isDefenseMatch) {
+      this.qaStats.defensesWon += 1;
+      pStat.defensesWon += 1;
+      this.postCampaignQa({
+        event: 'DEFENSE_CLEARED',
+        planet: pStat.id,
+        zone: region.index + 1,
+        zoneLevel: region.level,
+        matches: this.qaStats.matches,
+        upgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel],
+        coins: this.meta.coins
+      });
+      if (
+        isPlanetConquered(
+          CAMPAIGN_PLANETS[planetIdx],
+          this.campaign.conqueredCities,
+          this.campaign.defendedZones
+        )
+      ) {
+        this.postCampaignQa({
+          event: 'PLANET_CLEARED',
+          planet: pStat.id,
+          planetStats: { ...pStat },
+          totalMatches: this.qaStats.matches,
+          upgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel],
+          coins: this.meta.coins
+        });
+      }
+    }
+
+    if (this.campaign.underAttackZoneId) {
+      this.qaMatchGameSec = 0;
+      this.startDefense();
+      return;
+    }
+
+    const allConquered = CAMPAIGN_PLANETS.every((p) =>
+      isPlanetConquered(p, this.campaign.conqueredCities, this.campaign.defendedZones)
+    );
+    if (allConquered) {
+      this.qaFinished = true;
+      this.qaMatchGameSec = 0;
+      this.postCampaignQa({
+        event: 'CAMPAIGN_COMPLETE',
+        ...this.qaStats,
+        finalUpgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel],
+        finalCoins: this.meta.coins
+      });
+      this.emitHud();
+      return;
+    }
+
+    this.qaMatchGameSec = 0;
+    this.returnToMap();
+    this.startCity();
+  }
+
+  private stepSimulation(dt: number): void {
     this.animClock += dt;
     this.env.updateAmbient(dt);
     if (this.previewAutoplay) {
       this.updateHumanAutoplay(dt);
     }
 
-    if (this.isDevMode && this.telemetry.active && (this.status === 'playing' || this.status === 'boss' || this.status === 'siege' || this.status === 'defense')) {
+    if (
+      this.isDevMode &&
+      !this.qaCampaign &&
+      this.telemetry.active &&
+      (this.status === 'playing' ||
+        this.status === 'boss' ||
+        this.status === 'siege' ||
+        this.status === 'defense')
+    ) {
       if (this.status === 'siege' || this.status === 'defense') {
         this.telemetry.siegeEnergySum += this.energy;
         this.telemetry.siegeEnergySamples += 1;
@@ -3369,7 +3570,7 @@ export class LastBridgeEngine {
       this.telemetry.sampleTimer += dt;
       if (this.telemetry.sampleTimer >= 0.5 && this.telemetry.trace.length < 180) {
         this.telemetry.sampleTimer = 0;
-        const elapsed = Number(((now - this.telemetry.runStartMs) / 1000).toFixed(1));
+        const elapsed = Number(((performance.now() - this.telemetry.runStartMs) / 1000).toFixed(1));
         this.telemetry.trace.push({
           t: elapsed,
           s: this.status,
@@ -3445,8 +3646,6 @@ export class LastBridgeEngine {
         this.camera.position.x += (this.playerX * 0.2 - this.camera.position.x) * Math.min(1, dt * 6);
         this.camera.position.y = RUNNER_CAM_POS.y;
       }
-
-      this.emitHud();
     } else if (this.status === 'boss') {
       this.updateBossDuel(dt);
       this.vfx.update(dt);
@@ -3455,8 +3654,6 @@ export class LastBridgeEngine {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0) this.toastText = null;
       }
-
-      this.emitHud();
     } else if (this.status === 'transition') {
       this.updateTransition(dt);
       this.vfx.update(dt);
@@ -3465,8 +3662,6 @@ export class LastBridgeEngine {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0) this.toastText = null;
       }
-
-      this.emitHud();
     } else if (this.status === 'siege' || this.status === 'defense') {
       this.updateSiege(dt);
       this.vfx.update(dt);
@@ -3475,17 +3670,94 @@ export class LastBridgeEngine {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0) this.toastText = null;
       }
-
-      this.emitHud();
     } else {
       this.vfx.update(dt);
     }
+  }
 
+  private loop = (now: number): void => {
+    if (this.qaCampaign) {
+      this.lastFrameTime = now;
+      if (!this.assetsReady) {
+        this.qaTimerId = window.setTimeout(() => this.loop(performance.now()), 16);
+        return;
+      }
+      if (this.status === 'menu' && !this.qaFinished) {
+        this.qaMatchGameSec = 0;
+        this.startCity();
+      }
+      const frameStart = performance.now();
+      let substeps = 0;
+      while (!this.qaFinished && substeps < 4800 && performance.now() - frameStart < 110) {
+        if (
+          this.status === 'playing' ||
+          this.status === 'boss' ||
+          this.status === 'transition' ||
+          this.status === 'siege' ||
+          this.status === 'defense'
+        ) {
+          this.stepSimulation(1 / 60);
+          this.qaMatchGameSec += 1 / 60;
+          substeps++;
+          if (this.qaMatchGameSec > 180) {
+            this.qaStats.stalls += 1;
+            const region = this.getCurrentRegion();
+            const city = this.getCurrentCity();
+            this.postCampaignQa({
+              event: 'TIMEOUT_STALL',
+              planet: this.getCurrentPlanet().id,
+              zone: region.index + 1,
+              city: city.name,
+              status: this.status,
+              match: this.qaStats.matches + 1
+            });
+            this.triggerGameOver();
+          }
+        } else if (this.status === 'victory' || this.status === 'gameover') {
+          this.handleQaCampaignMatchEnd();
+        } else {
+          break;
+        }
+      }
+      if (this.qaFinished || now - this.qaLastRenderMs >= 2000) {
+        this.qaLastRenderMs = now;
+        this.emitHud();
+        this.composer.render();
+      }
+      if (!this.qaFinished) {
+        this.qaTimerId = window.setTimeout(() => this.loop(performance.now()), 4);
+      }
+      return;
+    }
+
+    this.rafId = requestAnimationFrame(this.loop);
+
+    if (this.status === 'menu') {
+      this.lastFrameTime = now;
+      return;
+    }
+
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+    this.lastFrameTime = now;
+    this.stepSimulation(dt);
+    if (
+      this.status === 'playing' ||
+      this.status === 'boss' ||
+      this.status === 'transition' ||
+      this.status === 'siege' ||
+      this.status === 'defense'
+    ) {
+      this.emitHud();
+    }
     this.composer.render();
   };
 
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
+    if (this.qaTimerId !== null) {
+      clearTimeout(this.qaTimerId);
+      this.qaTimerId = null;
+    }
     this.composer.dispose();
     this.env.dispose();
     this.renderer.dispose();

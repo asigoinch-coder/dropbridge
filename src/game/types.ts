@@ -163,7 +163,7 @@ export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
       : key === 'damage'
         ? meta.damageLevel
         : meta.fireRateLevel;
-  return Math.round(55 + lvl * 50 + Math.pow(lvl, 2.16) * 14);
+  return Math.round(55 + lvl * 45 + Math.pow(lvl, 1.95) * 12);
 }
 
 export function getAdCoinsReward(meta: MetaUpgrades): number {
