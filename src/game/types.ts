@@ -1,0 +1,287 @@
+import type { PlanetId } from './campaign';
+
+export type WeaponKind =
+  | 'rifle'
+  | 'twin'
+  | 'shotgun'
+  | 'minigun'
+  | 'moto'
+  | 'laser';
+
+export type GateOp = 'add' | 'sub' | 'mul' | 'div';
+
+export type BarrelReward =
+  | { kind: 'weapon'; weapon: WeaponKind; label: string }
+  | { kind: 'squad'; amount: number; label: string };
+
+export interface GateSpec {
+  op: GateOp;
+  value: number;
+  shootable?: boolean;
+}
+
+export interface BarrelSpec {
+  x: number;
+  hp: number;
+  reward: BarrelReward;
+}
+
+export interface EnemyGroupSpec {
+  x: number;
+  count: number;
+  hp: number;
+  spread?: number;
+}
+
+export type TrapKind =
+  | 'laserBar'
+  | 'sawBlade'
+  | 'mineCluster'
+  | 'cryoField'
+  | 'lavaVent'
+  | 'lavaPit'
+  | 'plasmaArc'
+  | 'spinningLaser'
+  | 'swingingAxe';
+
+export interface TrapSpec {
+  kind: TrapKind;
+  x: number;
+  width?: number;
+  speedX?: number;
+  rangeX?: number;
+  damage: number;
+}
+
+export type LevelEvent =
+  | {
+      atDistance: number;
+      type: 'gatePair';
+      left: GateSpec;
+      right: GateSpec;
+    }
+  | {
+      atDistance: number;
+      type: 'barrelRow';
+      barrels: BarrelSpec[];
+    }
+  | {
+      atDistance: number;
+      type: 'enemyWave';
+      groups: EnemyGroupSpec[];
+    }
+  | {
+      atDistance: number;
+      type: 'trapRow';
+      traps: TrapSpec[];
+    }
+  | {
+      atDistance: number;
+      type: 'boss';
+      hp: number;
+      speed: number;
+    };
+
+export interface LevelDefinition {
+  level: number;
+  totalDistance: number;
+  scrollSpeed: number;
+  events: LevelEvent[];
+}
+
+export type GameStatus =
+  | 'menu'
+  | 'playing'
+  | 'boss'
+  | 'transition'
+  | 'siege'
+  | 'defense'
+  | 'victory'
+  | 'gameover';
+
+export type UpgradeKey = 'squad' | 'damage' | 'fireRate';
+
+export interface MetaUpgrades {
+  coins: number;
+  startSquadLevel: number;
+  damageLevel: number;
+  fireRateLevel: number;
+}
+
+export interface HudSnapshot {
+  status: GameStatus;
+  assetsReady: boolean;
+  previewPlanet: PlanetId | null;
+  level: number;
+  unlockedLevel: number;
+  planetIndex: number;
+  planetName: string;
+  planetSubtitle: string;
+  planetLore: string;
+  regionIndex: number;
+  regionLevel: number;
+  regionName: string;
+  regionDescription: string;
+  territoryIndex: number;
+  territoryName: string;
+  territoryDescription: string;
+  cityIndex: number;
+  cityName: string;
+  cityBriefing: string;
+  isCitadel: boolean;
+  conqueredCities: string[];
+  defendedZones: string[];
+  underAttackZoneId: string | null;
+  underAttackZoneName: string | null;
+  isDefenseMode: boolean;
+  defenseEnemiesLeft: number;
+  defenseEnemiesTotal: number;
+  lastOutcomeKind: 'city' | 'citadel' | 'defense_win' | 'defense_loss' | 'runner_loss';
+  squadCount: number;
+  weaponLabel: string;
+  progress: number;
+  bossHp: number;
+  bossMaxHp: number;
+  energy: number;
+  maxEnergy: number;
+  vanguardHp: number;
+  vanguardMaxHp: number;
+  bastionHp: number;
+  bastionMaxHp: number;
+  score: number;
+  coins: number;
+  combo: number;
+  meta: MetaUpgrades;
+  muted: boolean;
+  toast: string | null;
+}
+
+export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
+  const lvl =
+    key === 'squad'
+      ? meta.startSquadLevel
+      : key === 'damage'
+        ? meta.damageLevel
+        : meta.fireRateLevel;
+  return Math.round(55 + lvl * 50 + Math.pow(lvl, 2.16) * 14);
+}
+
+export function getAdCoinsReward(meta: MetaUpgrades): number {
+  const minCost = Math.min(
+    getUpgradeCost('squad', meta),
+    getUpgradeCost('damage', meta),
+    getUpgradeCost('fireRate', meta)
+  );
+  return Math.max(120, Math.round((minCost * 0.6) / 10) * 10);
+}
+
+export function getEffectiveStartSquad(meta: MetaUpgrades): number {
+  return Math.min(
+    28,
+    1 + Math.min(4, meta.startSquadLevel) + Math.floor(Math.max(0, meta.startSquadLevel - 4) / 2)
+  );
+}
+
+export function getEffectiveDamageMult(meta: MetaUpgrades): number {
+  return (
+    1 +
+    Math.min(8, meta.damageLevel) * 0.075 +
+    Math.max(0, meta.damageLevel - 8) * 0.054
+  );
+}
+
+export function getEffectiveFireRateMult(meta: MetaUpgrades): number {
+  return (
+    1 +
+    Math.min(8, meta.fireRateLevel) * 0.05 +
+    Math.max(0, meta.fireRateLevel - 8) * 0.031
+  );
+}
+
+export interface WeaponStats {
+  tier: number;
+  label: string;
+  fireInterval: number;
+  damage: number;
+  pellets: number;
+  spreadAngle: number;
+  bulletSpeed: number;
+  pierce: number;
+  color: number;
+  mountedMoto: boolean;
+}
+
+export const WEAPON_CONFIGS: Record<WeaponKind, WeaponStats> = {
+  rifle: {
+    tier: 1,
+    label: 'RIFLE DE PULSO',
+    fireInterval: 0.175,
+    damage: 8,
+    pellets: 1,
+    spreadAngle: 0,
+    bulletSpeed: 56,
+    pierce: 1,
+    color: 0x67e8ff,
+    mountedMoto: false
+  },
+  twin: {
+    tier: 2,
+    label: 'DOBLE PULSO',
+    fireInterval: 0.17,
+    damage: 5.5,
+    pellets: 2,
+    spreadAngle: 0.03,
+    bulletSpeed: 60,
+    pierce: 1,
+    color: 0x7df9ff,
+    mountedMoto: false
+  },
+  shotgun: {
+    tier: 3,
+    label: 'ESCOPETA IÓNICA',
+    fireInterval: 0.24,
+    damage: 6.5,
+    pellets: 3,
+    spreadAngle: 0.11,
+    bulletSpeed: 54,
+    pierce: 1,
+    color: 0xffe066,
+    mountedMoto: false
+  },
+  moto: {
+    tier: 4,
+    label: 'MOTO INTERCEPTORA',
+    fireInterval: 0.14,
+    damage: 6.5,
+    pellets: 2,
+    spreadAngle: 0.025,
+    bulletSpeed: 66,
+    pierce: 1,
+    color: 0x38bdf8,
+    mountedMoto: true
+  },
+  minigun: {
+    tier: 5,
+    label: 'CAÑÓN ROTATIVO',
+    fireInterval: 0.075,
+    damage: 8.0,
+    pellets: 1,
+    spreadAngle: 0.035,
+    bulletSpeed: 68,
+    pierce: 1,
+    color: 0xfef08a,
+    mountedMoto: false
+  },
+  laser: {
+    tier: 6,
+    label: 'LÁSER DE PLASMA',
+    fireInterval: 0.14,
+    damage: 8.5,
+    pellets: 2,
+    spreadAngle: 0.015,
+    bulletSpeed: 78,
+    pierce: 2,
+    color: 0xc084fc,
+    mountedMoto: true
+  }
+};

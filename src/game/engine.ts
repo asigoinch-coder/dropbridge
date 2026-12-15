@@ -1,0 +1,3493 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import {
+  instantiateAnimatedRig,
+  loadGameAssets,
+  type AnimatedRig,
+  type LoadedAssets
+} from './assets';
+import { SoundController } from './audio';
+import {
+  CAMPAIGN_PLANETS,
+  getZoneCapitalCity,
+  isDistrictUnlocked,
+  isPlanetConquered,
+  isPlanetUnlocked as isCampaignPlanetUnlocked,
+  isTerritoryConquered,
+  isZoneConquered,
+  isZoneUnlocked,
+  SIEGE_UNITS,
+  type CityDef,
+  type PlanetDef,
+  type PlanetId,
+  type RegionDef,
+  type SiegeUnitKind,
+  type TerritoryDef
+} from './campaign';
+import { getZoneRunnerLevel } from './levels';
+import {
+  createBarrelMesh,
+  createBastionMesh,
+  createContactShadow,
+  createDefenseFortressMesh,
+  createEnvironment,
+  createGateMesh,
+  createMotorcycleMesh,
+  createOutpostBarricadeMesh,
+  createTrapMesh,
+  isGatePositive,
+  type BarrelVisual,
+  type BastionVisual,
+  type DefenseFortressVisual,
+  type EnvironmentRig,
+  type GateVisual,
+  type MotorcycleRig,
+  type TrapVisual
+} from './meshes';
+import {
+  getAdCoinsReward,
+  getEffectiveDamageMult,
+  getEffectiveFireRateMult,
+  getEffectiveStartSquad,
+  getUpgradeCost,
+  WEAPON_CONFIGS,
+  type BarrelReward,
+  type GameStatus,
+  type GateOp,
+  type HudSnapshot,
+  type LevelDefinition,
+  type MetaUpgrades,
+  type TrapKind,
+  type UpgradeKey,
+  type WeaponKind
+} from './types';
+import { VfxManager } from './vfx';
+
+const STORAGE_META_KEY = 'lastbridge_meta_v2';
+const STORAGE_CAMPAIGN_KEY = 'lastbridge_campaign_v3';
+const MAX_VISIBLE_SOLDIERS = 24;
+const PLAYER_Z = 2.6;
+const SPAWN_Z = -105;
+const SPAWN_LEAD = 43;
+const BULLET_MAX_Z = PLAYER_Z - 48;
+const ROAD_LIMIT_X = 3.95;
+
+const RUNNER_CAM_POS = new THREE.Vector3(0, 8.6, 11.4);
+const RUNNER_CAM_LOOK = new THREE.Vector3(0, 1.15, -6.0);
+const BOSS_CAM_POS = new THREE.Vector3(0, 8.8, 13.8);
+const BOSS_CAM_LOOK = new THREE.Vector3(0, 2.2, -10.5);
+const SIEGE_CAM_POS = new THREE.Vector3(0, 10.4, 15.0);
+const SIEGE_CAM_LOOK = new THREE.Vector3(0, 2.2, -11.0);
+const DEFENSE_CAM_POS = new THREE.Vector3(0, 11.2, 18.2);
+const DEFENSE_CAM_LOOK = new THREE.Vector3(0, 1.2, -9.0);
+
+const BASTION_Z = -17.5;
+const OUTPOST_Z = 4.6;
+const DEFENSE_WALL_Z = 2.4;
+const DEFENSE_SPAWN_Z = -31.5;
+
+interface ActiveBullet {
+  group: THREE.Group;
+  vx: number;
+  vz: number;
+  damage: number;
+  pierceLeft: number;
+  color: number;
+  hitIds: Set<number>;
+  life: number;
+}
+
+interface ActiveBarrel {
+  id: number;
+  x: number;
+  z: number;
+  hp: number;
+  reward: BarrelReward;
+  visual: BarrelVisual;
+  squish: number;
+}
+
+interface ActiveGate {
+  id: number;
+  rowId: number;
+  x: number;
+  z: number;
+  op: GateOp;
+  value: number;
+  shootable: boolean;
+  hitAccumulator: number;
+  visual: GateVisual;
+  consumed: boolean;
+}
+
+interface ActiveEnemy {
+  id: number;
+  rig: AnimatedRig;
+  x: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  chargeSpeed: number;
+  radius: number;
+  hitFlash: number;
+}
+
+interface SiegeUnitEntity {
+  id: number;
+  side: 'ally' | 'enemy';
+  kind: SiegeUnitKind | 'droid' | 'mech';
+  rig: AnimatedRig;
+  motoRig: MotorcycleRig | null;
+  x: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  range: number;
+  speed: number;
+  fireInterval: number;
+  fireTimer: number;
+  color: number;
+  hitFlash: number;
+}
+
+interface ActiveTrap {
+  id: number;
+  kind: TrapKind;
+  baseX: number;
+  x: number;
+  z: number;
+  width: number;
+  speedX: number;
+  rangeX: number;
+  phase: number;
+  damage: number;
+  visual: TrapVisual;
+  triggered: boolean;
+}
+
+interface BossProjectile {
+  group: THREE.Group;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  blastRadius: number;
+  life: number;
+}
+
+interface SiegeBolt {
+  group: THREE.Group;
+  side: 'ally' | 'enemy';
+  vx: number;
+  vy?: number;
+  vz: number;
+  damage: number;
+  splashRadius?: number;
+  color: number;
+  life: number;
+}
+
+interface CampaignSave {
+  conqueredCities: string[];
+  defendedZones: string[];
+  underAttackZoneId: string | null;
+  selectedPlanetIndex: number;
+  selectedRegionIndex: number;
+  selectedTerritoryIndex: number;
+  selectedCityIndex: number;
+}
+
+function loadMeta(): MetaUpgrades {
+  try {
+    localStorage.removeItem('lastbridge_meta_v1');
+    const raw = localStorage.getItem(STORAGE_META_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<MetaUpgrades>;
+      return {
+        coins: Math.max(0, Number(parsed.coins) || 0),
+        startSquadLevel: Math.max(0, Number(parsed.startSquadLevel) || 0),
+        damageLevel: Math.max(0, Number(parsed.damageLevel) || 0),
+        fireRateLevel: Math.max(0, Number(parsed.fireRateLevel) || 0)
+      };
+    }
+  } catch {
+    // Ignore storage parse failure
+  }
+  return { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
+}
+
+function loadCampaign(): CampaignSave {
+  try {
+    localStorage.removeItem('lastbridge_campaign_v2');
+    const raw = localStorage.getItem(STORAGE_CAMPAIGN_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CampaignSave>;
+      return {
+        conqueredCities: Array.isArray(parsed.conqueredCities)
+          ? parsed.conqueredCities.filter((x): x is string => typeof x === 'string')
+          : [],
+        defendedZones: Array.isArray(parsed.defendedZones)
+          ? parsed.defendedZones.filter((x): x is string => typeof x === 'string')
+          : [],
+        underAttackZoneId: typeof parsed.underAttackZoneId === 'string' ? parsed.underAttackZoneId : null,
+        selectedPlanetIndex: Math.max(
+          0,
+          Math.min(CAMPAIGN_PLANETS.length - 1, Number(parsed.selectedPlanetIndex) || 0)
+        ),
+        selectedRegionIndex: Math.max(0, Math.min(11, Number(parsed.selectedRegionIndex) || 0)),
+        selectedTerritoryIndex: Math.max(0, Math.min(5, Number(parsed.selectedTerritoryIndex) || 0)),
+        selectedCityIndex: Math.max(0, Math.min(2, Number(parsed.selectedCityIndex) || 0))
+      };
+    }
+  } catch {
+    // Ignore
+  }
+  return {
+    conqueredCities: [],
+    defendedZones: [],
+    underAttackZoneId: null,
+    selectedPlanetIndex: 0,
+    selectedRegionIndex: 0,
+    selectedTerritoryIndex: 0,
+    selectedCityIndex: 0
+  };
+}
+
+export class LastBridgeEngine {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly composer: EffectComposer;
+  private readonly bloomPass: UnrealBloomPass;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly camLookAt = RUNNER_CAM_LOOK.clone();
+  private readonly env: EnvironmentRig;
+  private readonly vfx: VfxManager;
+  public readonly sound = new SoundController();
+
+  private assets: LoadedAssets | null = null;
+  private assetsReady = false;
+
+  private status: GameStatus = 'menu';
+  private campaign: CampaignSave;
+  private readonly previewPlanet: PlanetId | null = null;
+  private readonly previewPlanetIdx: number = -1;
+  private readonly previewAutoplay: boolean = false;
+  private autoplayThinkTimer = 0;
+  private autoplayDesiredX = 0;
+  private readonly isDevMode =
+    (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV === true;
+  private telemetry = {
+    active: false,
+    mode: 'city' as 'city' | 'defense',
+    runStartMs: 0,
+    runnerEndMs: 0,
+    bossStartMs: 0,
+    siegeStartMs: 0,
+    barrelsBroken: 0,
+    weaponsCollected: [] as string[],
+    positiveGatesTaken: 0,
+    negativeGatesTaken: 0,
+    trapsHit: {} as Record<string, number>,
+    bossHitsTaken: 0,
+    runnerEndSquad: 0,
+    siegeDeployedOrder: [] as string[],
+    siegeEnergySum: 0,
+    siegeEnergySamples: 0,
+    siegeEnergyCappedSec: 0,
+    sampleTimer: 0,
+    trace: [] as Array<{ t: number; s: string; x: number; sq: number; e?: number }>
+  };
+  private cryoSlowTimer = 0;
+  private levelDef: LevelDefinition;
+  private nextEventIndex = 0;
+  private distanceTraveled = 0;
+  private score = 0;
+  private combo = 0;
+  private comboTimer = 0;
+  private meta: MetaUpgrades;
+
+  private squadGroup = new THREE.Group();
+  private soldierPool: AnimatedRig[] = [];
+  private soldierPosX: number[] = new Array(MAX_VISIBLE_SOLDIERS).fill(0);
+  private soldierPosZ: number[] = new Array(MAX_VISIBLE_SOLDIERS).fill(0);
+  private soldierVelX: number[] = new Array(MAX_VISIBLE_SOLDIERS).fill(0);
+  private soldierInvuln: number[] = new Array(MAX_VISIBLE_SOLDIERS).fill(0);
+  private motoMount: MotorcycleRig;
+  private squadBadgeSprite: THREE.Sprite;
+  private squadBadgeCanvas: HTMLCanvasElement;
+  private squadBadgeTex: THREE.CanvasTexture;
+  private lastBadgeCount = -1;
+
+  private squadCount = 1;
+  private playerX = 0;
+  private targetX = 0;
+  private weapon: WeaponKind = 'rifle';
+  private bonusDamageMult = 1;
+  private fireTimer = 0;
+  private animClock = 0;
+  private shakeTime = 0;
+  private toastText: string | null = null;
+  private toastTimer = 0;
+
+  private transitionStage: 'exit_horizon' | 'to_siege_cam' = 'exit_horizon';
+  private transitionTimer = 0;
+  private siegeArrivalQueue: Array<{
+    unit: SiegeUnitEntity;
+    startZ: number;
+    targetZ: number;
+  }> = [];
+
+  private bullets: ActiveBullet[] = [];
+  private barrels: ActiveBarrel[] = [];
+  private gates: ActiveGate[] = [];
+  private enemies: ActiveEnemy[] = [];
+  private traps: ActiveTrap[] = [];
+
+  private bossRig: AnimatedRig | null = null;
+  private bossX = 0;
+  private bossZ = -14.5;
+  private bossHp = 0;
+  private bossMaxHp = 0;
+  private bossHitFlash = 0;
+  private bossFireTimer = 1.4;
+  private bossBolts: BossProjectile[] = [];
+
+  private siegeUnits: SiegeUnitEntity[] = [];
+  private siegeBolts: SiegeBolt[] = [];
+  private bastionVisual: BastionVisual | null = null;
+  private defenseFortressVisual: DefenseFortressVisual | null = null;
+  private outpostVisual: THREE.Group | null = null;
+  private fortressTurretTimer = 0;
+  private energy = 0;
+  private readonly maxEnergy = 10;
+  private vanguardHp = 350;
+  private vanguardMaxHp = 350;
+  private bastionHp = 500;
+  private bastionMaxHp = 500;
+  private siegeEnemyTimer = 1.2;
+  private siegeWaveCounter = 0;
+  private citadelCannonTimer = 3.8;
+  private defenseZoneId: string | null = null;
+  private defenseEnemiesTotal = 0;
+  private defenseSpawned = 0;
+  private defenseKilled = 0;
+  private lastOutcomeKind: 'city' | 'citadel' | 'defense_win' | 'defense_loss' | 'runner_loss' = 'city';
+
+  private nextEntityId = 1;
+  private nextGateRowId = 1;
+
+  private bulletCoreGeo = new THREE.CylinderGeometry(0.02, 0.048, 1.35, 8);
+  private bulletGlowGeo = new THREE.CylinderGeometry(0.05, 0.13, 1.55, 8);
+  private citadelOrbGeo = new THREE.SphereGeometry(0.28, 10, 8);
+  private bossOrbGeo = new THREE.SphereGeometry(0.36, 12, 10);
+  private bulletCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  private glowMatCache = new Map<number, THREE.MeshBasicMaterial>();
+
+  private pointerActive = false;
+  private pointerLastClientX = 0;
+  private keys = { left: false, right: false };
+
+  private rafId = 0;
+  private lastFrameTime = 0;
+  private onHudUpdate: (snapshot: HudSnapshot) => void;
+  private onDamageFlash: () => void;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    onHudUpdate: (snapshot: HudSnapshot) => void,
+    onDamageFlash: () => void
+  ) {
+    this.canvas = canvas;
+    this.onHudUpdate = onHudUpdate;
+    this.onDamageFlash = onDamageFlash;
+
+    this.meta = loadMeta();
+    this.campaign = loadCampaign();
+    const params = new URLSearchParams(window.location.search);
+    this.previewAutoplay = params.get('previewAutoplay') === '1';
+    const rawPreview = params.get('previewPlanet');
+    const previewIdx = CAMPAIGN_PLANETS.findIndex((p) => p.id === rawPreview);
+    if (previewIdx >= 0) {
+      this.previewPlanet = CAMPAIGN_PLANETS[previewIdx].id;
+      this.previewPlanetIdx = previewIdx;
+      this.campaign.selectedPlanetIndex = previewIdx;
+      const previewZone = Number(params.get('previewZone'));
+      this.campaign.selectedRegionIndex =
+        Number.isFinite(previewZone) && previewZone >= 0 && previewZone < 12 ? previewZone : 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      const previewCity = Number(params.get('previewCity'));
+      this.campaign.selectedCityIndex =
+        Number.isFinite(previewCity) && previewCity >= 0 && previewCity <= 2 ? previewCity : 0;
+      const previewUpgrades = Number(params.get('previewUpgrades'));
+      if (Number.isFinite(previewUpgrades) && previewUpgrades >= 0) {
+        const lvl = Math.min(35, Math.floor(previewUpgrades));
+        this.meta.startSquadLevel = lvl;
+        this.meta.damageLevel = lvl;
+        this.meta.fireRateLevel = lvl;
+      }
+    }
+    this.ensureValidSelection();
+    this.levelDef = getZoneRunnerLevel(
+      this.getGlobalCityNumber(),
+      this.getCurrentCity(),
+      this.getCurrentRegion().level,
+      this.getCurrentPlanet().id
+    );
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.5, 160);
+    this.camera.position.copy(RUNNER_CAM_POS);
+    this.camera.lookAt(this.camLookAt);
+
+    this.env = createEnvironment(this.scene, this.renderer);
+    this.env.applyBiome(this.getCurrentPlanet().biome);
+    this.vfx = new VfxManager(this.scene);
+
+    const initW = Math.max(1, canvas.clientWidth || 450);
+    const initH = Math.max(1, canvas.clientHeight || 800);
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.34, 0.3, 0.85);
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
+
+    this.motoMount = createMotorcycleMesh();
+    this.motoMount.group.visible = false;
+    this.squadGroup.add(this.motoMount.group);
+
+    this.squadBadgeCanvas = document.createElement('canvas');
+    this.squadBadgeCanvas.width = 160;
+    this.squadBadgeCanvas.height = 80;
+    this.squadBadgeTex = new THREE.CanvasTexture(this.squadBadgeCanvas);
+    this.squadBadgeTex.colorSpace = THREE.SRGBColorSpace;
+    this.squadBadgeSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.squadBadgeTex, transparent: true, depthTest: false })
+    );
+    this.squadBadgeSprite.position.set(0, 2.7, 0);
+    this.squadBadgeSprite.scale.set(1.65, 0.82, 1);
+    this.squadGroup.add(this.squadBadgeSprite);
+
+    this.squadGroup.position.set(0, 0, PLAYER_Z);
+    this.scene.add(this.squadGroup);
+
+    this.bindInput();
+    this.resize();
+    this.emitHud();
+
+    void loadGameAssets().then((loaded) => {
+      this.assets = loaded;
+      for (let i = 0; i < MAX_VISIBLE_SOLDIERS; i++) {
+        const rig = instantiateAnimatedRig(loaded.marine, loaded.guns, 'player');
+        rig.root.add(createContactShadow(0.46));
+        rig.root.visible = false;
+        this.soldierPool.push(rig);
+        this.squadGroup.add(rig.root);
+      }
+      this.assetsReady = true;
+      this.emitHud();
+    });
+
+    this.lastFrameTime = performance.now();
+    this.loop(this.lastFrameTime);
+  }
+
+  private getCurrentPlanet(): PlanetDef {
+    return CAMPAIGN_PLANETS[this.campaign.selectedPlanetIndex] ?? CAMPAIGN_PLANETS[0];
+  }
+
+  private getCurrentRegion(): RegionDef {
+    const p = this.getCurrentPlanet();
+    return p.regions[this.campaign.selectedRegionIndex] ?? p.regions[0];
+  }
+
+  private getCurrentTerritory(): TerritoryDef {
+    const r = this.getCurrentRegion();
+    return r.territories[this.campaign.selectedTerritoryIndex] ?? r.territories[0];
+  }
+
+  private getCurrentCity(): CityDef {
+    const t = this.getCurrentTerritory();
+    return t.cities[this.campaign.selectedCityIndex] ?? t.cities[0];
+  }
+
+  private getGlobalCityNumber(): number {
+    const zone = this.getCurrentRegion();
+    return Math.min(
+      48,
+      Math.max(
+        1,
+        Math.round(
+          this.campaign.selectedPlanetIndex * 11 +
+            (zone.level - 1) * 2.2 +
+            this.campaign.selectedTerritoryIndex * 0.6 +
+            this.campaign.selectedCityIndex +
+            1
+        )
+      )
+    );
+  }
+
+  private getPlanetEnemyColor(): number {
+    const pid = this.getCurrentPlanet().id;
+    return pid === 'kryos'
+      ? 0x38bdf8
+      : pid === 'pyros'
+        ? 0xf97316
+        : pid === 'nexo'
+          ? 0xe879f9
+          : 0xef4444;
+  }
+
+  private isPlanetUnlocked(planetIdx: number): boolean {
+    if (this.previewPlanetIdx >= 0 && planetIdx === this.previewPlanetIdx) return true;
+    return isCampaignPlanetUnlocked(
+      planetIdx,
+      this.campaign.conqueredCities,
+      this.campaign.defendedZones
+    );
+  }
+
+  private isCityUnlocked(
+    planetIdx: number,
+    regionIdx: number,
+    territoryIdx: number,
+    cityIdx: number
+  ): boolean {
+    if (!this.isPlanetUnlocked(planetIdx)) return false;
+    if (this.previewPlanet !== null && planetIdx === this.previewPlanetIdx && territoryIdx === 0) {
+      return true;
+    }
+    const planet = CAMPAIGN_PLANETS[planetIdx];
+    if (!planet || !isZoneUnlocked(planet, regionIdx, this.campaign.conqueredCities)) return false;
+    const zone = planet.regions[regionIdx];
+    if (!zone || !isDistrictUnlocked(zone, territoryIdx, this.campaign.conqueredCities)) return false;
+    if (cityIdx <= 0) return true;
+    const territory = zone.territories[territoryIdx];
+    if (!territory) return false;
+    const prevCity = territory.cities[cityIdx - 1];
+    return prevCity ? this.campaign.conqueredCities.includes(prevCity.id) : true;
+  }
+
+  private ensureValidSelection(): void {
+    if (!this.isPlanetUnlocked(this.campaign.selectedPlanetIndex)) {
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+      return;
+    }
+    const planet = this.getCurrentPlanet();
+    const isPreviewPlanet =
+      this.previewPlanet !== null && this.campaign.selectedPlanetIndex === this.previewPlanetIdx;
+    if (
+      this.campaign.selectedRegionIndex >= planet.regions.length ||
+      (!isPreviewPlanet &&
+        !isZoneUnlocked(planet, this.campaign.selectedRegionIndex, this.campaign.conqueredCities))
+    ) {
+      this.campaign.selectedRegionIndex = 0;
+    }
+    const zone = this.getCurrentRegion();
+    if (
+      this.campaign.selectedTerritoryIndex >= zone.territories.length ||
+      !isDistrictUnlocked(zone, this.campaign.selectedTerritoryIndex, this.campaign.conqueredCities)
+    ) {
+      this.campaign.selectedTerritoryIndex = 0;
+    }
+    if (
+      !this.isCityUnlocked(
+        this.campaign.selectedPlanetIndex,
+        this.campaign.selectedRegionIndex,
+        this.campaign.selectedTerritoryIndex,
+        this.campaign.selectedCityIndex
+      )
+    ) {
+      this.campaign.selectedCityIndex = 0;
+    }
+  }
+
+  private saveMeta(): void {
+    if (this.previewPlanet !== null || this.previewAutoplay) return;
+    try {
+      localStorage.setItem(STORAGE_META_KEY, JSON.stringify(this.meta));
+    } catch {
+      // Ignore quota
+    }
+  }
+
+  private saveCampaign(): void {
+    if (this.previewPlanet !== null || this.previewAutoplay) return;
+    try {
+      localStorage.setItem(STORAGE_CAMPAIGN_KEY, JSON.stringify(this.campaign));
+    } catch {
+      // Ignore quota
+    }
+  }
+
+  private bindInput(): void {
+    const onPointerDown = (e: PointerEvent) => {
+      this.sound.unlock();
+      if (this.status !== 'playing' && this.status !== 'boss') return;
+      this.pointerActive = true;
+      this.pointerLastClientX = e.clientX;
+      this.canvas.setPointerCapture?.(e.pointerId);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!this.pointerActive || (this.status !== 'playing' && this.status !== 'boss')) return;
+      const dx = e.clientX - this.pointerLastClientX;
+      this.pointerLastClientX = e.clientX;
+      const stageWidth = Math.max(240, this.canvas.clientWidth);
+      const worldSpan = 9.4;
+      this.targetX += (dx / stageWidth) * worldSpan;
+      this.targetX = this.clampX(this.targetX);
+    };
+
+    const onPointerUp = () => {
+      this.pointerActive = false;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = true;
+      if (this.status === 'siege' || this.status === 'defense') {
+        if (e.key === '1') this.deploySiegeUnit('marine');
+        else if (e.key === '2') this.deploySiegeUnit('shotgunner');
+        else if (e.key === '3') this.deploySiegeUnit('moto');
+        else if (e.key === '4') this.deploySiegeUnit('heavy');
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = false;
+    };
+
+    this.canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  public resize(): void {
+    const parent = this.canvas.parentElement;
+    const width = parent ? parent.clientWidth : window.innerWidth;
+    const height = parent ? parent.clientHeight : window.innerHeight;
+    if (width <= 0 || height <= 0) return;
+
+    this.renderer.setSize(width, height, false);
+    this.composer.setSize(width, height);
+    this.bloomPass.setSize(width, height);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private clampX(x: number): number {
+    const spreadMargin = Math.min(1.4, Math.sqrt(Math.max(0, this.squadCount - 1)) * 0.22);
+    const limit = Math.max(1.5, ROAD_LIMIT_X - spreadMargin);
+    return Math.max(-limit, Math.min(limit, x));
+  }
+
+  private clearEntities(): void {
+    for (const b of this.bullets) this.scene.remove(b.group);
+    for (const bar of this.barrels) this.scene.remove(bar.visual.group);
+    for (const g of this.gates) this.scene.remove(g.visual.group);
+    for (const e of this.enemies) this.scene.remove(e.rig.root);
+    for (const tr of this.traps) this.scene.remove(tr.visual.group);
+    for (const bb of this.bossBolts) this.scene.remove(bb.group);
+    if (this.bossRig) {
+      this.scene.remove(this.bossRig.root);
+      this.bossRig = null;
+    }
+    for (const u of this.siegeUnits) this.scene.remove(u.rig.root);
+    for (const sb of this.siegeBolts) this.scene.remove(sb.group);
+    if (this.bastionVisual) {
+      this.scene.remove(this.bastionVisual.group);
+      this.bastionVisual = null;
+    }
+    if (this.defenseFortressVisual) {
+      this.scene.remove(this.defenseFortressVisual.group);
+      this.defenseFortressVisual = null;
+    }
+    if (this.outpostVisual) {
+      this.scene.remove(this.outpostVisual);
+      this.outpostVisual = null;
+    }
+    this.vfx.clear();
+
+    this.bullets = [];
+    this.barrels = [];
+    this.gates = [];
+    this.enemies = [];
+    this.traps = [];
+    this.bossBolts = [];
+    this.siegeUnits = [];
+    this.siegeBolts = [];
+    this.siegeArrivalQueue = [];
+    this.soldierInvuln.fill(0);
+    this.cryoSlowTimer = 0;
+  }
+
+  private syncSquadWeapons(): void {
+    for (const rig of this.soldierPool) {
+      rig.setWeapon(this.weapon);
+    }
+  }
+
+  public selectPlanet(planetIdx: number): void {
+    if (this.status !== 'menu') return;
+    if (!this.isPlanetUnlocked(planetIdx)) return;
+    this.campaign.selectedPlanetIndex = planetIdx;
+    const planet = CAMPAIGN_PLANETS[planetIdx];
+    const nextRegionIdx = planet.regions.findIndex(
+      (z, zIdx) =>
+        isZoneUnlocked(planet, zIdx, this.campaign.conqueredCities) &&
+        !isZoneConquered(z, this.campaign.conqueredCities)
+    );
+    this.campaign.selectedRegionIndex = nextRegionIdx >= 0 ? nextRegionIdx : 0;
+    this.autoPickTerritoryAndCity();
+    this.saveCampaign();
+    this.env.applyBiome(planet.biome);
+    this.emitHud();
+  }
+
+  public selectRegion(regionIdx: number): void {
+    if (this.status !== 'menu') return;
+    const planet = this.getCurrentPlanet();
+    if (regionIdx < 0 || regionIdx >= planet.regions.length) return;
+    const isPreviewPlanet =
+      this.previewPlanet !== null && this.campaign.selectedPlanetIndex === this.previewPlanetIdx;
+    if (!isPreviewPlanet && !isZoneUnlocked(planet, regionIdx, this.campaign.conqueredCities)) return;
+    this.campaign.selectedRegionIndex = regionIdx;
+    this.autoPickTerritoryAndCity();
+    this.saveCampaign();
+    this.emitHud();
+  }
+
+  public selectTerritory(territoryIdx: number): void {
+    if (this.status !== 'menu') return;
+    const zone = this.getCurrentRegion();
+    if (territoryIdx < 0 || territoryIdx >= zone.territories.length) return;
+    if (!isDistrictUnlocked(zone, territoryIdx, this.campaign.conqueredCities)) return;
+    this.campaign.selectedTerritoryIndex = territoryIdx;
+    this.autoPickCityInTerritory();
+    this.saveCampaign();
+    this.emitHud();
+  }
+
+  private autoPickTerritoryAndCity(): void {
+    const zone = this.getCurrentRegion();
+    const nextTerrIdx = zone.territories.findIndex(
+      (t, tIdx) =>
+        isDistrictUnlocked(zone, tIdx, this.campaign.conqueredCities) &&
+        !isTerritoryConquered(t, this.campaign.conqueredCities)
+    );
+    this.campaign.selectedTerritoryIndex = nextTerrIdx >= 0 ? nextTerrIdx : 0;
+    this.autoPickCityInTerritory();
+  }
+
+  private autoPickCityInTerritory(): void {
+    const territory = this.getCurrentTerritory();
+    const nextCityIdx = territory.cities.findIndex(
+      (c) => !this.campaign.conqueredCities.includes(c.id)
+    );
+    this.campaign.selectedCityIndex = nextCityIdx >= 0 ? nextCityIdx : 0;
+  }
+
+  public selectCity(cityIdx: number): void {
+    if (this.status !== 'menu') return;
+    if (
+      !this.isCityUnlocked(
+        this.campaign.selectedPlanetIndex,
+        this.campaign.selectedRegionIndex,
+        this.campaign.selectedTerritoryIndex,
+        cityIdx
+      )
+    ) {
+      return;
+    }
+    this.campaign.selectedCityIndex = cityIdx;
+    this.saveCampaign();
+    this.emitHud();
+  }
+
+  public buyUpgrade(key: UpgradeKey): boolean {
+    const cost = getUpgradeCost(key, this.meta);
+    if (this.meta.coins < cost) return false;
+    this.sound.unlock();
+    this.meta.coins -= cost;
+    if (key === 'squad') this.meta.startSquadLevel += 1;
+    else if (key === 'damage') this.meta.damageLevel += 1;
+    else this.meta.fireRateLevel += 1;
+    this.saveMeta();
+    this.sound.playUpgrade();
+    this.emitHud();
+    return true;
+  }
+
+  public grantAdUpgrade(key: UpgradeKey): void {
+    this.sound.unlock();
+    if (key === 'squad') this.meta.startSquadLevel += 1;
+    else if (key === 'damage') this.meta.damageLevel += 1;
+    else this.meta.fireRateLevel += 1;
+    this.saveMeta();
+    this.sound.playUpgrade();
+    const label = key === 'squad' ? '+1 Marine' : key === 'damage' ? '+Daño' : '+Cadencia';
+    this.showToast(`📺 ¡MEJORA GRATIS! ${label}`);
+    this.emitHud();
+  }
+
+  public grantAdCoins(): number {
+    this.sound.unlock();
+    const amount = getAdCoinsReward(this.meta);
+    this.addCoins(amount);
+    this.sound.playUpgrade();
+    this.showToast(`📺 +${amount} MONEDAS GRATIS`);
+    this.emitHud();
+    return amount;
+  }
+
+  public startCity(): void {
+    if (!this.assetsReady) return;
+    this.sound.unlock();
+    this.clearEntities();
+    this.squadGroup.position.set(0, 0, PLAYER_Z);
+    this.squadGroup.scale.setScalar(1);
+    this.squadGroup.visible = true;
+    this.camera.position.copy(RUNNER_CAM_POS);
+    this.camLookAt.copy(RUNNER_CAM_LOOK);
+    this.camera.lookAt(this.camLookAt);
+
+    const planet = this.getCurrentPlanet();
+    const zone = this.getCurrentRegion();
+    const city = this.getCurrentCity();
+    this.env.setMode('runner');
+    this.env.applyBiome(planet.biome);
+    this.levelDef = getZoneRunnerLevel(
+      this.getGlobalCityNumber(),
+      city,
+      zone.level,
+      planet.id
+    );
+
+    this.nextEventIndex = 0;
+    this.distanceTraveled = 0;
+    this.score = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.squadCount = getEffectiveStartSquad(this.meta);
+    this.playerX = 0;
+    this.targetX = 0;
+    this.weapon = 'rifle';
+    this.bonusDamageMult = 1;
+    this.fireTimer = 0;
+    this.bastionHp = 0;
+    this.bastionMaxHp = 0;
+    this.vanguardHp = 0;
+    this.vanguardMaxHp = 0;
+    this.bossHp = 0;
+    this.bossMaxHp = 0;
+    this.defenseZoneId = null;
+    this.lastOutcomeKind = 'city';
+
+    if (this.campaign.underAttackZoneId) {
+      this.loseCapitalOfAttackedZone();
+      this.toastText = '⚠️ ¡CAPITAL ABANDONADA Y PERDIDA!';
+      this.toastTimer = 2.4;
+    } else {
+      this.toastText = city.isCitadel
+        ? `👑 ¡CIUDADELA: ${city.name.toUpperCase()}!`
+        : `⚔️ CIUDAD: ${city.name.toUpperCase()}`;
+      this.toastTimer = 2.0;
+    }
+    this.status = 'playing';
+
+    this.syncSquadWeapons();
+    this.syncSquadFormation(true);
+    this.processLevelSpawns();
+    this.resetTelemetry('city');
+    this.emitHud();
+  }
+
+  private resetTelemetry(mode: 'city' | 'defense'): void {
+    if (!this.isDevMode) return;
+    this.telemetry = {
+      active: true,
+      mode,
+      runStartMs: performance.now(),
+      runnerEndMs: 0,
+      bossStartMs: 0,
+      siegeStartMs: 0,
+      barrelsBroken: 0,
+      weaponsCollected: [],
+      positiveGatesTaken: 0,
+      negativeGatesTaken: 0,
+      trapsHit: {},
+      bossHitsTaken: 0,
+      runnerEndSquad: 0,
+      siegeDeployedOrder: [],
+      siegeEnergySum: 0,
+      siegeEnergySamples: 0,
+      siegeEnergyCappedSec: 0,
+      sampleTimer: 0,
+      trace: []
+    };
+  }
+
+  private recordTrapHit(kind: string): void {
+    if (!this.isDevMode || !this.telemetry.active) return;
+    this.telemetry.trapsHit[kind] = (this.telemetry.trapsHit[kind] ?? 0) + 1;
+  }
+
+  private flushTelemetry(outcome: 'victory' | 'gameover'): void {
+    if (!this.isDevMode || !this.telemetry.active) return;
+    this.telemetry.active = false;
+    const now = performance.now();
+    const planet = this.getCurrentPlanet();
+    const region = this.getCurrentRegion();
+    const city = this.getCurrentCity();
+    const payload = {
+      timestamp: new Date().toISOString(),
+      planet: planet.id,
+      zone: region.index + 1,
+      zoneLevel: region.level,
+      city: city.name,
+      isCitadel: city.isCitadel,
+      mode: this.telemetry.mode,
+      outcome,
+      outcomeKind: this.lastOutcomeKind,
+      upgrades: [
+        this.meta.startSquadLevel,
+        this.meta.damageLevel,
+        this.meta.fireRateLevel
+      ],
+      coins: this.meta.coins,
+      score: this.score,
+      squadCount: this.squadCount,
+      vanguardHp: Math.ceil(this.vanguardHp),
+      vanguardMaxHp: this.vanguardMaxHp,
+      bastionHp: Math.ceil(this.bastionHp),
+      bastionMaxHp: this.bastionMaxHp,
+      bossHp: Math.max(0, Math.ceil(this.bossHp)),
+      bossMaxHp: Math.ceil(this.bossMaxHp),
+      barrelsBroken: this.telemetry.barrelsBroken,
+      weaponsCollected: this.telemetry.weaponsCollected,
+      positiveGatesTaken: this.telemetry.positiveGatesTaken,
+      negativeGatesTaken: this.telemetry.negativeGatesTaken,
+      trapsHit: this.telemetry.trapsHit,
+      bossHitsTaken: this.telemetry.bossHitsTaken,
+      runnerEndSquad: this.telemetry.runnerEndSquad,
+      siegeDeployedOrder: this.telemetry.siegeDeployedOrder,
+      avgSiegeEnergy:
+        this.telemetry.siegeEnergySamples > 0
+          ? Number((this.telemetry.siegeEnergySum / this.telemetry.siegeEnergySamples).toFixed(2))
+          : 0,
+      siegeEnergyCappedSec: Number(this.telemetry.siegeEnergyCappedSec.toFixed(2)),
+      durationSec: Number(((now - this.telemetry.runStartMs) / 1000).toFixed(2)),
+      runnerSec:
+        this.telemetry.runnerEndMs > 0
+          ? Number(((this.telemetry.runnerEndMs - this.telemetry.runStartMs) / 1000).toFixed(2))
+          : undefined,
+      trace: this.telemetry.trace
+    };
+    fetch('/__telemetry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true
+    }).catch(() => {});
+  }
+
+  private findZoneById(zoneId: string | null): { planetIdx: number; zoneIdx: number; zone: RegionDef } | null {
+    if (!zoneId) return null;
+    for (let pIdx = 0; pIdx < CAMPAIGN_PLANETS.length; pIdx++) {
+      const regions = CAMPAIGN_PLANETS[pIdx].regions;
+      for (let zIdx = 0; zIdx < regions.length; zIdx++) {
+        if (regions[zIdx].id === zoneId) {
+          return { planetIdx: pIdx, zoneIdx: zIdx, zone: regions[zIdx] };
+        }
+      }
+    }
+    return null;
+  }
+
+  private loseCapitalOfAttackedZone(): void {
+    const found = this.findZoneById(this.campaign.underAttackZoneId);
+    if (!found) {
+      this.campaign.underAttackZoneId = null;
+      this.saveCampaign();
+      return;
+    }
+    const cap = getZoneCapitalCity(found.zone);
+    this.campaign.conqueredCities = this.campaign.conqueredCities.filter((id) => id !== cap.id);
+    this.campaign.underAttackZoneId = null;
+    this.saveCampaign();
+  }
+
+  public startDefense(): void {
+    if (!this.assetsReady) return;
+    const found = this.findZoneById(this.campaign.underAttackZoneId);
+    const targetZone = found ? found.zone : this.getCurrentRegion();
+    const targetPlanetIdx = found ? found.planetIdx : this.campaign.selectedPlanetIndex;
+    const targetZoneIdx = found ? found.zoneIdx : this.campaign.selectedRegionIndex;
+
+    this.campaign.selectedPlanetIndex = targetPlanetIdx;
+    this.campaign.selectedRegionIndex = targetZoneIdx;
+    this.campaign.selectedTerritoryIndex = targetZone.territories.length - 1;
+    this.campaign.selectedCityIndex = 2;
+    this.saveCampaign();
+
+    this.sound.unlock();
+    this.clearEntities();
+    this.squadGroup.visible = false;
+
+    const planet = CAMPAIGN_PLANETS[targetPlanetIdx];
+    this.env.applyBiome(planet.biome);
+    this.env.setMode('defense', false);
+
+    this.camera.position.copy(DEFENSE_CAM_POS);
+    this.camLookAt.copy(DEFENSE_CAM_LOOK);
+    this.camera.lookAt(this.camLookAt);
+
+    this.defenseFortressVisual = createDefenseFortressMesh(planet.id);
+    this.defenseFortressVisual.group.position.set(0, 0, DEFENSE_WALL_Z);
+    this.scene.add(this.defenseFortressVisual.group);
+
+    this.defenseZoneId = targetZone.id;
+    this.defenseEnemiesTotal = 16 + targetZone.level * 6;
+    this.defenseSpawned = 2;
+    this.defenseKilled = 0;
+
+    this.bastionHp = 0;
+    this.bastionMaxHp = 0;
+    this.vanguardMaxHp =
+      460 + targetZone.level * 85 + this.meta.startSquadLevel * 38 + targetPlanetIdx * 120;
+    this.vanguardHp = this.vanguardMaxHp;
+    this.energy = 4.5;
+    this.siegeEnemyTimer = 1.6;
+    this.siegeWaveCounter = 0;
+    this.fortressTurretTimer = 1.4;
+    this.lastOutcomeKind = 'city';
+    this.squadCount = 2;
+
+    // Starter defensive garrison guarding outside the Fortress gate + incoming highway raiders
+    this.spawnSiegeAlly('marine', -1.6, 0.5);
+    this.spawnSiegeAlly('marine', 1.6, 0.5);
+    this.spawnSiegeEnemy('droid', -1.7, DEFENSE_SPAWN_Z);
+    this.spawnSiegeEnemy(targetZone.level >= 3 ? 'mech' : 'droid', 1.7, DEFENSE_SPAWN_Z - 2.2);
+
+    this.toastText = `🛡️ ¡DEFIENDE ${targetZone.name.toUpperCase()}!`;
+    this.toastTimer = 2.4;
+    this.status = 'defense';
+    this.resetTelemetry('defense');
+    this.sound.playUpgrade();
+    this.emitHud();
+  }
+
+  private advanceToNextTarget(): void {
+    const territory = this.getCurrentTerritory();
+    const region = this.getCurrentRegion();
+    const planet = this.getCurrentPlanet();
+    if (this.campaign.selectedCityIndex + 1 < territory.cities.length) {
+      this.campaign.selectedCityIndex += 1;
+    } else {
+      const nextTerrIdx = region.territories.findIndex(
+        (t, tIdx) =>
+          isDistrictUnlocked(region, tIdx, this.campaign.conqueredCities) &&
+          !isTerritoryConquered(t, this.campaign.conqueredCities)
+      );
+      if (nextTerrIdx >= 0) {
+        this.campaign.selectedTerritoryIndex = nextTerrIdx;
+        this.autoPickCityInTerritory();
+      } else {
+        const nextRegIdx = planet.regions.findIndex(
+          (z, zIdx) =>
+            isZoneUnlocked(planet, zIdx, this.campaign.conqueredCities) &&
+            !isZoneConquered(z, this.campaign.conqueredCities)
+        );
+        if (nextRegIdx >= 0) {
+          this.campaign.selectedRegionIndex = nextRegIdx;
+          this.autoPickTerritoryAndCity();
+        } else if (
+          this.campaign.selectedPlanetIndex + 1 < CAMPAIGN_PLANETS.length &&
+          this.isPlanetUnlocked(this.campaign.selectedPlanetIndex + 1)
+        ) {
+          this.campaign.selectedPlanetIndex += 1;
+          this.campaign.selectedRegionIndex = 0;
+          this.campaign.selectedTerritoryIndex = 0;
+          this.campaign.selectedCityIndex = 0;
+        }
+      }
+    }
+    this.saveCampaign();
+  }
+
+  public nextLevel(): void {
+    this.advanceToNextTarget();
+    this.startCity();
+  }
+
+  public retryLevel(): void {
+    this.startCity();
+  }
+
+  public returnToMap(): void {
+    const wasVictory = this.status === 'victory';
+    this.clearEntities();
+    this.env.setMode('runner');
+    this.status = 'menu';
+    if (wasVictory) {
+      this.advanceToNextTarget();
+      this.env.applyBiome(this.getCurrentPlanet().biome);
+    }
+    this.emitHud();
+  }
+
+  public toggleMute(): boolean {
+    const muted = this.sound.toggleMute();
+    this.emitHud();
+    return muted;
+  }
+
+  public resetProgress(): void {
+    this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
+    this.campaign = {
+      conqueredCities: [],
+      defendedZones: [],
+      underAttackZoneId: null,
+      selectedPlanetIndex: 0,
+      selectedRegionIndex: 0,
+      selectedTerritoryIndex: 0,
+      selectedCityIndex: 0
+    };
+    this.saveMeta();
+    this.saveCampaign();
+    this.env.setMode('runner');
+    this.env.applyBiome(CAMPAIGN_PLANETS[0].biome);
+    if (this.status !== 'menu') {
+      this.clearEntities();
+      this.status = 'menu';
+    }
+    this.emitHud();
+  }
+
+  private showToast(text: string): void {
+    this.toastText = text;
+    this.toastTimer = 1.9;
+  }
+
+  private addCoins(amount: number): void {
+    this.meta.coins += amount;
+    this.saveMeta();
+  }
+
+  private bumpCombo(): void {
+    this.combo += 1;
+    this.comboTimer = 2.1;
+  }
+
+  private updateSquadBadge(): void {
+    if (this.squadCount === this.lastBadgeCount) return;
+    this.lastBadgeCount = this.squadCount;
+    const ctx = this.squadBadgeCanvas.getContext('2d')!;
+    ctx.clearRect(0, 0, this.squadBadgeCanvas.width, this.squadBadgeCanvas.height);
+
+    const grad = ctx.createLinearGradient(0, 10, 0, 70);
+    grad.addColorStop(0, '#2563eb');
+    grad.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(18, 12, 124, 56, 28);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.stroke();
+
+    ctx.font = '900 34px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(this.squadCount), 80, 41);
+
+    this.squadBadgeTex.needsUpdate = true;
+  }
+
+  private getFormationSlot(index: number): { x: number; z: number } {
+    if (index === 0) return { x: this.playerX, z: 0 };
+    const r = 0.78 * Math.sqrt(index);
+    const angle = index * 2.39996;
+    return {
+      x: this.playerX + Math.cos(angle) * r,
+      z: Math.sin(angle) * r * 0.88
+    };
+  }
+
+  private syncSquadFormation(snap = false): void {
+    if (snap) {
+      this.soldierInvuln.fill(0);
+    }
+    const visibleCount = Math.min(MAX_VISIBLE_SOLDIERS, Math.max(0, this.squadCount));
+    const stats = WEAPON_CONFIGS[this.weapon];
+    this.motoMount.group.visible = stats.mountedMoto && visibleCount > 0;
+
+    for (let i = 0; i < this.soldierPool.length; i++) {
+      const rig = this.soldierPool[i];
+      if (i >= visibleCount) {
+        rig.root.visible = false;
+        continue;
+      }
+      const wasHidden = !rig.root.visible;
+      rig.root.visible = true;
+      rig.setMode(i === 0 && stats.mountedMoto ? 'mount' : 'run');
+
+      const slot = this.getFormationSlot(i);
+      if (snap || wasHidden) {
+        this.soldierPosX[i] = slot.x;
+        this.soldierPosZ[i] = slot.z;
+        this.soldierVelX[i] = 0;
+        rig.root.rotation.y = 0;
+        rig.modelWrapper.rotation.z = 0;
+      }
+      rig.root.position.set(
+        this.soldierPosX[i],
+        i === 0 && stats.mountedMoto ? 0.56 : 0,
+        this.soldierPosZ[i]
+      );
+    }
+
+    if (snap) {
+      this.squadBadgeSprite.position.x = this.playerX;
+      this.motoMount.group.position.x = this.playerX;
+      this.motoMount.group.rotation.set(0, 0, 0);
+    }
+
+    this.updateSquadBadge();
+  }
+
+  private updateSquadFormationPhysics(dt: number): void {
+    const visibleCount = Math.min(MAX_VISIBLE_SOLDIERS, Math.max(0, this.squadCount));
+    const stats = WEAPON_CONFIGS[this.weapon];
+
+    for (let i = 0; i < Math.min(visibleCount, this.soldierPool.length); i++) {
+      const rig = this.soldierPool[i];
+      if (this.soldierInvuln[i] > 0) {
+        this.soldierInvuln[i] = Math.max(0, this.soldierInvuln[i] - dt);
+      }
+      const slot = this.getFormationSlot(i);
+      const stiffness = i === 0 ? 15 : Math.max(6.5, 11.5 - i * 0.16);
+      const prevX = this.soldierPosX[i];
+
+      this.soldierPosX[i] += (slot.x - prevX) * Math.min(1, dt * stiffness);
+      this.soldierPosZ[i] += (slot.z - this.soldierPosZ[i]) * Math.min(1, dt * 10);
+
+      const vx = (this.soldierPosX[i] - prevX) / Math.max(dt, 0.001);
+      this.soldierVelX[i] += (vx - this.soldierVelX[i]) * Math.min(1, dt * 12);
+
+      rig.root.position.set(
+        this.soldierPosX[i],
+        i === 0 && stats.mountedMoto ? 0.56 : 0,
+        this.soldierPosZ[i]
+      );
+      rig.root.rotation.y = THREE.MathUtils.clamp(-this.soldierVelX[i] * 0.045, -0.38, 0.38);
+      rig.modelWrapper.rotation.z = THREE.MathUtils.clamp(-this.soldierVelX[i] * 0.022, -0.18, 0.18);
+    }
+
+    this.squadBadgeSprite.position.x = this.soldierPosX[0];
+    if (this.motoMount.group.visible) {
+      this.motoMount.group.position.x = this.soldierPosX[0];
+      this.motoMount.group.rotation.z = THREE.MathUtils.clamp(-this.soldierVelX[0] * 0.032, -0.26, 0.26);
+      this.motoMount.group.rotation.y = THREE.MathUtils.clamp(-this.soldierVelX[0] * 0.035, -0.28, 0.28);
+    }
+  }
+
+  private spawnBarrel(x: number, z: number, hp: number, reward: BarrelReward): void {
+    const visual = createBarrelMesh(hp, reward, this.assets?.guns, this.getCurrentPlanet().id);
+    visual.group.position.set(x, 0, z);
+    this.scene.add(visual.group);
+    this.barrels.push({
+      id: this.nextEntityId++,
+      x,
+      z,
+      hp,
+      reward,
+      visual,
+      squish: 0
+    });
+  }
+
+  private spawnGatePair(
+    z: number,
+    leftSpec: { op: GateOp; value: number; shootable?: boolean },
+    rightSpec: { op: GateOp; value: number; shootable?: boolean }
+  ): void {
+    const rowId = this.nextGateRowId++;
+    const specs: Array<{ x: number; spec: { op: GateOp; value: number; shootable?: boolean } }> = [
+      { x: -2.28, spec: leftSpec },
+      { x: 2.28, spec: rightSpec }
+    ];
+
+    for (const item of specs) {
+      const visual = createGateMesh(item.spec.op, item.spec.value);
+      visual.group.position.set(item.x, 0, z);
+      this.scene.add(visual.group);
+      this.gates.push({
+        id: this.nextEntityId++,
+        rowId,
+        x: item.x,
+        z,
+        op: item.spec.op,
+        value: item.spec.value,
+        shootable: Boolean(item.spec.shootable),
+        hitAccumulator: 0,
+        visual,
+        consumed: false
+      });
+    }
+  }
+
+  private spawnEnemyGroup(centerX: number, baseZ: number, count: number, hp: number, spread = 1.6): void {
+    if (!this.assets) return;
+    for (let i = 0; i < count; i++) {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const offsetX = (col - 1) * (spread * 0.55) + ((row % 2) - 0.5) * 0.35;
+      const offsetZ = -row * 1.05;
+      const x = Math.max(-4.1, Math.min(4.1, centerX + offsetX));
+      const z = baseZ + offsetZ;
+
+      const rig = instantiateAnimatedRig(
+        this.assets.droid,
+        null,
+        'enemy',
+        this.getCurrentPlanet().id
+      );
+      rig.root.add(createContactShadow(0.46));
+      rig.root.rotation.y = Math.PI;
+      rig.root.position.set(x, 0, z);
+      this.scene.add(rig.root);
+
+      this.enemies.push({
+        id: this.nextEntityId++,
+        rig,
+        x,
+        z,
+        hp,
+        maxHp: hp,
+        chargeSpeed: 3.2 + this.getCurrentRegion().level * 0.45,
+        radius: 0.52,
+        hitFlash: 0
+      });
+    }
+  }
+
+  private processLevelSpawns(): void {
+    while (this.nextEventIndex < this.levelDef.events.length) {
+      const ev = this.levelDef.events[this.nextEventIndex];
+      if (this.distanceTraveled + SPAWN_LEAD < ev.atDistance) break;
+      this.nextEventIndex++;
+
+      const spawnZ = Math.min(
+        PLAYER_Z - 24,
+        SPAWN_Z + Math.max(0, this.distanceTraveled + SPAWN_LEAD - ev.atDistance)
+      );
+
+      if (ev.type === 'barrelRow') {
+        for (const b of ev.barrels) {
+          this.spawnBarrel(b.x, spawnZ, b.hp, b.reward);
+        }
+      } else if (ev.type === 'gatePair') {
+        this.spawnGatePair(spawnZ, ev.left, ev.right);
+      } else if (ev.type === 'enemyWave') {
+        for (const g of ev.groups) {
+          this.spawnEnemyGroup(g.x, spawnZ, g.count, g.hp, g.spread ?? 1.6);
+        }
+      } else if (ev.type === 'trapRow') {
+        ev.traps.forEach((t, idx) => {
+          const width = t.width ?? 2.8;
+          const visual = createTrapMesh(t.kind, width);
+          visual.group.position.set(t.x, 0, spawnZ);
+          this.scene.add(visual.group);
+          this.traps.push({
+            id: this.nextEntityId++,
+            kind: t.kind,
+            baseX: t.x,
+            x: t.x,
+            z: spawnZ,
+            width,
+            speedX: t.speedX ?? 0,
+            rangeX: t.rangeX ?? 0,
+            phase: t.kind === 'lavaVent' ? idx * Math.PI : Math.random() * Math.PI * 2,
+            damage: t.damage,
+            visual,
+            triggered: false
+          });
+        });
+      }
+    }
+  }
+
+  private getGlowMat(color: number, opacity = 0.48): THREE.MeshBasicMaterial {
+    const key = color * 100 + Math.round(opacity * 100);
+    let mat = this.glowMatCache.get(key);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: opacity < 1,
+        opacity,
+        blending: opacity < 1 ? THREE.AdditiveBlending : THREE.NormalBlending,
+        depthWrite: opacity >= 1
+      });
+      this.glowMatCache.set(key, mat);
+    }
+    return mat;
+  }
+
+  private createTracerBullet(color: number): THREE.Group {
+    const group = new THREE.Group();
+    const core = new THREE.Mesh(this.bulletCoreGeo, this.bulletCoreMat);
+    core.rotation.x = Math.PI / 2;
+
+    const glow = new THREE.Mesh(this.bulletGlowGeo, this.getGlowMat(color, 0.48));
+    glow.rotation.x = Math.PI / 2;
+
+    group.add(core, glow);
+    return group;
+  }
+
+  private fireWeapons(dt: number): void {
+    if (this.soldierPool.length === 0) return;
+    const stats = WEAPON_CONFIGS[this.weapon];
+    const fireRateMult = getEffectiveFireRateMult(this.meta);
+    const metaDamageMult = getEffectiveDamageMult(this.meta);
+
+    this.fireTimer -= dt;
+    if (this.fireTimer > 0) return;
+    this.fireTimer = stats.fireInterval / fireRateMult;
+
+    const shooterCount = Math.min(7, Math.max(1, Math.ceil(this.squadCount * 0.4)), this.soldierPool.length);
+    const effectivePower = Math.pow(Math.max(1, this.squadCount), 0.72);
+    const perBulletDamage =
+      (stats.damage * effectivePower * metaDamageMult * this.bonusDamageMult) / shooterCount;
+
+    for (let s = 0; s < shooterCount; s++) {
+      const rig = this.soldierPool[s];
+      const originX = (rig.root.visible ? rig.root.position.x : this.playerX) + 0.18;
+      const originY = (rig.root.visible ? rig.root.position.y : 0) + 1.15;
+      const originZ = PLAYER_Z + (rig.root.visible ? rig.root.position.z : 0) - 0.85;
+
+      if (s === 0) {
+        this.vfx.spawnMuzzleFlash(originX, originY, originZ, stats.color);
+      }
+
+      for (let p = 0; p < stats.pellets; p++) {
+        const offsetIndex = stats.pellets === 1 ? 0 : p - (stats.pellets - 1) / 2;
+        const angle = offsetIndex * stats.spreadAngle;
+
+        const group = this.createTracerBullet(stats.color);
+        group.rotation.y = angle;
+        group.position.set(originX + offsetIndex * 0.14, originY, originZ);
+        this.scene.add(group);
+
+        this.bullets.push({
+          group,
+          vx: Math.sin(angle) * stats.bulletSpeed,
+          vz: -Math.cos(angle) * stats.bulletSpeed,
+          damage: perBulletDamage,
+          pierceLeft: stats.pierce,
+          color: stats.color,
+          hitIds: new Set(),
+          life: 0.75
+        });
+      }
+    }
+
+    this.sound.playShot(this.weapon);
+  }
+
+  private applyBarrelReward(reward: BarrelReward, x: number, z: number): void {
+    if (this.isDevMode && this.telemetry.active) {
+      this.telemetry.barrelsBroken += 1;
+      if (reward.kind === 'weapon') {
+        this.telemetry.weaponsCollected.push(reward.weapon);
+      }
+    }
+    if (reward.kind === 'weapon') {
+      const nextTier = WEAPON_CONFIGS[reward.weapon].tier;
+      const curTier = WEAPON_CONFIGS[this.weapon].tier;
+      if (nextTier > curTier) {
+        this.weapon = reward.weapon;
+        this.syncSquadWeapons();
+        this.showToast(`🔫 ${reward.label}`);
+        this.vfx.spawnPopup(x, 2.35, z, reward.label, '#38bdf8');
+      } else {
+        this.squadCount = Math.min(250, this.squadCount + 3);
+        this.bonusDamageMult += 0.2;
+        this.showToast('🔥 +3 MARINES · +20% DAÑO');
+        this.vfx.spawnPopup(x, 2.35, z, '+3 · +20% DAÑO', '#fde047');
+      }
+    } else {
+      this.squadCount = Math.min(250, this.squadCount + reward.amount);
+      this.showToast(`👥 ${reward.label}`);
+      this.vfx.spawnPopup(x, 2.35, z, reward.label, '#60a5fa');
+    }
+    this.syncSquadFormation();
+    this.sound.playUpgrade();
+  }
+
+  private applyGateEffect(gate: ActiveGate): void {
+    const positive = isGatePositive(gate.op, gate.value);
+    if (this.isDevMode && this.telemetry.active) {
+      if (positive) this.telemetry.positiveGatesTaken += 1;
+      else this.telemetry.negativeGatesTaken += 1;
+    }
+    if (gate.op === 'add') this.squadCount += gate.value;
+    else if (gate.op === 'sub') this.squadCount -= gate.value;
+    else if (gate.op === 'mul') this.squadCount *= gate.value;
+    else if (gate.op === 'div') this.squadCount = Math.floor(this.squadCount / Math.max(1, gate.value));
+
+    this.squadCount = Math.max(0, Math.min(250, Math.round(this.squadCount)));
+    this.sound.playGate(positive);
+    this.syncSquadFormation();
+
+    const label = `${gate.op === 'mul' ? '×' : gate.op === 'div' ? '÷' : gate.op === 'add' ? '+' : '-'}${gate.value}`;
+    this.vfx.spawnBurst(gate.x, 1.4, gate.z, positive ? 0x38bdf8 : 0xef4444, 12);
+    this.vfx.spawnPopup(gate.x, 2.5, gate.z, label, positive ? '#7dd3fc' : '#fca5a5');
+
+    if (this.squadCount <= 0) {
+      this.triggerGameOver();
+    } else {
+      this.showToast(`${positive ? '⚡' : '🔻'} ${label}`);
+    }
+  }
+
+  private getVisibleSoldierCount(): number {
+    return Math.min(MAX_VISIBLE_SOLDIERS, Math.max(0, this.squadCount), this.soldierPool.length);
+  }
+
+  private findHitSoldiers(predicate: (worldX: number, worldZ: number, index: number) => boolean): number[] {
+    const visibleCount = this.getVisibleSoldierCount();
+    const hits: number[] = [];
+    for (let i = 0; i < visibleCount; i++) {
+      if (this.soldierInvuln[i] > 0) continue;
+      const worldX = this.soldierPosX[i];
+      const worldZ = PLAYER_Z + this.soldierPosZ[i];
+      if (predicate(worldX, worldZ, i)) {
+        hits.push(i);
+      }
+    }
+    return hits;
+  }
+
+  private killSpecificSoldiers(indices: number[], effectColor = 0xef4444, toastPrefix?: string): number {
+    const visibleCount = this.getVisibleSoldierCount();
+    if (visibleCount <= 0 || this.squadCount <= 0) return 0;
+
+    const uniqueIndices = Array.from(new Set(indices)).filter((idx) => idx >= 0 && idx < visibleCount);
+    if (uniqueIndices.length === 0) return 0;
+
+    const troopsPerVisible =
+      this.squadCount > visibleCount ? Math.max(1, Math.round(this.squadCount / visibleCount)) : 1;
+    const totalKilled = Math.min(this.squadCount, uniqueIndices.length * troopsPerVisible);
+
+    let sumX = 0;
+    let sumZ = 0;
+    for (const idx of uniqueIndices) {
+      const wx = this.soldierPosX[idx];
+      const wz = PLAYER_Z + this.soldierPosZ[idx];
+      sumX += wx;
+      sumZ += wz;
+      this.vfx.spawnBurst(wx, 0.95, wz, effectColor, 8);
+    }
+    const avgX = sumX / uniqueIndices.length;
+    const avgZ = sumZ / uniqueIndices.length;
+    this.vfx.spawnPopup(avgX, 2.05, avgZ, `-${totalKilled}`, '#fca5a5');
+
+    const killedSet = new Set(uniqueIndices);
+    const survivors: Array<{ x: number; z: number; vx: number; invuln: number }> = [];
+    for (let i = 0; i < visibleCount; i++) {
+      if (!killedSet.has(i)) {
+        survivors.push({
+          x: this.soldierPosX[i],
+          z: this.soldierPosZ[i],
+          vx: this.soldierVelX[i],
+          invuln: this.soldierInvuln[i]
+        });
+      }
+    }
+
+    this.squadCount = Math.max(0, this.squadCount - totalKilled);
+    const newVisible = this.getVisibleSoldierCount();
+    for (let i = 0; i < newVisible; i++) {
+      if (i < survivors.length) {
+        this.soldierPosX[i] = survivors[i].x;
+        this.soldierPosZ[i] = survivors[i].z;
+        this.soldierVelX[i] = survivors[i].vx;
+        this.soldierInvuln[i] = survivors[i].invuln;
+      } else {
+        const slot = this.getFormationSlot(i);
+        this.soldierPosX[i] = slot.x;
+        this.soldierPosZ[i] = Math.max(slot.z, 1.35);
+        this.soldierVelX[i] = 0;
+        this.soldierInvuln[i] = 0.28;
+      }
+    }
+
+    this.combo = 0;
+    this.shakeTime = Math.min(0.28, 0.14 + uniqueIndices.length * 0.04);
+    this.sound.playDamage();
+    this.onDamageFlash();
+    this.syncSquadFormation(false);
+
+    if (toastPrefix) {
+      this.showToast(`${toastPrefix} -${totalKilled}`);
+    }
+    if (this.squadCount <= 0) {
+      this.triggerGameOver();
+    }
+    return totalKilled;
+  }
+
+  private hasObstaclesAhead(): boolean {
+    return (
+      this.barrels.some((b) => b.z < PLAYER_Z + 1.5) ||
+      this.gates.some((g) => !g.consumed && g.z < PLAYER_Z + 1.2) ||
+      this.enemies.some((e) => e.z < PLAYER_Z + 1.5) ||
+      this.traps.some((tr) => tr.z < PLAYER_Z + 1.2)
+    );
+  }
+
+  private startBossDuel(): void {
+    if (!this.assets || this.status !== 'playing') return;
+    const city = this.getCurrentCity();
+    const zone = this.getCurrentRegion();
+
+    for (const b of this.bullets) this.scene.remove(b.group);
+    for (const bar of this.barrels) this.scene.remove(bar.visual.group);
+    for (const g of this.gates) this.scene.remove(g.visual.group);
+    for (const e of this.enemies) this.scene.remove(e.rig.root);
+    for (const tr of this.traps) this.scene.remove(tr.visual.group);
+    this.bullets = [];
+    this.barrels = [];
+    this.gates = [];
+    this.enemies = [];
+    this.traps = [];
+    this.bossBolts = [];
+
+    this.squadGroup.visible = true;
+    this.squadGroup.position.set(0, 0, PLAYER_Z);
+    this.squadGroup.scale.setScalar(1);
+
+    const bossScale = 0.85 + zone.level * 0.05;
+    const rig = instantiateAnimatedRig(
+      this.assets.boss,
+      null,
+      'boss',
+      this.getCurrentPlanet().id
+    );
+    rig.root.add(createContactShadow(1.65));
+    rig.root.scale.setScalar(bossScale);
+    rig.root.rotation.y = Math.PI;
+    this.bossX = 0;
+    this.bossZ = -16.2;
+    rig.root.position.set(this.bossX, 0, this.bossZ);
+    this.scene.add(rig.root);
+    this.bossRig = rig;
+
+    const stats = WEAPON_CONFIGS[this.weapon];
+    const effectivePower = Math.pow(Math.max(1, this.squadCount), 0.72);
+    const estDps =
+      (stats.damage *
+        stats.pellets *
+        effectivePower *
+        getEffectiveDamageMult(this.meta) *
+        this.bonusDamageMult) /
+      (stats.fireInterval / getEffectiveFireRateMult(this.meta));
+    const globalCity = this.getGlobalCityNumber();
+    const baseBossHp = 820 + zone.level * 820 + globalCity * 240;
+    this.bossMaxHp = Math.round(Math.max(1450, baseBossHp * 1.05 + estDps * 1.65));
+    this.bossHp = this.bossMaxHp;
+    this.bossHitFlash = 0;
+    this.bossFireTimer = 0.55;
+
+    this.status = 'boss';
+    if (this.isDevMode && this.telemetry.active) {
+      this.telemetry.runnerEndMs = performance.now();
+      this.telemetry.bossStartMs = performance.now();
+      this.telemetry.runnerEndSquad = this.squadCount;
+    }
+    this.showToast(`🤖 ¡JEFE DE ${city.name.toUpperCase()}!`);
+    this.sound.playUpgrade();
+    this.emitHud();
+  }
+
+  private fireBossWeapon(): void {
+    const zone = this.getCurrentRegion();
+    const shotCount = zone.level >= 4 ? 5 : zone.level >= 3 ? 4 : 3;
+    const speed = 18.5 + zone.level * 1.4;
+    const spreadStep = shotCount % 2 === 1 ? 0.18 : 0.16;
+
+    const enemyCol = this.getPlanetEnemyColor();
+    for (let i = 0; i < shotCount; i++) {
+      const spread = (i - (shotCount - 1) / 2) * spreadStep;
+      const aimDx = this.playerX - this.bossX;
+      const aimDz = PLAYER_Z - this.bossZ;
+      const baseAngle = Math.atan2(aimDx, Math.max(2, aimDz)) + spread;
+
+      const orbGroup = new THREE.Group();
+      const core = new THREE.Mesh(this.bossOrbGeo, this.getGlowMat(enemyCol, 1.0));
+      orbGroup.add(core);
+      orbGroup.position.set(this.bossX, 1.45, this.bossZ + 1.5);
+      this.scene.add(orbGroup);
+
+      this.bossBolts.push({
+        group: orbGroup,
+        x: this.bossX,
+        z: this.bossZ + 1.5,
+        vx: Math.sin(baseAngle) * speed,
+        vz: Math.cos(baseAngle) * speed,
+        blastRadius: 1.45,
+        life: 2.2
+      });
+    }
+    this.vfx.spawnMuzzleFlash(this.bossX, 1.6, this.bossZ + 1.5, enemyCol);
+    this.sound.playBossHit();
+  }
+
+  private updateBossDuel(dt: number): void {
+    this.camera.position.lerp(BOSS_CAM_POS, Math.min(1, dt * 4.5));
+    this.camLookAt.lerp(BOSS_CAM_LOOK, Math.min(1, dt * 4.5));
+    this.camera.lookAt(this.camLookAt);
+
+    const keyDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+    if (keyDir !== 0) {
+      this.targetX = this.clampX(this.targetX + keyDir * 8.8 * dt);
+    }
+    this.playerX += (this.targetX - this.playerX) * Math.min(1, dt * 16);
+    this.updateSquadFormationPhysics(dt);
+
+    const isMounted = WEAPON_CONFIGS[this.weapon].mountedMoto;
+    if (isMounted) {
+      this.motoMount.frontWheel.rotation.x -= dt * 22;
+      this.motoMount.rearWheel.rotation.x -= dt * 22;
+    }
+    for (const rig of this.soldierPool) {
+      if (!rig.root.visible) break;
+      rig.update(dt);
+    }
+
+    this.fireWeapons(dt);
+    this.updateBullets(dt);
+
+    if (this.bossRig) {
+      const zone = this.getCurrentRegion();
+      this.bossX = Math.sin(this.animClock * (1.25 + zone.level * 0.16)) * 2.05;
+      this.bossRig.root.position.set(this.bossX, 0, this.bossZ);
+      this.bossRig.setMode('run');
+      this.bossRig.update(dt);
+
+      const baseScale = 0.85 + zone.level * 0.05;
+      if (this.bossHitFlash > 0) {
+        this.bossHitFlash -= dt;
+        this.bossRig.root.scale.setScalar(baseScale * 1.06);
+      } else {
+        this.bossRig.root.scale.setScalar(baseScale);
+      }
+
+      this.bossFireTimer -= dt;
+      if (this.bossFireTimer <= 0) {
+        this.bossFireTimer = Math.max(0.62, 1.08 - zone.level * 0.09);
+        this.fireBossWeapon();
+      }
+    }
+
+    for (let i = this.bossBolts.length - 1; i >= 0; i--) {
+      const bb = this.bossBolts[i];
+      bb.life -= dt;
+      bb.x += bb.vx * dt;
+      bb.z += bb.vz * dt;
+      bb.group.position.set(bb.x, 1.15, bb.z);
+
+      let remove = bb.life <= 0 || bb.z > PLAYER_Z + 6;
+      if (!remove) {
+        const touched = this.findHitSoldiers((mx, mz) => Math.hypot(mx - bb.x, mz - bb.z) < 0.72);
+        if (touched.length > 0) {
+          remove = true;
+          if (this.isDevMode && this.telemetry.active) {
+            this.telemetry.bossHitsTaken += 1;
+          }
+          const blasted = this.findHitSoldiers(
+            (mx, mz) => Math.hypot(mx - bb.x, mz - bb.z) < bb.blastRadius
+          );
+          this.vfx.spawnImpactRing(bb.x, 1.05, bb.z, 0xef4444, 2.0);
+          this.vfx.spawnBurst(bb.x, 1.05, bb.z, 0xef4444, 12);
+          this.killSpecificSoldiers(blasted.length > 0 ? blasted : touched, 0xef4444);
+        }
+      }
+
+      if (remove) {
+        this.scene.remove(bb.group);
+        this.bossBolts.splice(i, 1);
+      }
+    }
+  }
+
+  private startHorizonTransition(): void {
+    if (this.status !== 'playing') return;
+    if (this.isDevMode && this.telemetry.active) {
+      this.telemetry.runnerEndMs = performance.now();
+      this.telemetry.runnerEndSquad = this.squadCount;
+    }
+    this.status = 'transition';
+    this.transitionStage = 'exit_horizon';
+    this.transitionTimer = 0;
+    this.shakeTime = 0;
+    this.showToast('🏁 ¡PUENTE DESPEJADO! AVANZANDO AL BASTIÓN...');
+    this.emitHud();
+  }
+
+  private beginSiegeArrivalTransition(): void {
+    if (!this.assets || this.status !== 'transition') return;
+    const city = this.getCurrentCity();
+
+    for (const b of this.bullets) this.scene.remove(b.group);
+    for (const bar of this.barrels) this.scene.remove(bar.visual.group);
+    for (const g of this.gates) this.scene.remove(g.visual.group);
+    for (const e of this.enemies) this.scene.remove(e.rig.root);
+    for (const tr of this.traps) this.scene.remove(tr.visual.group);
+    this.bullets = [];
+    this.barrels = [];
+    this.gates = [];
+    this.enemies = [];
+    this.traps = [];
+
+    this.squadGroup.visible = false;
+    this.squadGroup.position.set(0, 0, PLAYER_Z);
+    this.squadGroup.scale.setScalar(1);
+
+    this.transitionStage = 'to_siege_cam';
+    this.transitionTimer = 0;
+
+    this.env.setMode('siege', city.isCitadel);
+
+    this.bastionVisual = createBastionMesh(city.isCitadel, this.getCurrentPlanet().id);
+    this.bastionVisual.group.position.set(0, 0, BASTION_Z);
+    this.scene.add(this.bastionVisual.group);
+
+    this.outpostVisual = createOutpostBarricadeMesh();
+    this.outpostVisual.position.set(0, 0, OUTPOST_Z);
+    this.scene.add(this.outpostVisual);
+
+    this.bastionMaxHp = city.bastionHp;
+    this.bastionHp = city.bastionHp;
+    this.vanguardMaxHp = 500 + this.meta.startSquadLevel * 28 + this.getGlobalCityNumber() * 10;
+    this.vanguardHp = this.vanguardMaxHp;
+    const vanguardCount = Math.min(4, Math.max(1, Math.ceil(this.squadCount * 0.085)));
+    this.energy = Math.min(6.6, 2.0 + Math.max(0, this.squadCount - 5) * 0.08);
+    this.siegeEnemyTimer = 0.9;
+    this.siegeWaveCounter = 0;
+    this.citadelCannonTimer = 1.6;
+    this.siegeArrivalQueue = [];
+
+    for (let i = 0; i < vanguardCount; i++) {
+      let kind: SiegeUnitKind = 'marine';
+      if (i === 0 && WEAPON_CONFIGS[this.weapon].mountedMoto) kind = 'moto';
+      else if (i === 1 && (this.weapon === 'minigun' || this.weapon === 'laser')) kind = 'heavy';
+      else if (i === 1 && this.weapon === 'shotgun') kind = 'shotgunner';
+
+      const x = ((i % 5) - 2) * 1.45 + (Math.random() - 0.5) * 0.35;
+      const targetZ = 2.6 - Math.floor(i / 5) * 1.4;
+      const startZ = OUTPOST_Z + 8.5 + Math.floor(i / 5) * 1.8 + Math.random() * 0.9;
+      const unit = this.spawnSiegeAlly(kind, x, startZ);
+      if (unit) {
+        this.siegeArrivalQueue.push({ unit, startZ, targetZ });
+      }
+    }
+
+    this.spawnSiegeEnemy('droid', -2.2, BASTION_Z + 2.2);
+    this.spawnSiegeEnemy('droid', 2.2, BASTION_Z + 2.2);
+    if (city.isCitadel) {
+      this.spawnSiegeEnemy(this.getCurrentRegion().level >= 3 ? 'mech' : 'droid', 0, BASTION_Z + 2.6);
+    }
+    this.emitHud();
+  }
+
+  public deploySiegeUnit(kind: SiegeUnitKind): boolean {
+    if ((this.status !== 'siege' && this.status !== 'defense') || !this.assets) return false;
+    const cfg = SIEGE_UNITS[kind];
+    if (this.energy < cfg.cost) return false;
+
+    this.sound.unlock();
+    this.energy -= cfg.cost;
+    const isDefense = this.status === 'defense';
+    const laneX = isDefense ? (Math.random() - 0.5) * 1.8 : (Math.random() - 0.5) * 6.0;
+    const spawnZ = isDefense ? DEFENSE_WALL_Z + 1.4 : OUTPOST_Z + 5.2;
+    if (this.isDevMode && this.telemetry.active) {
+      this.telemetry.siegeDeployedOrder.push(kind);
+    }
+    // Newly deployed reinforcements visibly enter from behind the bottom base line / fortress gate
+    this.spawnSiegeAlly(kind, laneX, spawnZ);
+    this.sound.playUpgrade();
+    this.emitHud();
+    return true;
+  }
+
+  private spawnSiegeAlly(kind: SiegeUnitKind, x: number, z: number): SiegeUnitEntity | null {
+    if (!this.assets) return null;
+    const cfg = SIEGE_UNITS[kind];
+    const rig = instantiateAnimatedRig(this.assets.marine, this.assets.guns, 'player');
+    rig.root.add(createContactShadow(0.46));
+
+    let motoRig: MotorcycleRig | null = null;
+    if (kind === 'moto') {
+      motoRig = createMotorcycleMesh();
+      rig.root.add(motoRig.group);
+      rig.modelWrapper.position.y = 0.56;
+      rig.setMode('mount');
+    } else if (kind === 'shotgunner') {
+      rig.setWeapon('shotgun');
+      rig.root.scale.setScalar(1.16);
+    } else if (kind === 'heavy') {
+      rig.setWeapon('minigun');
+      rig.root.scale.setScalar(1.2);
+    } else {
+      rig.setWeapon(this.weapon === 'moto' ? 'rifle' : this.weapon);
+    }
+
+    const hpMult = 1 + this.meta.startSquadLevel * 0.054 + this.meta.damageLevel * 0.034;
+    const scaledHp = Math.round(cfg.hp * hpMult);
+    const damageMult = getEffectiveDamageMult(this.meta);
+    const rateMult = getEffectiveFireRateMult(this.meta);
+
+    rig.root.position.set(x, 0, z);
+    this.scene.add(rig.root);
+
+    const entity: SiegeUnitEntity = {
+      id: this.nextEntityId++,
+      side: 'ally',
+      kind,
+      rig,
+      motoRig,
+      x,
+      z,
+      hp: scaledHp,
+      maxHp: scaledHp,
+      damage: cfg.damage * damageMult,
+      range: cfg.range,
+      speed: cfg.speed,
+      fireInterval: cfg.fireInterval / rateMult,
+      fireTimer: Math.random() * 0.25,
+      color: cfg.color,
+      hitFlash: 0
+    };
+    this.siegeUnits.push(entity);
+    return entity;
+  }
+
+  private spawnSiegeEnemy(kind: 'droid' | 'mech', x: number, z: number): void {
+    if (!this.assets) return;
+    const zone = this.getCurrentRegion();
+    const g = this.getGlobalCityNumber();
+    const hpScale = 1 + (g - 1) * 0.025 + (zone.level - 1) * 0.12;
+    const dmgScale = 1 + (g - 1) * 0.015 + (zone.level - 1) * 0.075;
+    const isMech = kind === 'mech';
+    const rig = instantiateAnimatedRig(
+      isMech ? this.assets.boss : this.assets.droid,
+      null,
+      isMech ? 'boss' : 'enemy',
+      this.getCurrentPlanet().id
+    );
+    rig.root.add(createContactShadow(isMech ? 1.45 : 0.46));
+    if (isMech) {
+      rig.root.scale.setScalar(0.62);
+    }
+    rig.root.rotation.y = Math.PI;
+    rig.root.position.set(x, 0, z);
+    this.scene.add(rig.root);
+
+    const hp = Math.round((isMech ? 215 : 48) * hpScale);
+    this.siegeUnits.push({
+      id: this.nextEntityId++,
+      side: 'enemy',
+      kind,
+      rig,
+      motoRig: null,
+      x,
+      z,
+      hp,
+      maxHp: hp,
+      damage: Math.round((isMech ? 18 : 8.5) * dmgScale),
+      range: isMech ? 8.6 : 6.6,
+      speed: isMech ? 1.65 : 2.55,
+      fireInterval: isMech ? 0.72 : 0.56,
+      fireTimer: Math.random() * 0.3,
+      color: this.getPlanetEnemyColor(),
+      hitFlash: 0
+    });
+  }
+
+  private fireSiegeBolt(unit: SiegeUnitEntity, targetX: number, targetZ: number): void {
+    const dx = targetX - unit.x;
+    const dz = targetZ - unit.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const boltSpeed = 38;
+
+    const group = this.createTracerBullet(unit.color);
+    group.position.set(unit.x, 1.15, unit.z);
+    group.rotation.y = Math.atan2(-dx, -dz);
+    this.scene.add(group);
+
+    this.siegeBolts.push({
+      group,
+      side: unit.side,
+      vx: (dx / len) * boltSpeed,
+      vz: (dz / len) * boltSpeed,
+      damage: unit.damage,
+      color: unit.color,
+      life: 0.7
+    });
+
+    if (unit.side === 'ally') {
+      this.sound.playShot(unit.kind === 'heavy' ? 'minigun' : unit.kind === 'shotgunner' ? 'shotgun' : 'rifle');
+    }
+  }
+
+  private updateTransition(dt: number): void {
+    this.transitionTimer += dt;
+
+    if (this.transitionStage === 'exit_horizon') {
+      // Camera holds still while the player's squad sprints off into the horizon
+      this.camera.position.lerp(RUNNER_CAM_POS, Math.min(1, dt * 6));
+      this.camLookAt.lerp(RUNNER_CAM_LOOK, Math.min(1, dt * 6));
+      this.camera.lookAt(this.camLookAt);
+
+      const roadBrake = Math.max(0, 1 - this.transitionTimer / 0.65);
+      const scrollDelta = this.levelDef.scrollSpeed * roadBrake * dt;
+      if (scrollDelta > 0.001) {
+        this.env.updateScroll(scrollDelta);
+      }
+
+      const isMounted = WEAPON_CONFIGS[this.weapon].mountedMoto;
+      if (isMounted) {
+        this.motoMount.frontWheel.rotation.x -= dt * 26;
+        this.motoMount.rearWheel.rotation.x -= dt * 26;
+      }
+      for (const rig of this.soldierPool) {
+        if (!rig.root.visible) break;
+        rig.update(dt * 1.25);
+      }
+
+      this.playerX *= Math.max(0, 1 - dt * 2.5);
+      this.updateSquadFormationPhysics(dt);
+      this.updateBullets(dt);
+      this.updateWorldEntities(dt, scrollDelta);
+
+      const forwardSpeed = 16 + this.transitionTimer * 22;
+      this.squadGroup.position.z -= forwardSpeed * dt;
+      this.squadGroup.position.x *= Math.max(0, 1 - dt * 2.5);
+
+      // Subtle horizon fade-down once far away in the mist
+      if (this.squadGroup.position.z < -36) {
+        const fade = Math.max(0.05, 1 - (-36 - this.squadGroup.position.z) / 24);
+        this.squadGroup.scale.setScalar(fade);
+      }
+
+      if (this.squadGroup.position.z <= -58 || this.transitionTimer >= 1.9) {
+        this.beginSiegeArrivalTransition();
+      }
+      return;
+    }
+
+    // Stage 2: Smoothly transition camera to Siege perspective while troops arrive from below
+    const dur = 1.35;
+    const rawT = Math.min(1, this.transitionTimer / dur);
+    const ease = rawT * rawT * (3 - 2 * rawT);
+
+    this.camera.position.lerpVectors(RUNNER_CAM_POS, SIEGE_CAM_POS, ease);
+    this.camLookAt.lerpVectors(RUNNER_CAM_LOOK, SIEGE_CAM_LOOK, ease);
+    this.camera.lookAt(this.camLookAt);
+    this.bastionVisual?.update(dt);
+
+    for (const item of this.siegeArrivalQueue) {
+      const u = item.unit;
+      u.rig.update(dt * 1.15);
+      if (u.motoRig) {
+        u.motoRig.frontWheel.rotation.x -= dt * 22;
+        u.motoRig.rearWheel.rotation.x -= dt * 22;
+      }
+      u.z = item.startZ + (item.targetZ - item.startZ) * ease;
+      u.rig.root.position.set(u.x, 0, u.z);
+    }
+
+    if (rawT >= 1) {
+      const city = this.getCurrentCity();
+      this.siegeArrivalQueue = [];
+      this.status = 'siege';
+      this.showToast(
+        city.isCitadel
+          ? `👑 ¡ASEDIO FINAL: ${city.name.toUpperCase()}!`
+          : `⚔️ ¡ASEDIO: ${city.name.toUpperCase()}!`
+      );
+      this.sound.playUpgrade();
+      this.emitHud();
+    }
+  }
+
+  private fireCitadelCannon(): void {
+    const allies = this.siegeUnits.filter((u) => u.side === 'ally' && u.z <= OUTPOST_Z + 0.5);
+    const priorityTargets = allies.filter((u) => u.kind === 'heavy' || u.kind === 'marine');
+    const pool = priorityTargets.length > 0 ? priorityTargets : allies;
+    const target = pool[Math.floor(Math.random() * pool.length)];
+    const tx = target ? target.x : (Math.random() - 0.5) * 4.2;
+    const tz = target ? target.z : OUTPOST_Z;
+
+    const dx = tx;
+    const dz = tz - (BASTION_Z + 1.8);
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    const speed = 15.5;
+    const dy = 1.05 - 2.5;
+
+    const boltGroup = new THREE.Group();
+    const orb = new THREE.Mesh(this.citadelOrbGeo, this.getGlowMat(0xfacc15, 1.0));
+    boltGroup.add(orb);
+    boltGroup.position.set(0, 2.5, BASTION_Z + 1.8);
+    this.scene.add(boltGroup);
+
+    this.vfx.spawnMuzzleFlash(0, 2.5, BASTION_Z + 1.9, 0xfacc15);
+    this.bastionVisual?.flash();
+
+    this.siegeBolts.push({
+      group: boltGroup,
+      vx: (dx / len) * speed,
+      vy: (dy / len) * speed,
+      vz: (dz / len) * speed,
+      damage: 34 + Math.round(this.getGlobalCityNumber() * 0.65),
+      splashRadius: 2.3,
+      side: 'enemy',
+      color: 0xf97316,
+      life: 2.2
+    });
+  }
+
+  private updateSiege(dt: number): void {
+    const isDefense = this.status === 'defense';
+    this.camera.position.lerp(isDefense ? DEFENSE_CAM_POS : SIEGE_CAM_POS, Math.min(1, dt * 4));
+    this.camLookAt.lerp(isDefense ? DEFENSE_CAM_LOOK : SIEGE_CAM_LOOK, Math.min(1, dt * 4));
+    this.camera.lookAt(this.camLookAt);
+    if (isDefense) {
+      this.defenseFortressVisual?.update(dt);
+    } else {
+      this.bastionVisual?.update(dt);
+    }
+
+    this.energy = Math.min(this.maxEnergy, this.energy + (isDefense ? 1.45 : 1.48) * dt);
+
+    const city = this.getCurrentCity();
+    if (!isDefense && city.isCitadel) {
+      this.citadelCannonTimer -= dt;
+      if (this.citadelCannonTimer <= 0) {
+        this.citadelCannonTimer = Math.max(2.1, 2.75 - this.getCurrentRegion().level * 0.13);
+        this.fireCitadelCannon();
+      }
+    }
+
+    if (isDefense) {
+      this.fortressTurretTimer -= dt;
+      if (this.fortressTurretTimer <= 0) {
+        this.fortressTurretTimer = 3.4;
+        let closestEnemy: SiegeUnitEntity | null = null;
+        let bestDist = 23;
+        for (const u of this.siegeUnits) {
+          if (u.side !== 'enemy' || u.z < -20) continue;
+          const d = Math.hypot(u.x, DEFENSE_WALL_Z - u.z);
+          if (d < bestDist) {
+            bestDist = d;
+            closestEnemy = u;
+          }
+        }
+        if (closestEnemy) {
+          const zoneLvl = this.getCurrentRegion().level;
+          const turretX = closestEnemy.x < 0 ? -2.8 : 2.8;
+          const turretY = 1.85;
+          const turretZ = DEFENSE_WALL_Z - 0.65;
+          const dx = closestEnemy.x - turretX;
+          const dz = closestEnemy.z - turretZ;
+          const len = Math.max(0.01, Math.hypot(dx, dz));
+          const boltSpeed = 40;
+          const group = this.createTracerBullet(0x38bdf8);
+          group.position.set(turretX, turretY, turretZ);
+          group.rotation.y = Math.atan2(-dx, -dz);
+          this.scene.add(group);
+          this.vfx.spawnMuzzleFlash(turretX, turretY, turretZ, 0x38bdf8);
+          this.siegeBolts.push({
+            group,
+            side: 'ally',
+            vx: (dx / len) * boltSpeed,
+            vy: ((1.05 - turretY) / len) * boltSpeed,
+            vz: (dz / len) * boltSpeed,
+            damage: Math.round((12 + zoneLvl * 4) * getEffectiveDamageMult(this.meta)),
+            color: 0x38bdf8,
+            life: 0.9
+          });
+        }
+      }
+    }
+
+    if (!isDefense || this.defenseSpawned < this.defenseEnemiesTotal) {
+      this.siegeEnemyTimer -= dt;
+      if (this.siegeEnemyTimer <= 0) {
+        this.siegeEnemyTimer = isDefense
+          ? Math.max(1.45, city.enemySpawnInterval * 0.76)
+          : Math.max(1.55, city.enemySpawnInterval * 0.84);
+        this.siegeWaveCounter++;
+        const nearDefenseClimax = isDefense && this.defenseSpawned >= this.defenseEnemiesTotal - 5;
+        const spawnMech =
+          nearDefenseClimax ||
+          Math.random() < city.heavyChance * 0.55 ||
+          ((city.isCitadel || isDefense) && this.siegeWaveCounter % 4 === 0);
+        const laneX = (Math.random() - 0.5) * (isDefense ? 6.4 : 6.0);
+        const enemySpawnZ = isDefense ? DEFENSE_SPAWN_Z - Math.random() * 2.5 : BASTION_Z + 1.8;
+        this.spawnSiegeEnemy(spawnMech ? 'mech' : 'droid', laneX, enemySpawnZ);
+        if (isDefense) this.defenseSpawned++;
+
+        const extraDroids = nearDefenseClimax ? 2 : spawnMech ? 0 : 1;
+        for (let ex = 0; ex < extraDroids; ex++) {
+          if (isDefense && this.defenseSpawned >= this.defenseEnemiesTotal) break;
+          const useSecondMech = nearDefenseClimax && ex === 0;
+          this.spawnSiegeEnemy(
+            useSecondMech ? 'mech' : 'droid',
+            (Math.random() - 0.5) * (isDefense ? 6.4 : 6.0),
+            isDefense
+              ? DEFENSE_SPAWN_Z - 1.4 - ex * 1.1 - Math.random() * 1.4
+              : BASTION_Z + 2.2 + ex * 0.6
+          );
+          if (isDefense) this.defenseSpawned++;
+        }
+      }
+    }
+
+    const allyFrontGateZ = isDefense ? DEFENSE_WALL_Z - 0.3 : OUTPOST_Z + 0.4;
+    const allyExitZ = isDefense ? DEFENSE_WALL_Z - 0.2 : OUTPOST_Z - 0.6;
+    const enemyBaseTargetZ = isDefense ? DEFENSE_WALL_Z - 0.5 : OUTPOST_Z;
+
+    for (let i = 0; i < this.siegeUnits.length; i++) {
+      const u = this.siegeUnits[i];
+      u.rig.update(dt);
+
+      if (u.motoRig) {
+        u.motoRig.frontWheel.rotation.x -= dt * 20;
+        u.motoRig.rearWheel.rotation.x -= dt * 20;
+      }
+
+      if (u.hitFlash > 0) {
+        u.hitFlash -= dt;
+      }
+
+      let bestTarget: SiegeUnitEntity | null = null;
+      let bestDist = Infinity;
+      for (let j = 0; j < this.siegeUnits.length; j++) {
+        const other = this.siegeUnits[j];
+        if (other.side === u.side) continue;
+        if (other.side === 'ally' && other.z > allyFrontGateZ) continue;
+        const d = Math.hypot(other.x - u.x, other.z - u.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestTarget = other;
+        }
+      }
+
+      const baseTargetZ = u.side === 'ally' ? BASTION_Z + 1.4 : enemyBaseTargetZ;
+      const distToBase = Math.abs(baseTargetZ - u.z);
+      const canShootBase = !(isDefense && u.side === 'ally');
+      const effectiveDist = canShootBase ? Math.min(bestDist, distToBase) : bestDist;
+      const stillEnteringCourtyard = u.side === 'ally' && u.z > allyExitZ;
+      const holdLineInDefense = isDefense && u.side === 'ally' && u.z <= -18;
+
+      if (!stillEnteringCourtyard && effectiveDist <= u.range) {
+        if (u.kind !== 'moto') u.rig.setMode('idle');
+        const aimX = bestTarget && bestDist <= u.range ? bestTarget.x : u.x;
+        const aimZ = bestTarget && bestDist <= u.range ? bestTarget.z : baseTargetZ;
+        const desiredYaw =
+          u.side === 'ally'
+            ? Math.atan2(-(aimX - u.x), -(aimZ - u.z))
+            : Math.PI + Math.atan2(aimX - u.x, Math.max(0.5, aimZ - u.z));
+        u.rig.root.rotation.y += (desiredYaw - u.rig.root.rotation.y) * Math.min(1, dt * 8);
+
+        u.fireTimer -= dt;
+        if (u.fireTimer <= 0) {
+          u.fireTimer = u.fireInterval;
+          this.fireSiegeBolt(u, aimX, aimZ);
+        }
+      } else if (holdLineInDefense) {
+        if (u.kind !== 'moto') u.rig.setMode('idle');
+      } else {
+        if (u.kind !== 'moto') u.rig.setMode('run');
+        const dirZ = u.side === 'ally' ? -1 : 1;
+        u.z += dirZ * u.speed * dt;
+        u.rig.root.position.set(u.x, 0, u.z);
+        u.rig.root.rotation.y = u.side === 'ally' ? 0 : Math.PI;
+      }
+    }
+
+    for (let i = this.siegeBolts.length - 1; i >= 0; i--) {
+      const b = this.siegeBolts[i];
+      b.life -= dt;
+      b.group.position.x += b.vx * dt;
+      if (b.vy) b.group.position.y = Math.max(0.8, b.group.position.y + b.vy * dt);
+      b.group.position.z += b.vz * dt;
+
+      let remove = b.life <= 0;
+      const bx = b.group.position.x;
+      const bz = b.group.position.z;
+
+      if (!remove) {
+        for (let j = this.siegeUnits.length - 1; j >= 0; j--) {
+          const u = this.siegeUnits[j];
+          if (u.side === b.side) continue;
+          const hitR = u.kind === 'mech' ? 1.25 : 0.72;
+          if (Math.hypot(bx - u.x, bz - u.z) < hitR) {
+            remove = true;
+            if (b.splashRadius && b.splashRadius > 0) {
+              this.vfx.spawnImpactRing(bx, 1.15, bz, b.color, 2.4);
+              for (let k = this.siegeUnits.length - 1; k >= 0; k--) {
+                const other = this.siegeUnits[k];
+                if (other.side === b.side) continue;
+                const dSplash = Math.hypot(bx - other.x, bz - other.z);
+                if (dSplash <= b.splashRadius) {
+                  other.hp -= other === u ? b.damage : Math.round(b.damage * 0.65);
+                  other.hitFlash = 0.08;
+                  if (other.hp <= 0) {
+                    this.vfx.spawnBurst(
+                      other.x,
+                      1.0,
+                      other.z,
+                      other.side === 'enemy' ? 0xef4444 : 0x38bdf8,
+                      8
+                    );
+                    this.vfx.spawnTumble(other.rig.root, other.kind === 'mech' ? 0.62 : 1);
+                    this.siegeUnits.splice(k, 1);
+                    if (other.side === 'enemy') {
+                      this.score += other.kind === 'mech' ? 120 : 25;
+                      this.addCoins(other.kind === 'mech' ? 10 : 2);
+                      this.sound.playEnemyPop();
+                      if (isDefense) this.defenseKilled++;
+                    }
+                  }
+                }
+              }
+            } else {
+              u.hp -= b.damage;
+              u.hitFlash = 0.08;
+              this.vfx.spawnImpactRing(bx, 1.15, bz, b.color, 1.1);
+              if (u.hp <= 0) {
+                this.vfx.spawnBurst(u.x, 1.0, u.z, u.side === 'enemy' ? 0xef4444 : 0x38bdf8, 8);
+                this.vfx.spawnTumble(u.rig.root, u.kind === 'mech' ? 0.62 : 1);
+                this.siegeUnits.splice(j, 1);
+                if (u.side === 'enemy') {
+                  this.score += u.kind === 'mech' ? 120 : 25;
+                  this.addCoins(u.kind === 'mech' ? 10 : 2);
+                  this.sound.playEnemyPop();
+                  if (isDefense) {
+                    this.defenseKilled++;
+                  }
+                }
+              }
+            }
+            break;
+          }
+        }
+      }
+
+      if (!isDefense && !remove && b.side === 'ally' && bz <= BASTION_Z + 1.4) {
+        this.bastionHp = Math.max(0, this.bastionHp - b.damage);
+        this.bastionVisual?.flash();
+        this.vfx.spawnImpactRing(bx, 1.6, BASTION_Z + 1.25, b.color, 1.8);
+        this.sound.playBossHit();
+        remove = true;
+        if (this.bastionHp <= 0) {
+          this.vfx.spawnBurst(0, 2.2, BASTION_Z + 1.0, 0xfacc15, 28);
+          this.triggerVictory();
+        }
+      }
+
+      const defendImpactZ = isDefense ? DEFENSE_WALL_Z - 0.6 : OUTPOST_Z;
+      if (!remove && b.side === 'enemy' && bz >= defendImpactZ) {
+        this.vanguardHp = Math.max(0, this.vanguardHp - b.damage);
+        if (isDefense) this.defenseFortressVisual?.flash();
+        this.onDamageFlash();
+        this.vfx.spawnImpactRing(bx, 1.0, defendImpactZ, 0xef4444, 1.5);
+        this.sound.playDamage();
+        remove = true;
+        if (this.vanguardHp <= 0) {
+          this.triggerGameOver();
+        }
+      }
+
+      if (remove) {
+        this.scene.remove(b.group);
+        this.siegeBolts.splice(i, 1);
+      }
+    }
+
+    if (isDefense) {
+      this.squadCount = this.siegeUnits.filter((u) => u.side === 'ally').length;
+    }
+
+    if (
+      isDefense &&
+      this.status === 'defense' &&
+      this.defenseSpawned >= this.defenseEnemiesTotal &&
+      !this.siegeUnits.some((u) => u.side === 'enemy')
+    ) {
+      this.triggerDefenseVictory();
+    }
+  }
+
+  private updateHumanAutoplay(dt: number): void {
+    if (!this.previewAutoplay) return;
+
+    if (this.status === 'playing') {
+      this.autoplayThinkTimer -= dt;
+      if (this.autoplayThinkTimer <= 0) {
+        this.autoplayThinkTimer = 0.055;
+        const stats = WEAPON_CONFIGS[this.weapon];
+        const speedMult = stats.mountedMoto ? 1.15 : 1;
+        const roadSpeed = this.levelDef.scrollSpeed * speedMult;
+        const estDps =
+          (stats.damage *
+            stats.pellets *
+            Math.pow(Math.max(1, this.squadCount), 0.72) *
+            getEffectiveDamageMult(this.meta) *
+            this.bonusDamageMult) /
+          (stats.fireInterval / getEffectiveFireRateMult(this.meta));
+
+        // Precompute best gate per rowId in range
+        const rowMap = new Map<number, ActiveGate[]>();
+        for (const g of this.gates) {
+          if (g.consumed || g.z >= PLAYER_Z + 0.4 || g.z < PLAYER_Z - 18) continue;
+          const list = rowMap.get(g.rowId) ?? [];
+          list.push(g);
+          rowMap.set(g.rowId, list);
+        }
+        let nearestRow: ActiveGate[] | null = null;
+        let nearestRowZ = -999;
+        for (const list of rowMap.values()) {
+          if (list[0].z > nearestRowZ) {
+            nearestRowZ = list[0].z;
+            nearestRow = list;
+          }
+        }
+        const gateEval = (g: ActiveGate) => {
+          if (g.op === 'add') return this.squadCount + g.value;
+          if (g.op === 'mul') return this.squadCount * g.value;
+          if (g.op === 'sub') return this.squadCount - g.value;
+          return Math.floor(this.squadCount / Math.max(1, g.value));
+        };
+        let bestGate: ActiveGate | null = null;
+        if (nearestRow && nearestRow.length > 0) {
+          bestGate = nearestRow.reduce((best, g) => (gateEval(g) > gateEval(best) ? g : best));
+        }
+
+        // Closest oncoming enemy wave
+        let nearestEnemyCenter = 0;
+        let nearestEnemyWeight = 0;
+        for (const en of this.enemies) {
+          if (en.z < PLAYER_Z - 24 || en.z > PLAYER_Z - 1.5) continue;
+          const w = 1 / Math.max(1, PLAYER_Z - en.z);
+          nearestEnemyCenter += en.x * w;
+          nearestEnemyWeight += w;
+        }
+        const enemyAimX = nearestEnemyWeight > 0 ? nearestEnemyCenter / nearestEnemyWeight : 0;
+
+        let bestX = this.playerX;
+        let bestScore = -1e9;
+        for (let cx = -3.6; cx <= 3.601; cx += 0.4) {
+          let score = -Math.abs(cx - this.playerX) * 6;
+
+          // 1. Traps avoidance
+          for (const tr of this.traps) {
+            if (tr.z < PLAYER_Z - 15.5 || tr.z > PLAYER_Z + 1.2) continue;
+            const tHit = Math.max(0, (PLAYER_Z - tr.z) / Math.max(1, roadSpeed));
+            const urgency = Math.max(0.25, 1 - Math.max(0, PLAYER_Z - tr.z) / 16);
+
+            if (tr.kind === 'laserBar') {
+              if (Math.abs(cx - tr.x) < tr.width * 0.5 + 0.78) score -= 1450 * urgency;
+            } else if (tr.kind === 'plasmaArc') {
+              const predX =
+                tr.rangeX > 0 && tr.speedX > 0
+                  ? Math.max(-3.3, Math.min(3.3, tr.baseX + Math.sin(tr.phase + tHit * tr.speedX) * tr.rangeX))
+                  : tr.x;
+              if (Math.abs(cx - predX) < tr.width * 0.5 + 0.78) score -= 1450 * urgency;
+            } else if (tr.kind === 'lavaPit') {
+              if (Math.abs(cx - tr.x) < tr.width * 0.48 + 0.78) score -= 1450 * urgency;
+            } else if (tr.kind === 'lavaVent') {
+              const eruptAtArrival = Math.sin(tr.phase + tHit * 2.2) > -0.25;
+              if (eruptAtArrival && Math.abs(cx - tr.x) < tr.width * 0.48 + 0.78) {
+                score -= 1300 * urgency;
+              }
+            } else if (tr.kind === 'mineCluster' || tr.kind === 'cryoField') {
+              if (Math.abs(cx - tr.x) < tr.width * 0.52 + 0.72) score -= 1150 * urgency;
+            } else if (tr.kind === 'sawBlade') {
+              const predX =
+                tr.rangeX > 0 && tr.speedX > 0
+                  ? Math.max(-3.3, Math.min(3.3, tr.baseX + Math.sin(tr.phase + tHit * tr.speedX) * tr.rangeX))
+                  : tr.x;
+              if (Math.abs(cx - predX) < 1.5) score -= 1300 * urgency;
+            } else if (tr.kind === 'swingingAxe') {
+              const predAng = Math.sin(tr.phase + tHit * (tr.speedX || 2.5)) * 0.88;
+              const predBladeX = tr.x + Math.sin(predAng) * 3.55;
+              if (Math.abs(cx - predBladeX) < 1.55) score -= 1450 * urgency;
+            } else if (tr.kind === 'spinningLaser') {
+              const halfLen = tr.width * 0.5 + 0.55;
+              const dx = cx - tr.x;
+              let hitBeam = Math.abs(dx) < 0.72;
+              if (!hitBeam && Math.abs(dx) <= halfLen + 0.65) {
+                for (const dtOff of [-0.14, 0, 0.14]) {
+                  const aHit = tr.phase + Math.max(0, tHit + dtOff) * (tr.speedX || 2.0);
+                  const cosA = Math.cos(aHit);
+                  const sinA = Math.sin(aHit);
+                  for (const dz of [-0.65, 0, 0.65]) {
+                    const proj = dx * cosA - dz * sinA;
+                    const perp = Math.abs(dx * sinA + dz * cosA);
+                    if (Math.abs(proj) <= halfLen && perp <= 0.86) {
+                      hitBeam = true;
+                      break;
+                    }
+                  }
+                  if (hitBeam) break;
+                }
+              }
+              if (hitBeam) {
+                score -= 1450 * urgency;
+              }
+            }
+          }
+
+          // 2. Gates optimization
+          if (nearestRow && bestGate) {
+            for (const g of nearestRow) {
+              if (Math.abs(cx - g.x) < 1.45) {
+                score += g === bestGate ? 480 : -420;
+              }
+            }
+          }
+
+          // 3. Barrels (break reward barrels, dodge close unbroken ones)
+          for (const bar of this.barrels) {
+            if (bar.z < PLAYER_Z - 30 || bar.z > PLAYER_Z + 0.5) continue;
+            const tHit = Math.max(0, (PLAYER_Z - bar.z) / Math.max(1, roadSpeed));
+            if (bar.z > PLAYER_Z - 3.6 && bar.hp > estDps * 0.45) {
+              if (Math.abs(cx - bar.x) < 1.45) score -= 700;
+            } else if (bar.hp < estDps * Math.max(0.45, tHit * 0.98)) {
+              const rewardBonus = bar.reward.kind === 'weapon' ? 320 : 250;
+              score += Math.max(0, 1 - Math.abs(cx - bar.x) / 1.35) * rewardBonus;
+            }
+          }
+
+          // 4. Mild enemy wave alignment
+          if (nearestEnemyWeight > 0) {
+            score += Math.max(0, 1 - Math.abs(cx - enemyAimX) / 2.2) * 90;
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestX = cx;
+          }
+        }
+        this.autoplayDesiredX = bestX;
+      }
+
+      const diff = this.autoplayDesiredX - this.targetX;
+      const step = Math.min(Math.abs(diff), 10.2 * dt);
+      this.targetX = this.clampX(this.targetX + Math.sign(diff) * step);
+      return;
+    }
+
+    if (this.status === 'boss') {
+      let bestX = this.playerX;
+      let bestScore = -1e9;
+      for (let cx = -3.6; cx <= 3.601; cx += 0.4) {
+        let score = 120 - Math.abs(cx - this.bossX) * 20 - Math.abs(cx - this.playerX) * 4;
+        for (const bb of this.bossBolts) {
+          if (bb.z > PLAYER_Z + 1.2 || bb.vz <= 0.1) continue;
+          const tHit = Math.max(0, (PLAYER_Z - bb.z) / bb.vz);
+          if (tHit > 1.25) continue;
+          const predX = bb.x + bb.vx * tHit;
+          if (Math.abs(cx - predX) < bb.blastRadius + 0.9) {
+            score -= 1000 * Math.max(0.2, 1 - tHit / 1.25);
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestX = cx;
+        }
+      }
+      const diff = bestX - this.targetX;
+      const step = Math.min(Math.abs(diff), 9.8 * dt);
+      this.targetX = this.clampX(this.targetX + Math.sign(diff) * step);
+      return;
+    }
+
+    if (this.status === 'siege' || this.status === 'defense') {
+      let shotguns = 0;
+      let heavies = 0;
+      let motos = 0;
+      let allies = 0;
+      let enemyMechs = 0;
+      for (const u of this.siegeUnits) {
+        if (u.side === 'ally') {
+          allies++;
+          if (u.kind === 'shotgunner') shotguns++;
+          else if (u.kind === 'heavy') heavies++;
+          else if (u.kind === 'moto') motos++;
+        } else if (u.kind === 'mech') {
+          enemyMechs++;
+        }
+      }
+      if (motos === 0 && heavies === 0) {
+        if (this.energy >= SIEGE_UNITS.moto.cost) {
+          this.deploySiegeUnit('moto');
+        }
+      } else if (shotguns < 1) {
+        if (this.energy >= SIEGE_UNITS.shotgunner.cost) {
+          this.deploySiegeUnit('shotgunner');
+        }
+      } else if (heavies < 1) {
+        if (this.energy >= SIEGE_UNITS.heavy.cost) {
+          this.deploySiegeUnit('heavy');
+        }
+      } else if (motos < 2 || enemyMechs > 0) {
+        if (this.energy >= SIEGE_UNITS.moto.cost) {
+          this.deploySiegeUnit('moto');
+        }
+      } else if (shotguns < 2) {
+        if (this.energy >= SIEGE_UNITS.shotgunner.cost) {
+          this.deploySiegeUnit('shotgunner');
+        }
+      } else if (this.energy >= SIEGE_UNITS.heavy.cost) {
+        this.deploySiegeUnit('heavy');
+      } else if (
+        this.getCurrentRegion().level <= 1 &&
+        allies === 0 &&
+        this.energy >= SIEGE_UNITS.marine.cost
+      ) {
+        this.deploySiegeUnit('marine');
+      }
+    }
+  }
+
+  private triggerDefenseVictory(): void {
+    if (this.status !== 'defense') return;
+    this.status = 'victory';
+    this.lastOutcomeKind = 'defense_win';
+
+    const targetId = this.defenseZoneId ?? this.campaign.underAttackZoneId;
+    if (targetId && !this.campaign.defendedZones.includes(targetId)) {
+      this.campaign.defendedZones.push(targetId);
+    }
+    this.campaign.underAttackZoneId = null;
+    this.saveCampaign();
+
+    const found = this.findZoneById(targetId);
+    const zoneLvl = found ? found.zone.level : 1;
+    const pIdx = found ? found.planetIdx : this.campaign.selectedPlanetIndex;
+    this.squadCount = Math.max(1, this.siegeUnits.filter((u) => u.side === 'ally').length);
+    this.score += 500 + zoneLvl * 250;
+    this.addCoins(75 + zoneLvl * 35 + pIdx * 65);
+    this.vfx.spawnBurst(0, 2.4, DEFENSE_WALL_Z - 1.5, 0x38bdf8, 28);
+    const ownedPlanet =
+      found &&
+      isPlanetConquered(
+        CAMPAIGN_PLANETS[found.planetIdx],
+        this.campaign.conqueredCities,
+        this.campaign.defendedZones
+      );
+    if (found && ownedPlanet) {
+      const planetName = CAMPAIGN_PLANETS[found.planetIdx].name.toUpperCase();
+      if (found.planetIdx + 1 < CAMPAIGN_PLANETS.length) {
+        this.showToast(
+          `👑 ¡${planetName} ES TUYO! ${CAMPAIGN_PLANETS[found.planetIdx + 1].name.toUpperCase()} DESBLOQUEADO`
+        );
+      } else {
+        this.showToast(`👑 ¡${planetName} ES TUYO! GALAXIA LIBERADA`);
+      }
+    } else {
+      this.showToast('🛡️ ¡CONTRAATAQUE REPELIDO! REGIÓN ASEGURADA');
+    }
+    this.sound.playVictory();
+    this.flushTelemetry('victory');
+    this.emitHud();
+  }
+
+  private triggerVictory(): void {
+    if (this.status !== 'playing' && this.status !== 'boss' && this.status !== 'siege') return;
+    this.status = 'victory';
+
+    const zone = this.getCurrentRegion();
+    const city = this.getCurrentCity();
+    this.lastOutcomeKind = city.isCitadel ? 'citadel' : 'city';
+
+    const wasZoneComplete = isZoneConquered(zone, this.campaign.conqueredCities);
+    if (!this.campaign.conqueredCities.includes(city.id)) {
+      this.campaign.conqueredCities.push(city.id);
+    }
+    const isNowComplete = isZoneConquered(zone, this.campaign.conqueredCities);
+    if (!wasZoneComplete && isNowComplete && !this.campaign.defendedZones.includes(zone.id)) {
+      this.campaign.underAttackZoneId = zone.id;
+    }
+    this.saveCampaign();
+
+    const globalLvl = this.getGlobalCityNumber();
+    const clearBonus = (city.isCitadel ? 450 : 250) + globalLvl * 150 + this.squadCount * 35;
+    this.score += clearBonus;
+    const baseCoins = 26 + globalLvl * 11 + this.campaign.selectedPlanetIndex * 38;
+    this.addCoins(city.isCitadel ? Math.round(baseCoins * 1.45) : baseCoins);
+    this.sound.playVictory();
+    this.flushTelemetry('victory');
+    this.emitHud();
+  }
+
+  private triggerGameOver(): void {
+    if (
+      this.status !== 'playing' &&
+      this.status !== 'boss' &&
+      this.status !== 'siege' &&
+      this.status !== 'defense'
+    ) {
+      return;
+    }
+    let salvageRatio = 0.25;
+    if (this.status === 'defense') {
+      salvageRatio = this.defenseKilled / Math.max(1, this.defenseEnemiesTotal);
+      const targetId = this.defenseZoneId ?? this.campaign.underAttackZoneId;
+      const found = this.findZoneById(targetId);
+      if (found) {
+        const cap = getZoneCapitalCity(found.zone);
+        this.campaign.conqueredCities = this.campaign.conqueredCities.filter((id) => id !== cap.id);
+        this.campaign.selectedPlanetIndex = found.planetIdx;
+        this.campaign.selectedRegionIndex = found.zoneIdx;
+        this.campaign.selectedTerritoryIndex = found.zone.territories.length - 1;
+        this.campaign.selectedCityIndex = 2;
+      }
+      this.campaign.underAttackZoneId = null;
+      this.saveCampaign();
+      this.squadCount = 0;
+      this.lastOutcomeKind = 'defense_loss';
+    } else {
+      if (this.status === 'siege') {
+        const dealt = 1 - this.bastionHp / Math.max(1, this.bastionMaxHp);
+        salvageRatio = 0.6 + 0.4 * dealt;
+      } else if (this.status === 'boss') {
+        const dealt = 1 - this.bossHp / Math.max(1, this.bossMaxHp);
+        salvageRatio = 0.65 + 0.35 * dealt;
+      } else {
+        salvageRatio = this.distanceTraveled / Math.max(1, this.levelDef.totalDistance);
+      }
+      this.lastOutcomeKind = 'runner_loss';
+    }
+    const baseWinCoins =
+      26 + this.getGlobalCityNumber() * 11 + this.campaign.selectedPlanetIndex * 38;
+    const salvageCoins = Math.round(baseWinCoins * Math.max(0.25, Math.min(1, salvageRatio)) * 0.48);
+    if (salvageCoins > 0) {
+      this.addCoins(salvageCoins);
+      if (!this.toastText) {
+        this.showToast(`🪙 +${salvageCoins} MONEDAS DE BOTÍN`);
+      }
+    }
+    this.status = 'gameover';
+    this.sound.playGameOver();
+    this.flushTelemetry('gameover');
+    this.emitHud();
+  }
+
+  private updateBullets(dt: number): void {
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.life -= dt;
+      b.group.position.x += b.vx * dt;
+      b.group.position.z += b.vz * dt;
+
+      let removeBullet = b.life <= 0 || b.group.position.z < BULLET_MAX_Z;
+
+      if (!removeBullet) {
+        const bx = b.group.position.x;
+        const bz = b.group.position.z;
+
+        for (let j = this.barrels.length - 1; j >= 0; j--) {
+          const bar = this.barrels[j];
+          if (b.hitIds.has(bar.id)) continue;
+          if (Math.abs(bx - bar.x) < 1.18 && Math.abs(bz - bar.z) < 0.98) {
+            b.hitIds.add(bar.id);
+            b.pierceLeft--;
+            bar.hp -= b.damage;
+            bar.squish = 1;
+            bar.visual.setHp(bar.hp);
+            bar.visual.flash();
+            this.vfx.spawnImpactRing(bx, 1.05, bar.z + 0.85, b.color, 1.55);
+            this.sound.playBarrelHit();
+
+            if (bar.hp <= 0) {
+              this.vfx.spawnBurst(bar.x, 0.9, bar.z, 0x94a3b8, 14);
+              this.vfx.spawnImpactRing(bar.x, 1.0, bar.z, 0xfef08a, 2.8);
+              this.scene.remove(bar.visual.group);
+              this.barrels.splice(j, 1);
+              this.score += 60;
+              this.addCoins(2);
+              this.bumpCombo();
+              this.shakeTime = Math.max(this.shakeTime, 0.1);
+              this.sound.playBarrelBreak();
+              this.applyBarrelReward(bar.reward, bar.x, bar.z);
+            }
+
+            if (b.pierceLeft <= 0) {
+              removeBullet = true;
+              break;
+            }
+          }
+        }
+
+        if (!removeBullet) {
+          for (const gate of this.gates) {
+            if (!gate.shootable || gate.consumed || b.hitIds.has(gate.id)) continue;
+            if (Math.abs(bx - gate.x) < 2.05 && Math.abs(bz - gate.z) < 0.65) {
+              b.hitIds.add(gate.id);
+              b.pierceLeft--;
+              gate.hitAccumulator += b.damage;
+              this.vfx.spawnImpactRing(bx, 1.25, gate.z + 0.2, 0x7dd3fc, 1.3);
+              const gateStep = 22 + this.getGlobalCityNumber() * 5;
+              while (gate.hitAccumulator >= gateStep) {
+                gate.hitAccumulator -= gateStep;
+                if (gate.op === 'sub') {
+                  gate.value -= 1;
+                  if (gate.value <= 0) {
+                    gate.op = 'add';
+                    gate.value = Math.abs(gate.value) + 1;
+                  }
+                } else if (gate.op === 'add' && gate.value < 25) {
+                  gate.value += 1;
+                }
+                gate.visual.update(gate.op, gate.value);
+              }
+              if (b.pierceLeft <= 0) {
+                removeBullet = true;
+                break;
+              }
+            }
+          }
+        }
+
+        if (!removeBullet) {
+          for (let k = this.enemies.length - 1; k >= 0; k--) {
+            const en = this.enemies[k];
+            if (b.hitIds.has(en.id)) continue;
+            const dx = bx - en.x;
+            const dz = bz - en.z;
+            if (dx * dx + dz * dz < (en.radius + 0.34) * (en.radius + 0.34)) {
+              b.hitIds.add(en.id);
+              b.pierceLeft--;
+              en.hp -= b.damage;
+              en.hitFlash = 0.08;
+              en.z -= 0.18;
+              this.vfx.spawnImpactRing(bx, 1.1, en.z + 0.3, b.color, 1.2);
+
+              if (en.hp <= 0) {
+                this.vfx.spawnBurst(en.x, 1.0, en.z, this.getPlanetEnemyColor(), 8);
+                this.vfx.spawnTumble(en.rig.root, 1);
+                this.enemies.splice(k, 1);
+                this.bumpCombo();
+                this.addCoins(1);
+                this.score += 25 + Math.min(50, this.combo * 2);
+                this.sound.playEnemyPop();
+              }
+
+              if (b.pierceLeft <= 0) {
+                removeBullet = true;
+                break;
+              }
+            }
+          }
+          if (this.status === 'boss' && !removeBullet && this.bossRig && this.bossHp > 0 && !b.hitIds.has(-999)) {
+            if (Math.abs(bx - this.bossX) < 2.15 && Math.abs(bz - this.bossZ) < 2.2) {
+              b.hitIds.add(-999);
+              b.pierceLeft--;
+              this.bossHp = Math.max(0, this.bossHp - b.damage);
+              this.bossHitFlash = 0.08;
+              this.vfx.spawnImpactRing(bx, 1.4, this.bossZ + 0.8, 0xfacc15, 1.5);
+              this.sound.playBossHit();
+              if (this.bossHp <= 0) {
+                const deadBoss = this.bossRig;
+                this.bossRig = null;
+                this.vfx.spawnBurst(this.bossX, 1.8, this.bossZ, 0xfacc15, 28);
+                this.vfx.spawnTumble(deadBoss.root, 1.45);
+                this.triggerVictory();
+              }
+              if (b.pierceLeft <= 0) {
+                removeBullet = true;
+              }
+            }
+          }
+        }
+      }
+
+      if (removeBullet) {
+        this.scene.remove(b.group);
+        this.bullets.splice(i, 1);
+      }
+    }
+  }
+
+  private updateWorldEntities(dt: number, scrollDelta: number): void {
+    const roadSpeed = scrollDelta / Math.max(dt, 0.001);
+
+    for (let i = this.barrels.length - 1; i >= 0; i--) {
+      const bar = this.barrels[i];
+      bar.z += scrollDelta;
+      bar.visual.group.position.z = bar.z;
+      bar.visual.setBadgeOpacity(THREE.MathUtils.clamp((bar.z + 82) / 24, 0, 1));
+      bar.visual.preview.rotation.y += dt * 2.1;
+      bar.visual.preview.position.y = 2.34 + Math.sin(this.animClock * 4.2 + i) * 0.11;
+
+      if (bar.squish > 0) {
+        bar.squish = Math.max(0, bar.squish - dt * 9);
+        const s = 1 + bar.squish * 0.08;
+        bar.visual.rollPivot.scale.set(s, 1 / s, s);
+        bar.visual.rollPivot.position.z = -bar.squish * 0.16;
+        bar.visual.rollPivot.rotation.x = -bar.squish * 0.12;
+      } else {
+        bar.visual.rollPivot.position.z = 0;
+        bar.visual.rollPivot.rotation.x = 0;
+      }
+
+      const barTouched = this.findHitSoldiers(
+        (mx, mz) => Math.abs(mz - bar.z) < 0.85 && Math.abs(mx - bar.x) < 1.05
+      );
+      if (barTouched.length > 0) {
+        const barVictims = this.findHitSoldiers(
+          (mx, mz) => Math.abs(mz - bar.z) < 1.15 && Math.abs(mx - bar.x) < 1.32
+        );
+        this.vfx.spawnBurst(bar.x, 0.9, bar.z, 0x94a3b8, 12);
+        this.scene.remove(bar.visual.group);
+        this.barrels.splice(i, 1);
+        this.killSpecificSoldiers(barVictims.length > 0 ? barVictims : barTouched, 0x94a3b8);
+      } else if (bar.z > PLAYER_Z + 9) {
+        this.scene.remove(bar.visual.group);
+        this.barrels.splice(i, 1);
+      }
+    }
+
+    for (let i = this.gates.length - 1; i >= 0; i--) {
+      const gate = this.gates[i];
+      gate.z += scrollDelta;
+      gate.visual.group.position.z = gate.z;
+      gate.visual.tick(dt);
+    }
+
+    for (let i = this.gates.length - 1; i >= 0; i--) {
+      const gate = this.gates[i];
+      if (gate.z > PLAYER_Z + 9) {
+        this.scene.remove(gate.visual.group);
+        this.gates.splice(i, 1);
+      }
+    }
+
+    const rowConsumed = new Set<number>();
+    for (const gate of this.gates) {
+      if (gate.consumed || rowConsumed.has(gate.rowId)) continue;
+      if (Math.abs(gate.z - PLAYER_Z) >= 0.72) continue;
+
+      const rowGates = this.gates.filter(
+        (g) => g.rowId === gate.rowId && !g.consumed && Math.abs(g.x - this.playerX) < 2.45
+      );
+      if (rowGates.length === 0) continue;
+
+      let chosen = rowGates[0];
+      if (rowGates.length > 1) {
+        if (Math.abs(this.playerX) < 0.12) {
+          const neg = rowGates.find((g) => !isGatePositive(g.op, g.value));
+          chosen = neg ?? rowGates[0];
+        } else {
+          chosen = rowGates.reduce((best, g) =>
+            Math.abs(g.x - this.playerX) < Math.abs(best.x - this.playerX) ? g : best
+          );
+        }
+      }
+
+      rowConsumed.add(chosen.rowId);
+      chosen.consumed = true;
+      this.applyGateEffect(chosen);
+      for (let k = this.gates.length - 1; k >= 0; k--) {
+        if (this.gates[k].rowId === chosen.rowId) {
+          this.scene.remove(this.gates[k].visual.group);
+          this.gates.splice(k, 1);
+        }
+      }
+      break;
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const en = this.enemies[i];
+      const activeCharge = en.z > -38 ? en.chargeSpeed : 0;
+      en.z += (roadSpeed + activeCharge) * dt;
+
+      let blockedByGate = false;
+      for (const gate of this.gates) {
+        if (!gate.consumed && gate.z > en.z && gate.z - en.z < 1.35) {
+          en.z = gate.z - 1.35;
+          blockedByGate = true;
+        }
+      }
+
+      let vx = 0;
+      if (!blockedByGate && activeCharge > 0 && en.z > -18) {
+        const dx = this.playerX - en.x;
+        const stepX = Math.sign(dx) * Math.min(Math.abs(dx), 1.55 * dt);
+        en.x += stepX;
+        vx = stepX / Math.max(dt, 0.001);
+      }
+
+      en.rig.setMode(activeCharge > 0 && !blockedByGate ? 'run' : 'idle');
+      en.rig.update(dt);
+      en.rig.root.position.set(en.x, 0, en.z);
+
+      const targetYaw = Math.PI + Math.atan2(vx, Math.max(1.5, activeCharge || 2));
+      en.rig.root.rotation.y += (targetYaw - en.rig.root.rotation.y) * Math.min(1, dt * 8);
+
+      if (en.hitFlash > 0) {
+        en.hitFlash -= dt;
+        en.rig.root.scale.setScalar(1.08);
+      } else {
+        en.rig.root.scale.setScalar(1);
+      }
+
+      let closestIdx = -1;
+      let closestDist = 0.85;
+      const visibleCount = this.getVisibleSoldierCount();
+      for (let s = 0; s < visibleCount; s++) {
+        if (this.soldierInvuln[s] > 0) continue;
+        const d = Math.hypot(this.soldierPosX[s] - en.x, PLAYER_Z + this.soldierPosZ[s] - en.z);
+        if (d < closestDist) {
+          closestDist = d;
+          closestIdx = s;
+        }
+      }
+      if (closestIdx >= 0) {
+        const enemyCol = this.getPlanetEnemyColor();
+        this.vfx.spawnBurst(en.x, 0.95, en.z, enemyCol, 7);
+        this.scene.remove(en.rig.root);
+        this.enemies.splice(i, 1);
+        this.killSpecificSoldiers([closestIdx], enemyCol);
+      } else if (en.z > PLAYER_Z + 9) {
+        this.scene.remove(en.rig.root);
+        this.enemies.splice(i, 1);
+      }
+    }
+
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const tr = this.traps[i];
+      tr.z += scrollDelta;
+      tr.visual.update(dt);
+
+      if (tr.kind !== 'spinningLaser' && tr.kind !== 'swingingAxe' && tr.speedX > 0 && tr.rangeX > 0) {
+        tr.phase += dt * tr.speedX;
+        tr.x = Math.max(-3.3, Math.min(3.3, tr.baseX + Math.sin(tr.phase) * tr.rangeX));
+      }
+      tr.visual.group.position.set(tr.x, 0, tr.z);
+
+      if (tr.kind === 'mineCluster') {
+        const triggerRadius = tr.width * 0.48 + 0.32;
+        const triggeredBy = this.findHitSoldiers(
+          (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < triggerRadius
+        );
+        if (!tr.triggered && triggeredBy.length > 0) {
+          tr.triggered = true;
+          const blastRadius = tr.width * 0.56 + 0.55;
+          const victims = this.findHitSoldiers(
+            (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < blastRadius
+          );
+          this.vfx.spawnBurst(tr.x, 0.7, tr.z, 0xf97316, 20);
+          this.vfx.spawnImpactRing(tr.x, 0.35, tr.z, 0xf97316, 2.3);
+          this.scene.remove(tr.visual.group);
+          this.traps.splice(i, 1);
+          this.killSpecificSoldiers(victims.length > 0 ? victims : triggeredBy, 0xf97316, '💥 ¡MINA!');
+          this.recordTrapHit('mineCluster');
+          continue;
+        }
+      } else if (tr.kind === 'cryoField') {
+        const slowRadius = tr.width * 0.44 + 0.2;
+        const entered = this.findHitSoldiers(
+          (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < slowRadius
+        );
+        if (entered.length > 0) {
+          this.cryoSlowTimer = 1.65;
+          if (!tr.triggered) {
+            tr.triggered = true;
+            this.recordTrapHit('cryoField');
+            this.vfx.spawnBurst(tr.x, 0.5, tr.z, 0x38bdf8, 16);
+            const coreVictims = this.findHitSoldiers(
+              (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < tr.width * 0.34 + 0.15
+            ).slice(0, 2);
+            if (coreVictims.length > 0) {
+              this.killSpecificSoldiers(coreVictims, 0x38bdf8, '❄️ ¡ESCARCHA!');
+            } else {
+              this.showToast('❄️ ¡ESCARCHA! -VELOCIDAD');
+            }
+          }
+        }
+      } else if (tr.kind === 'lavaVent') {
+        tr.phase += dt * 2.2;
+        const erupting = Math.sin(tr.phase) > -0.05;
+        tr.visual.setActive?.(erupting);
+        if (erupting) {
+          const hitRadius = tr.width * 0.44 + 0.18;
+          const victims = this.findHitSoldiers(
+            (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < hitRadius
+          );
+          if (victims.length > 0) {
+            const toast = tr.triggered ? undefined : '🌋 ¡GÉISER DE MAGMA!';
+            if (!tr.triggered) this.recordTrapHit('lavaVent');
+            tr.triggered = true;
+            this.vfx.spawnBurst(tr.x, 0.8, tr.z, 0xf97316, 18);
+            this.killSpecificSoldiers(victims, 0xf97316, toast);
+          }
+        }
+      } else if (tr.kind === 'lavaPit') {
+        const hitHalfW = tr.width * 0.45 + 0.14;
+        const victims = this.findHitSoldiers(
+          (mx, mz) => Math.abs(mz - tr.z) < 0.86 && Math.abs(mx - tr.x) < hitHalfW
+        );
+        if (victims.length > 0) {
+          const toast = tr.triggered ? undefined : '🌋 ¡FOSA DE LAVA!';
+          if (!tr.triggered) this.recordTrapHit('lavaPit');
+          tr.triggered = true;
+          this.vfx.spawnBurst(tr.x, 0.45, tr.z, 0xf97316, 16);
+          this.killSpecificSoldiers(victims, 0xf97316, toast);
+        }
+      } else if (tr.kind === 'spinningLaser') {
+        tr.phase += dt * (tr.speedX || 2.0);
+        tr.visual.setPhase?.(tr.phase);
+        const cosA = Math.cos(tr.phase);
+        const sinA = Math.sin(tr.phase);
+        const halfLen = tr.width * 0.5 + 0.16;
+        const victims = this.findHitSoldiers((mx, mz) => {
+          const dx = mx - tr.x;
+          const dz = mz - tr.z;
+          const proj = dx * cosA - dz * sinA;
+          const perp = Math.abs(dx * sinA + dz * cosA);
+          return (Math.abs(proj) <= halfLen && perp <= 0.34) || Math.hypot(dx, dz) < 0.52;
+        });
+        if (victims.length > 0) {
+          const toast = tr.triggered ? undefined : '⚡ ¡LÁSER ROTATIVO!';
+          if (!tr.triggered) this.recordTrapHit('spinningLaser');
+          tr.triggered = true;
+          this.killSpecificSoldiers(victims, 0xe879f9, toast);
+        }
+      } else if (tr.kind === 'swingingAxe') {
+        tr.phase += dt * (tr.speedX || 2.5);
+        const swingAngle = Math.sin(tr.phase) * 0.88;
+        tr.visual.setPhase?.(swingAngle);
+        const bladeX = tr.x + Math.sin(swingAngle) * 3.55;
+        const bladeY = 4.35 - Math.cos(swingAngle) * 3.55;
+        if (bladeY < 2.25) {
+          const victims = this.findHitSoldiers(
+            (mx, mz) => Math.abs(mz - tr.z) < 0.54 && Math.abs(mx - bladeX) < 0.92
+          );
+          if (victims.length > 0) {
+            const toast = tr.triggered ? undefined : '🪓 ¡HACHA GLACIAL!';
+            if (!tr.triggered) this.recordTrapHit('swingingAxe');
+            tr.triggered = true;
+            this.vfx.spawnBurst(bladeX, 0.85, tr.z, 0x38bdf8, 16);
+            this.killSpecificSoldiers(victims, 0x38bdf8, toast);
+          }
+        }
+      } else if (tr.kind === 'plasmaArc') {
+        const hitHalfW = tr.width * 0.5 + 0.22;
+        const victims = this.findHitSoldiers(
+          (mx, mz) => Math.abs(mz - tr.z) < 0.44 && Math.abs(mx - tr.x) < hitHalfW
+        );
+        if (victims.length > 0) {
+          const toast = tr.triggered ? undefined : '⚡ ¡ARCO DE PLASMA!';
+          if (!tr.triggered) this.recordTrapHit('plasmaArc');
+          tr.triggered = true;
+          this.killSpecificSoldiers(victims, 0xe879f9, toast);
+        }
+      } else if (tr.kind === 'laserBar') {
+        const hitHalfW = tr.width * 0.5 + 0.22;
+        const victims = this.findHitSoldiers(
+          (mx, mz) => Math.abs(mz - tr.z) < 0.42 && Math.abs(mx - tr.x) < hitHalfW
+        );
+        if (victims.length > 0) {
+          const toast = tr.triggered ? undefined : '⚡ ¡LÁSER!';
+          if (!tr.triggered) this.recordTrapHit('laserBar');
+          tr.triggered = true;
+          this.killSpecificSoldiers(victims, 0xef4444, toast);
+        }
+      } else {
+        const victims = this.findHitSoldiers((mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < 1.02);
+        if (victims.length > 0) {
+          const toast = tr.triggered ? undefined : '⚙️ ¡SIERRA!';
+          if (!tr.triggered) this.recordTrapHit('sawBlade');
+          tr.triggered = true;
+          this.killSpecificSoldiers(victims, 0xef4444, toast);
+        }
+      }
+
+      if (tr.z > PLAYER_Z + 9) {
+        this.scene.remove(tr.visual.group);
+        this.traps.splice(i, 1);
+      }
+    }
+  }
+
+  private emitHud(): void {
+    const planet = this.getCurrentPlanet();
+    const region = this.getCurrentRegion();
+    const territory = this.getCurrentTerritory();
+    const city = this.getCurrentCity();
+    const progress =
+      this.levelDef.totalDistance > 0
+        ? Math.min(1, Math.max(0, this.distanceTraveled / this.levelDef.totalDistance))
+        : 0;
+
+    const attackedInfo = this.findZoneById(this.campaign.underAttackZoneId);
+
+    if (this.previewPlanet !== null || this.previewAutoplay) {
+      (window as unknown as Record<string, unknown>).__DROPBRIDGE_QA__ = {
+        status: this.status,
+        planet: planet.id,
+        zone: region.index,
+        zoneLevel: region.level,
+        city: city.name,
+        isCitadel: city.isCitadel,
+        squadCount: this.squadCount,
+        weapon: this.weapon,
+        progress: Number(progress.toFixed(3)),
+        bossHp: Math.max(0, Math.ceil(this.bossHp)),
+        bossMaxHp: Math.ceil(this.bossMaxHp),
+        bastionHp: Math.ceil(this.bastionHp),
+        bastionMaxHp: Math.ceil(this.bastionMaxHp),
+        vanguardHp: Math.ceil(this.vanguardHp),
+        vanguardMaxHp: this.vanguardMaxHp,
+        coins: this.meta.coins,
+        upgrades: [
+          this.meta.startSquadLevel,
+          this.meta.damageLevel,
+          this.meta.fireRateLevel
+        ],
+        lastOutcomeKind: this.lastOutcomeKind
+      };
+    }
+
+    this.onHudUpdate({
+      status: this.status,
+      assetsReady: this.assetsReady,
+      previewPlanet: this.previewPlanet,
+      level: this.getGlobalCityNumber(),
+      unlockedLevel: this.campaign.conqueredCities.length + 1,
+      planetIndex: this.campaign.selectedPlanetIndex,
+      planetName: planet.name,
+      planetSubtitle: planet.subtitle,
+      planetLore: planet.lore,
+      regionIndex: this.campaign.selectedRegionIndex,
+      regionLevel: region.level,
+      regionName: region.name,
+      regionDescription: region.description,
+      territoryIndex: this.campaign.selectedTerritoryIndex,
+      territoryName: territory.name,
+      territoryDescription: territory.description,
+      cityIndex: this.campaign.selectedCityIndex,
+      cityName: city.name,
+      cityBriefing: city.briefing,
+      isCitadel: city.isCitadel,
+      conqueredCities: [...this.campaign.conqueredCities],
+      defendedZones: [...this.campaign.defendedZones],
+      underAttackZoneId: this.campaign.underAttackZoneId,
+      underAttackZoneName: attackedInfo ? attackedInfo.zone.name : null,
+      isDefenseMode: this.status === 'defense',
+      defenseEnemiesLeft: Math.max(0, this.defenseEnemiesTotal - this.defenseKilled),
+      defenseEnemiesTotal: this.defenseEnemiesTotal,
+      lastOutcomeKind: this.lastOutcomeKind,
+      squadCount: this.squadCount,
+      weaponLabel: WEAPON_CONFIGS[this.weapon].label,
+      progress,
+      bossHp: Math.max(0, Math.ceil(this.bossHp)),
+      bossMaxHp: Math.ceil(this.bossMaxHp),
+      energy: this.energy,
+      maxEnergy: this.maxEnergy,
+      vanguardHp: Math.ceil(this.vanguardHp),
+      vanguardMaxHp: this.vanguardMaxHp,
+      bastionHp: Math.ceil(this.bastionHp),
+      bastionMaxHp: this.bastionMaxHp,
+      score: this.score,
+      coins: this.meta.coins,
+      combo: this.combo,
+      meta: { ...this.meta },
+      muted: this.sound.isMuted(),
+      toast: this.toastText
+    });
+  }
+
+  private loop = (now: number): void => {
+    this.rafId = requestAnimationFrame(this.loop);
+    if (this.status === 'menu') {
+      this.lastFrameTime = now;
+      return;
+    }
+
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+    this.lastFrameTime = now;
+    this.animClock += dt;
+    this.env.updateAmbient(dt);
+    if (this.previewAutoplay) {
+      this.updateHumanAutoplay(dt);
+    }
+
+    if (this.isDevMode && this.telemetry.active && (this.status === 'playing' || this.status === 'boss' || this.status === 'siege' || this.status === 'defense')) {
+      if (this.status === 'siege' || this.status === 'defense') {
+        this.telemetry.siegeEnergySum += this.energy;
+        this.telemetry.siegeEnergySamples += 1;
+        if (this.energy >= this.maxEnergy - 0.1) {
+          this.telemetry.siegeEnergyCappedSec += dt;
+        }
+      }
+      this.telemetry.sampleTimer += dt;
+      if (this.telemetry.sampleTimer >= 0.5 && this.telemetry.trace.length < 180) {
+        this.telemetry.sampleTimer = 0;
+        const elapsed = Number(((now - this.telemetry.runStartMs) / 1000).toFixed(1));
+        this.telemetry.trace.push({
+          t: elapsed,
+          s: this.status,
+          x: Number(this.playerX.toFixed(2)),
+          sq: this.squadCount,
+          ...(this.status === 'siege' || this.status === 'defense'
+            ? { e: Number(this.energy.toFixed(1)) }
+            : {})
+        });
+      }
+    }
+
+    if (this.status === 'playing') {
+      this.cryoSlowTimer = Math.max(0, this.cryoSlowTimer - dt);
+      const steerMult = this.cryoSlowTimer > 0 ? 0.52 : 1;
+      const keyDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+      if (keyDir !== 0) {
+        this.targetX = this.clampX(this.targetX + keyDir * 8.8 * steerMult * dt);
+      }
+
+      this.playerX += (this.targetX - this.playerX) * Math.min(1, dt * 16 * steerMult);
+      this.updateSquadFormationPhysics(dt);
+
+      const isMounted = WEAPON_CONFIGS[this.weapon].mountedMoto;
+      if (isMounted) {
+        this.motoMount.frontWheel.rotation.x -= dt * 22;
+        this.motoMount.rearWheel.rotation.x -= dt * 22;
+      }
+
+      for (const rig of this.soldierPool) {
+        if (!rig.root.visible) break;
+        rig.update(dt);
+      }
+
+      const speedMult = isMounted ? 1.15 : 1;
+      const scrollDelta = this.levelDef.scrollSpeed * speedMult * dt;
+      this.distanceTraveled += scrollDelta;
+      this.env.updateScroll(scrollDelta);
+
+      this.processLevelSpawns();
+      this.fireWeapons(dt);
+      this.updateBullets(dt);
+      this.updateWorldEntities(dt, scrollDelta);
+      this.vfx.update(dt);
+
+      if (
+        this.distanceTraveled >= this.levelDef.totalDistance &&
+        !this.hasObstaclesAhead() &&
+        this.status === 'playing'
+      ) {
+        if (this.getCurrentCity().isCitadel) {
+          this.startHorizonTransition();
+        } else {
+          this.startBossDuel();
+        }
+      }
+
+      if (this.comboTimer > 0) {
+        this.comboTimer -= dt;
+        if (this.comboTimer <= 0) this.combo = 0;
+      }
+
+      if (this.toastTimer > 0) {
+        this.toastTimer -= dt;
+        if (this.toastTimer <= 0) this.toastText = null;
+      }
+
+      if (this.shakeTime > 0) {
+        this.shakeTime -= dt;
+        this.camera.position.x = (Math.random() - 0.5) * 0.42;
+        this.camera.position.y = RUNNER_CAM_POS.y + (Math.random() - 0.5) * 0.28;
+      } else {
+        this.camera.position.x += (this.playerX * 0.2 - this.camera.position.x) * Math.min(1, dt * 6);
+        this.camera.position.y = RUNNER_CAM_POS.y;
+      }
+
+      this.emitHud();
+    } else if (this.status === 'boss') {
+      this.updateBossDuel(dt);
+      this.vfx.update(dt);
+
+      if (this.toastTimer > 0) {
+        this.toastTimer -= dt;
+        if (this.toastTimer <= 0) this.toastText = null;
+      }
+
+      this.emitHud();
+    } else if (this.status === 'transition') {
+      this.updateTransition(dt);
+      this.vfx.update(dt);
+
+      if (this.toastTimer > 0) {
+        this.toastTimer -= dt;
+        if (this.toastTimer <= 0) this.toastText = null;
+      }
+
+      this.emitHud();
+    } else if (this.status === 'siege' || this.status === 'defense') {
+      this.updateSiege(dt);
+      this.vfx.update(dt);
+
+      if (this.toastTimer > 0) {
+        this.toastTimer -= dt;
+        if (this.toastTimer <= 0) this.toastText = null;
+      }
+
+      this.emitHud();
+    } else {
+      this.vfx.update(dt);
+    }
+
+    this.composer.render();
+  };
+
+  public dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    this.composer.dispose();
+    this.env.dispose();
+    this.renderer.dispose();
+  }
+}

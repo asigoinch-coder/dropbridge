@@ -1,0 +1,31 @@
+import './style.css';
+import { LastBridgeEngine } from './game/engine';
+import { GameUi } from './game/ui';
+
+const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+
+let engine: LastBridgeEngine;
+
+const ui = new GameUi({
+  onStart: () => engine.startCity(),
+  onStartDefense: () => engine.startDefense(),
+  onNextLevel: () => engine.nextLevel(),
+  onRetry: () => engine.retryLevel(),
+  onReturnMap: () => engine.returnToMap(),
+  onToggleMute: () => engine.toggleMute(),
+  onResetProgress: () => engine.resetProgress(),
+  onBuyUpgrade: (key) => engine.buyUpgrade(key),
+  onGrantAdUpgrade: (key) => engine.grantAdUpgrade(key),
+  onGrantAdCoins: () => engine.grantAdCoins(),
+  onSelectPlanet: (idx) => engine.selectPlanet(idx),
+  onSelectRegion: (idx) => engine.selectRegion(idx),
+  onSelectTerritory: (idx) => engine.selectTerritory(idx),
+  onSelectCity: (idx) => engine.selectCity(idx),
+  onDeployUnit: (kind) => engine.deploySiegeUnit(kind)
+});
+
+engine = new LastBridgeEngine(
+  canvas,
+  (snapshot) => ui.render(snapshot),
+  () => ui.triggerDamageFlash()
+);

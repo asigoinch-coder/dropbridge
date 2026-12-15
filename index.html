@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Dropbridge</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-stage" class="in-menu">
+        <canvas id="game-canvas"></canvas>
+
+        <div id="damage-flash" aria-hidden="true"></div>
+
+        <header id="hud" class="hidden">
+          <div class="hud-top-row">
+            <div class="hud-pill level-pill">
+              <span id="hud-sector" class="pill-label">VALKAR</span>
+              <span id="hud-level" class="pill-value">C1</span>
+            </div>
+
+            <div class="progress-wrap" aria-label="Progreso hasta el Bastión">
+              <div class="progress-track">
+                <div id="hud-progress" class="progress-fill"></div>
+              </div>
+              <span id="hud-progress-icon" class="progress-boss-icon" title="Objetivo final">🏰</span>
+            </div>
+
+            <div class="hud-pill coins-pill">
+              <svg class="coin-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                <circle cx="12" cy="12" r="6.5" fill="none" stroke="#fef08a" stroke-width="1.5" />
+                <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+              </svg>
+              <span id="hud-coins" class="pill-value">0</span>
+            </div>
+
+            <div class="hud-pill score-pill">
+              <span class="pill-label">PTS</span>
+              <span id="hud-score" class="pill-value">0</span>
+            </div>
+          </div>
+
+          <div id="hud-runner-sub" class="hud-sub-row">
+            <div class="hud-pill squad-pill">
+              <span class="squad-dot"></span>
+              <span id="hud-squad">1</span>
+              <span class="pill-sub">MARINES</span>
+            </div>
+
+            <div id="hud-combo" class="hud-pill combo-pill hidden">
+              <span>🔥</span>
+              <span id="hud-combo-val">x0</span>
+            </div>
+
+            <div class="hud-pill weapon-pill">
+              <span id="hud-weapon">RIFLE DE PULSO</span>
+            </div>
+          </div>
+
+          <div id="boss-hud" class="boss-hud hidden">
+            <div class="stronghold-bar boss-bar">
+              <div class="sh-row">
+                <span id="boss-name-label">🤖 JEFE MECÁNICO</span>
+                <span id="boss-hp-text">500</span>
+              </div>
+              <div class="sh-track">
+                <div id="boss-hp-fill" class="sh-fill bastion-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="siege-hud" class="siege-hud hidden">
+            <div class="stronghold-bar vanguard-bar">
+              <div class="sh-row">
+                <span id="vanguard-name-label">PUESTO VANGUARD</span>
+                <span id="vanguard-hp-text">350</span>
+              </div>
+              <div class="sh-track">
+                <div id="vanguard-hp-fill" class="sh-fill vanguard-fill"></div>
+              </div>
+            </div>
+            <div class="stronghold-bar bastion-bar">
+              <div class="sh-row">
+                <span id="bastion-name-label">BASTIÓN CARMESÍ</span>
+                <span id="bastion-hp-text">500</span>
+              </div>
+              <div class="sh-track">
+                <div id="bastion-hp-fill" class="sh-fill bastion-fill"></div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div id="toast-banner" class="toast-banner hidden"></div>
+
+        <button id="mute-btn" type="button" class="mute-btn" aria-label="Silenciar o activar sonido">
+          🔊
+        </button>
+
+        <section id="siege-bar" class="siege-bar hidden" aria-label="Despliegue de tropas">
+          <div class="energy-row">
+            <span class="energy-label">⚡ ENERGÍA</span>
+            <div class="energy-track">
+              <div id="energy-fill" class="energy-fill"></div>
+            </div>
+            <span id="energy-text" class="energy-text">0 / 10</span>
+          </div>
+          <div class="deploy-grid">
+            <button type="button" class="deploy-btn" data-deploy="marine">
+              <span class="dep-key">1</span>
+              <span class="dep-name">Marine</span>
+              <span class="dep-cost">⚡ 2</span>
+            </button>
+            <button type="button" class="deploy-btn" data-deploy="shotgunner">
+              <span class="dep-key">2</span>
+              <span class="dep-name">Escopetero</span>
+              <span class="dep-cost">⚡ 4</span>
+            </button>
+            <button type="button" class="deploy-btn" data-deploy="moto">
+              <span class="dep-key">3</span>
+              <span class="dep-name">Moto</span>
+              <span class="dep-cost">⚡ 5</span>
+            </button>
+            <button type="button" class="deploy-btn" data-deploy="heavy">
+              <span class="dep-key">4</span>
+              <span class="dep-name">Artillero</span>
+              <span class="dep-cost">⚡ 7</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 3D Planetary Conquest Map Screen -->
+        <section id="map-screen" class="map-screen">
+          <div class="map-header">
+            <div class="map-top-row">
+              <div>
+                <span class="badge-tag">DROPBRIDGE · SECTOR AETHER</span>
+                <h1 class="map-title" id="map-planet-heading">Valkar-IV · Desierto de los Puentes</h1>
+              </div>
+              <div class="map-top-actions">
+                <button
+                  id="reset-btn"
+                  type="button"
+                  class="reset-btn"
+                  title="Reiniciar todo el progreso"
+                >
+                  🔄
+                </button>
+                <div class="hud-pill coins-pill">
+                  <svg class="coin-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span id="map-coins" class="pill-value">0</span>
+                </div>
+              </div>
+            </div>
+            <div id="planet-tabs" class="planet-tabs" aria-label="Planetas del Sector Aether"></div>
+            <button id="defense-alert-btn" type="button" class="defense-alert-btn hidden">
+              ⚠️ ¡CONTRAATAQUE EN CURSO! DEFENDER CAPITAL →
+            </button>
+          </div>
+
+          <div id="map-viewport" class="map-viewport">
+            <div id="globe-container" class="globe-container">
+              <canvas id="globe-canvas"></canvas>
+              <div class="globe-hint">🌍 Conquista Nv.1–Nv.4 para abrir el 👑 Bastión Final</div>
+              <div id="map-lock-notice" class="map-lock-notice hidden"></div>
+              <button id="open-zone-btn" type="button" class="open-zone-pill">
+                🗺️ ABRIR ZONA →
+              </button>
+            </div>
+
+            <div id="zone-map-container" class="zone-map-container hidden">
+              <div class="zone-map-topbar">
+                <button id="back-to-globe-btn" type="button" class="back-globe-btn">
+                  ← Planeta 3D
+                </button>
+                <span id="zone-map-title" class="zone-map-title">Z1 · Cañón Origen (Nv.1)</span>
+                <span id="zone-map-count" class="region-badge">0/3 Distritos</span>
+              </div>
+              <div id="zone-lock-notice" class="map-lock-notice hidden"></div>
+              <canvas id="zone-canvas"></canvas>
+            </div>
+          </div>
+
+          <div class="map-drawer">
+            <div id="globe-drawer-header" class="region-header">
+              <div class="region-title-row">
+                <strong id="map-region-name">Zona 1 · Cañón Origen (Nv.1)</strong>
+                <span id="map-region-progress" class="region-badge">0/3 Distritos</span>
+              </div>
+              <p id="map-region-desc" class="region-desc"></p>
+            </div>
+
+            <div id="territory-tabs" class="territory-tabs" aria-label="Distritos de la zona"></div>
+
+            <div id="territory-info-row" class="region-title-row compact hidden">
+              <strong id="map-territory-name">Distrito 1: Base Desembarco Alfa</strong>
+              <span id="map-territory-progress" class="region-badge">0/3 Ciudades</span>
+            </div>
+
+            <div id="city-grid" class="city-grid" aria-label="Ciudades del distrito seleccionado"></div>
+
+            <div class="city-brief-line">
+              <strong id="map-city-name">Puesto Alfa:</strong>
+              <span id="map-city-brief"></span>
+            </div>
+
+            <div class="ad-coins-bar">
+              <button type="button" class="ad-coins-btn" data-ad-coins>
+                📺 +120 🪙 Ver anuncio por monedas
+              </button>
+            </div>
+
+            <div class="upgrade-grid" data-upgrade-strip="menu">
+              <button type="button" class="upgrade-card" data-upgrade="squad">
+                <span class="upg-icon">
+                  <svg class="visor-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 10a7 7 0 0 1 14 0v5l-2 4H7l-2-4v-5z" fill="#1e3a5f" stroke="#60a5fa" stroke-width="1.8" />
+                    <rect x="7" y="9.5" width="10" height="3.5" rx="1.2" fill="#38bdf8" />
+                  </svg>
+                </span>
+                <span class="upg-name">+1 Marine</span>
+                <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="squad">40</span>
+                </span>
+              </button>
+              <button type="button" class="upgrade-card" data-upgrade="damage">
+                <span class="upg-icon">💥</span>
+                <span class="upg-name">+Daño</span>
+                <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="damage">40</span>
+                </span>
+              </button>
+              <button type="button" class="upgrade-card" data-upgrade="fireRate">
+                <span class="upg-icon">⚡</span>
+                <span class="upg-name">+Cadencia</span>
+                <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="fireRate">40</span>
+                </span>
+              </button>
+            </div>
+
+            <button id="start-btn" type="button" class="primary-btn">
+              ATACAR: PUERTO POLVO
+            </button>
+          </div>
+        </section>
+
+        <div id="overlay-victory" class="overlay hidden">
+          <div class="overlay-card victory-card">
+            <div id="victory-badge-tag" class="badge-tag victory-tag">¡CIUDAD CONQUISTADA!</div>
+            <h2 class="overlay-title">VICTORIA</h2>
+            <p class="overlay-stats">
+              Vanguardia: <strong id="victory-squad">1</strong> · Puntos: <strong id="victory-score">0</strong>
+            </p>
+            <button id="next-level-btn" type="button" class="primary-btn">
+              SIGUIENTE CIUDAD
+            </button>
+            <div class="btn-pair">
+              <button id="replay-victory-btn" type="button" class="secondary-btn">
+                REPETIR
+              </button>
+              <button id="victory-map-btn" type="button" class="secondary-btn">
+                MAPA TÁCTICO
+              </button>
+            </div>
+          </div>
+
+          <div class="postgame-upgrade-dock" aria-label="Mejoras post-nivel">
+            <div class="postgame-dock-header">
+              <span class="postgame-dock-title">MEJORAR ESCUADRÓN</span>
+              <div class="postgame-dock-actions">
+                <span class="postgame-coins-pill">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-postgame-coins>0</span>
+                </span>
+                <button type="button" class="ad-coins-btn compact" data-ad-coins>
+                  📺 +120 🪙
+                </button>
+              </div>
+            </div>
+            <div class="upgrade-grid" data-upgrade-strip="victory">
+              <button type="button" class="upgrade-card" data-upgrade="squad">
+                <span class="upg-icon">
+                  <svg class="visor-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 10a7 7 0 0 1 14 0v5l-2 4H7l-2-4v-5z" fill="#1e3a5f" stroke="#60a5fa" stroke-width="1.8" />
+                    <rect x="7" y="9.5" width="10" height="3.5" rx="1.2" fill="#38bdf8" />
+                  </svg>
+                </span>
+                <span class="upg-name">+1 Marine</span>
+                <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="squad">55</span>
+                </span>
+              </button>
+              <button type="button" class="upgrade-card" data-upgrade="damage">
+                <span class="upg-icon">💥</span>
+                <span class="upg-name">+Daño</span>
+                <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="damage">55</span>
+                </span>
+              </button>
+              <button type="button" class="upgrade-card" data-upgrade="fireRate">
+                <span class="upg-icon">⚡</span>
+                <span class="upg-name">+Cadencia</span>
+                <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="fireRate">55</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="overlay-gameover" class="overlay hidden">
+          <div class="overlay-card gameover-card">
+            <div id="gameover-badge-tag" class="badge-tag danger-tag">PUESTO SUPERADO</div>
+            <h2 class="overlay-title">DERROTA</h2>
+            <p class="overlay-stats">
+              Avance: <strong id="gameover-progress">0%</strong> · Puntos: <strong id="gameover-score">0</strong>
+            </p>
+            <button id="retry-btn" type="button" class="primary-btn danger-btn">
+              REINTENTAR CIUDAD
+            </button>
+            <button id="gameover-map-btn" type="button" class="secondary-btn">
+              VOLVER AL MAPA
+            </button>
+          </div>
+
+          <div class="postgame-upgrade-dock" aria-label="Mejoras post-nivel">
+            <div class="postgame-dock-header">
+              <span class="postgame-dock-title">MEJORAR ESCUADRÓN</span>
+              <div class="postgame-dock-actions">
+                <span class="postgame-coins-pill">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-postgame-coins>0</span>
+                </span>
+                <button type="button" class="ad-coins-btn compact" data-ad-coins>
+                  📺 +120 🪙
+                </button>
+              </div>
+            </div>
+            <div class="upgrade-grid" data-upgrade-strip="gameover">
+              <button type="button" class="upgrade-card" data-upgrade="squad">
+                <span class="upg-icon">
+                  <svg class="visor-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 10a7 7 0 0 1 14 0v5l-2 4H7l-2-4v-5z" fill="#1e3a5f" stroke="#60a5fa" stroke-width="1.8" />
+                    <rect x="7" y="9.5" width="10" height="3.5" rx="1.2" fill="#38bdf8" />
+                  </svg>
+                </span>
+                <span class="upg-name">+1 Marine</span>
+                <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="squad">55</span>
+                </span>
+              </button>
+              <button type="button" class="upgrade-card" data-upgrade="damage">
+                <span class="upg-icon">💥</span>
+                <span class="upg-name">+Daño</span>
+                <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="damage">55</span>
+                </span>
+              </button>
+              <button type="button" class="upgrade-card" data-upgrade="fireRate">
+                <span class="upg-icon">⚡</span>
+                <span class="upg-name">+Cadencia</span>
+                <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
+                <span class="upg-cost">
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+                  </svg>
+                  <span data-upg-cost="fireRate">55</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="overlay-ad" class="overlay ad-overlay hidden">
+          <div class="overlay-card ad-card">
+            <div class="badge-tag ad-tag">📺 VIDEO BONIFICADO</div>
+            <h2 id="ad-title" class="overlay-title ad-title">ANUNCIO EN REPRODUCCIÓN</h2>
+            <div class="ad-screen">
+              <div class="ad-pulse-ring"></div>
+              <span class="ad-screen-icon">🎬</span>
+              <p id="ad-reward-desc" class="ad-reward-desc">Recompensa: +120 monedas</p>
+            </div>
+            <div class="ad-progress-track">
+              <div id="ad-progress-fill" class="ad-progress-fill"></div>
+            </div>
+            <p id="ad-countdown" class="ad-countdown">Recompensa en 5s...</p>
+            <button id="ad-cancel-btn" type="button" class="secondary-btn">
+              Cancelar sin recompensa
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
