@@ -528,6 +528,465 @@ function createCityGateVisual(planetId: PlanetId, accentHex: number): CityGateVi
   };
 }
 
+interface AnimatedDecorItem {
+  obj: THREE.Object3D;
+  mode: 'spin' | 'pulse';
+  phase: number;
+  baseY: number;
+}
+
+function distPointToSegment(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const lenSq = vx * vx + vz * vz;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / lenSq));
+  return Math.hypot(px - (ax + vx * t), pz - (az + vz * t));
+}
+
+function createBiomeDecorPrng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function buildTdBiomeDecorations(
+  planetId: PlanetId,
+  planetOrder: number,
+  entranceIdx: number,
+  layout: EntranceLayout
+): { group: THREE.Group; animated: AnimatedDecorItem[] } {
+  const group = new THREE.Group();
+  const animated: AnimatedDecorItem[] = [];
+  const rand = createBiomeDecorPrng(planetOrder * 137 + entranceIdx * 43 + 19);
+
+  // Build shuffled candidate grid safely inside visible bounds [-7.1..7.1] x [-10.8..6.4]
+  const candidates: Array<[number, number]> = [];
+  for (let gx = -6.8; gx <= 6.81; gx += 0.85) {
+    for (let gz = -10.6; gz <= 6.21; gz += 0.85) {
+      candidates.push([
+        gx + (rand() - 0.5) * 0.42,
+        gz + (rand() - 0.5) * 0.42
+      ]);
+    }
+  }
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = candidates[i];
+    candidates[i] = candidates[j];
+    candidates[j] = tmp;
+  }
+
+  const portals = layout.roads.map((pts) => pts[0]);
+
+  const minRoadDist = (x: number, z: number): number => {
+    let minD = Infinity;
+    for (const pts of layout.roads) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = distPointToSegment(x, z, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+        if (d < minD) minD = d;
+      }
+    }
+    return minD;
+  };
+
+  const minPadDist = (x: number, z: number): number => {
+    let minD = Infinity;
+    for (const p of layout.pads) {
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < minD) minD = d;
+    }
+    return minD;
+  };
+
+  const minPortalDist = (x: number, z: number): number => {
+    let minD = Infinity;
+    for (const [sx, sz] of portals) {
+      const d = Math.hypot(x - sx, z - sz);
+      if (d < minD) minD = d;
+    }
+    return minD;
+  };
+
+  const heroPositions: Array<[number, number]> = [];
+  const groundPositions: Array<[number, number]> = [];
+
+  for (const [cx, cz] of candidates) {
+    if (heroPositions.length >= 13) break;
+    if (Math.abs(cx) > 7.15 || cz < -10.8 || cz > 6.35) continue;
+    if (minRoadDist(cx, cz) < 1.75) continue;
+    if (minPadDist(cx, cz) < 1.96) continue;
+    if (minPortalDist(cx, cz) < 2.25) continue;
+    if (heroPositions.some(([hx, hz]) => Math.hypot(cx - hx, cz - hz) < 2.2)) continue;
+    heroPositions.push([cx, cz]);
+  }
+
+  for (const [cx, cz] of candidates) {
+    if (groundPositions.length >= 9) break;
+    if (Math.abs(cx) > 7.25 || cz < -11.0 || cz > 6.45) continue;
+    if (minRoadDist(cx, cz) < 1.48) continue;
+    if (minPadDist(cx, cz) < 1.62) continue;
+    if (minPortalDist(cx, cz) < 1.9) continue;
+    if (
+      heroPositions.some(([hx, hz]) => Math.hypot(cx - hx, cz - hz) < 1.45) ||
+      groundPositions.some(([gx, gz]) => Math.hypot(cx - gx, cz - gz) < 1.6)
+    ) {
+      continue;
+    }
+    groundPositions.push([cx, cz]);
+  }
+
+  if (planetId === 'valkar') {
+    const mesaMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.9, flatShading: true });
+    const mesaDarkMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.92, flatShading: true });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.88, flatShading: true });
+    const cactusMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.72 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.4 });
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55, metalness: 0.2 });
+    const dishMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.25 });
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    const patchMat = new THREE.MeshBasicMaterial({
+      color: 0xa16207,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false
+    });
+
+    const rockGeo = new THREE.DodecahedronGeometry(0.5, 0);
+    heroPositions.forEach(([x, z], idx) => {
+      const prop = new THREE.Group();
+      const variant = idx % 3;
+      if (variant === 0) {
+        // Sandstone mesa boulder cluster + scrub bush
+        const b1 = new THREE.Mesh(rockGeo, mesaMat);
+        b1.scale.set(1.15, 0.72, 1.05);
+        b1.position.y = 0.3;
+        b1.rotation.set(rand() * 0.4, rand() * Math.PI, rand() * 0.4);
+        b1.castShadow = true;
+        b1.receiveShadow = true;
+        const b2 = new THREE.Mesh(rockGeo, mesaDarkMat);
+        b2.scale.set(0.68, 0.55, 0.72);
+        b2.position.set(0.42, 0.22, 0.22);
+        b2.castShadow = true;
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), shrubMat);
+        bush.position.set(-0.4, 0.16, 0.32);
+        prop.add(b1, b2, bush);
+      } else if (variant === 1) {
+        // Stylized desert saguaro cactus + low boulder
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 1.25, 8), cactusMat);
+        trunk.position.y = 0.62;
+        trunk.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), cactusMat);
+        cap.position.y = 1.25;
+        const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.48, 7), cactusMat);
+        armL.position.set(-0.24, 0.78, 0);
+        armL.rotation.z = Math.PI / 3;
+        const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 7), cactusMat);
+        armR.position.set(0.22, 0.65, 0.08);
+        armR.rotation.z = -Math.PI / 3;
+        const rock = new THREE.Mesh(rockGeo, mesaDarkMat);
+        rock.scale.set(0.65, 0.45, 0.6);
+        rock.position.set(0.32, 0.18, -0.24);
+        rock.castShadow = true;
+        prop.add(trunk, cap, armL, armR, rock);
+      } else {
+        // Outpost crates & mini desert radar beacon
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.44, 0.66), crateMat);
+        crate.position.set(-0.18, 0.22, 0.1);
+        crate.rotation.y = 0.35;
+        crate.castShadow = true;
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.65, 8), metalMat);
+        plinth.position.set(0.28, 0.32, -0.14);
+        plinth.castShadow = true;
+        const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.08, 0.18, 10), dishMat);
+        dish.position.set(0.28, 0.8, -0.14);
+        dish.rotation.x = Math.PI / 4;
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), beaconMat);
+        beacon.position.set(0.28, 1.04, -0.14);
+        animated.push({ obj: beacon, mode: 'pulse', phase: idx * 0.9, baseY: 1.04 });
+        prop.add(crate, plinth, dish, beacon);
+      }
+      prop.position.set(x, 0, z);
+      prop.rotation.y = rand() * Math.PI * 2;
+      group.add(prop);
+    });
+
+    groundPositions.forEach(([x, z]) => {
+      const patch = new THREE.Mesh(new THREE.CircleGeometry(0.45 + rand() * 0.28, 8), patchMat);
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set(x, 0.015, z);
+      patch.renderOrder = 0;
+      const pebble = new THREE.Mesh(rockGeo, rand() > 0.5 ? mesaMat : shrubMat);
+      pebble.scale.set(0.38, 0.24, 0.34);
+      pebble.position.set(x + 0.12, 0.1, z - 0.08);
+      group.add(patch, pebble);
+    });
+  } else if (planetId === 'kryos') {
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.75,
+      roughness: 0.18,
+      metalness: 0.25,
+      flatShading: true
+    });
+    const crystalBrightMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.95,
+      roughness: 0.14,
+      metalness: 0.3,
+      flatShading: true
+    });
+    const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.82, flatShading: true });
+    const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.72, flatShading: true });
+    const poolMat = new THREE.MeshBasicMaterial({
+      color: 0x0284c7,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    });
+    const poolRimMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+
+    const spireGeo = new THREE.ConeGeometry(0.28, 1.35, 5);
+    const rockGeo = new THREE.DodecahedronGeometry(0.48, 0);
+    heroPositions.forEach(([x, z], idx) => {
+      const prop = new THREE.Group();
+      const variant = idx % 3;
+      if (variant === 0) {
+        // Faceted ice crystal spire cluster anchored in frosted rock
+        const rock = new THREE.Mesh(rockGeo, darkStoneMat);
+        rock.scale.set(1.15, 0.55, 1.05);
+        rock.position.y = 0.22;
+        rock.receiveShadow = true;
+        const c1 = new THREE.Mesh(spireGeo, crystalMat);
+        c1.position.set(0, 0.72, 0);
+        c1.rotation.z = 0.12;
+        c1.castShadow = true;
+        const c2 = new THREE.Mesh(spireGeo, crystalBrightMat);
+        c2.scale.set(0.75, 0.68, 0.75);
+        c2.position.set(-0.34, 0.52, 0.18);
+        c2.rotation.z = 0.35;
+        const c3 = new THREE.Mesh(spireGeo, crystalMat);
+        c3.scale.set(0.65, 0.56, 0.65);
+        c3.position.set(0.32, 0.45, -0.15);
+        c3.rotation.z = -0.32;
+        prop.add(rock, c1, c2, c3);
+      } else if (variant === 1) {
+        // Snow-capped glacier crag with protruding frost shard
+        const rock = new THREE.Mesh(rockGeo, darkStoneMat);
+        rock.scale.set(1.2, 0.85, 1.05);
+        rock.position.y = 0.34;
+        rock.castShadow = true;
+        const cap = new THREE.Mesh(rockGeo, snowCapMat);
+        cap.scale.set(0.92, 0.42, 0.85);
+        cap.position.set(0, 0.62, 0);
+        const shard = new THREE.Mesh(spireGeo, crystalBrightMat);
+        shard.scale.set(0.65, 0.65, 0.65);
+        shard.position.set(0.34, 0.46, 0.24);
+        shard.rotation.z = -0.4;
+        prop.add(rock, cap, shard);
+      } else {
+        // Cryo relay plinth + hovering spinning crystal octahedron
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.54, 0.45, 6), darkStoneMat);
+        plinth.position.y = 0.22;
+        plinth.castShadow = true;
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.1, 6), snowCapMat);
+        collar.position.y = 0.48;
+        const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), crystalBrightMat);
+        prism.position.y = 1.05;
+        animated.push({ obj: prism, mode: 'spin', phase: idx * 1.1, baseY: 1.05 });
+        prop.add(plinth, collar, prism);
+      }
+      prop.position.set(x, 0, z);
+      prop.rotation.y = rand() * Math.PI * 2;
+      group.add(prop);
+    });
+
+    groundPositions.forEach(([x, z]) => {
+      const r = 0.42 + rand() * 0.24;
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(r, 12), poolMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x, 0.015, z);
+      pool.renderOrder = 0;
+      const rim = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.12, 12), poolRimMat);
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.set(x, 0.016, z);
+      rim.renderOrder = 0;
+      group.add(pool, rim);
+    });
+  } else if (planetId === 'pyros') {
+    const basaltMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.9, metalness: 0.15, flatShading: true });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.85, flatShading: true });
+    const stackMetalMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.38 });
+    const magmaMat = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 1.45,
+      roughness: 0.2
+    });
+    const hotCoreMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const emberPatchMat = new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false
+    });
+
+    const cragGeo = new THREE.ConeGeometry(0.45, 1.45, 6);
+    heroPositions.forEach(([x, z], idx) => {
+      const prop = new THREE.Group();
+      const variant = idx % 3;
+      if (variant === 0) {
+        // Jagged basalt spire encircled by a glowing magma ring
+        const crag = new THREE.Mesh(cragGeo, basaltMat);
+        crag.position.y = 0.72;
+        crag.rotation.z = (rand() - 0.5) * 0.22;
+        crag.castShadow = true;
+        const sideCrag = new THREE.Mesh(cragGeo, rimMat);
+        sideCrag.scale.set(0.65, 0.6, 0.65);
+        sideCrag.position.set(0.35, 0.42, 0.18);
+        sideCrag.rotation.z = -0.35;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.09, 6, 12), magmaMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.1;
+        prop.add(crag, sideCrag, ring);
+      } else if (variant === 1) {
+        // Volcanic lava vent pool with pulsing molten hotspot
+        const crater = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.16, 6, 12), basaltMat);
+        crater.rotation.x = Math.PI / 2;
+        crater.position.y = 0.14;
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(0.46, 12), magmaMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.y = 0.11;
+        const core = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10), hotCoreMat);
+        core.rotation.x = -Math.PI / 2;
+        core.position.y = 0.125;
+        animated.push({ obj: core, mode: 'pulse', phase: idx * 1.3, baseY: 0.125 });
+        prop.add(crater, pool, core);
+      } else {
+        // Thermal foundry exhaust stack with glowing magma collar
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.36, 0.84), rimMat);
+        base.position.y = 0.18;
+        base.castShadow = true;
+        const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 0.95, 8), stackMetalMat);
+        chimney.position.y = 0.8;
+        chimney.castShadow = true;
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 8), magmaMat);
+        collar.position.y = 1.2;
+        const capGlow = new THREE.Mesh(new THREE.CircleGeometry(0.2, 8), hotCoreMat);
+        capGlow.rotation.x = -Math.PI / 2;
+        capGlow.position.y = 1.31;
+        prop.add(base, chimney, collar, capGlow);
+      }
+      prop.position.set(x, 0, z);
+      prop.rotation.y = rand() * Math.PI * 2;
+      group.add(prop);
+    });
+
+    groundPositions.forEach(([x, z]) => {
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(0.38 + rand() * 0.2, 10), emberPatchMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x, 0.015, z);
+      pool.renderOrder = 0;
+      const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), basaltMat);
+      pebble.scale.set(1.2, 0.65, 1.0);
+      pebble.position.set(x + 0.28, 0.1, z);
+      group.add(pool, pebble);
+    });
+  } else {
+    // Nexo Zero — Cybernetic monoliths, conduit pylons, holo nodes & neon floor rings
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.78, roughness: 0.28 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.82, roughness: 0.22 });
+    const cyanMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const violetMat = new THREE.MeshBasicMaterial({ color: 0xc084fc });
+    const padRingMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false
+    });
+
+    heroPositions.forEach(([x, z], idx) => {
+      const prop = new THREE.Group();
+      const variant = idx % 3;
+      if (variant === 0) {
+        // Holographic data monolith with cyan/violet trim + spinning prism
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.1, 0.68), darkMat);
+        body.position.y = 0.55;
+        body.castShadow = true;
+        const ring1 = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 0.78), cyanMat);
+        ring1.position.y = 0.42;
+        const ring2 = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 0.78), violetMat);
+        ring2.position.y = 0.92;
+        const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), cyanMat);
+        prism.position.y = 1.45;
+        animated.push({ obj: prism, mode: 'spin', phase: idx * 0.85, baseY: 1.45 });
+        prop.add(body, ring1, ring2, prism);
+      } else if (variant === 1) {
+        // Cyber energy conduit node with glowing vertical fins
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.34, 6), frameMat);
+        base.position.y = 0.17;
+        base.castShadow = true;
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.95, 6), darkMat);
+        core.position.y = 0.65;
+        const fin1 = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.7, 0.1), cyanMat);
+        fin1.position.y = 0.72;
+        const fin2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.74), violetMat);
+        fin2.position.y = 0.72;
+        prop.add(base, core, fin1, fin2);
+      } else {
+        // Orbital server crate array with neon status bars
+        const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.48, 0.58), frameMat);
+        c1.position.y = 0.24;
+        c1.castShadow = true;
+        const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.62), cyanMat);
+        bar1.position.y = 0.36;
+        const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.36, 0.44), darkMat);
+        c2.position.set(0.12, 0.64, 0);
+        const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.48), violetMat);
+        bar2.position.set(0.12, 0.7, 0);
+        prop.add(c1, bar1, c2, bar2);
+      }
+      prop.position.set(x, 0, z);
+      prop.rotation.y = rand() * Math.PI * 2;
+      group.add(prop);
+    });
+
+    groundPositions.forEach(([x, z], idx) => {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.34, 0.48, 6),
+        idx % 2 === 0 ? padRingMat : violetMat
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(x, 0.015, z);
+      ring.renderOrder = 0;
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.14, 6), idx % 2 === 0 ? violetMat : cyanMat);
+      dot.rotation.x = -Math.PI / 2;
+      dot.position.set(x, 0.016, z);
+      dot.renderOrder = 0;
+      group.add(ring, dot);
+    });
+  }
+
+  return { group, animated };
+}
+
 export interface TdCallbacks {
   onVictory: (bonusCoins: number, scoreEarned: number) => void;
   onDefeat: (scoreEarned: number) => void;
@@ -570,6 +1029,8 @@ export class CapitalTowerDefenseController {
   private spawnTimer = 0;
   private nextEnemyId = 1;
   private autoplayCooldown = 0;
+  private decorTime = 0;
+  private animatedDecor: AnimatedDecorItem[] = [];
 
   constructor(scene: THREE.Scene, vfx: VfxManager, sound: SoundController, callbacks: TdCallbacks) {
     this.scene = scene;
@@ -617,6 +1078,8 @@ export class CapitalTowerDefenseController {
       this.scene.remove(this.root);
       this.root = null;
     }
+    this.animatedDecor = [];
+    this.decorTime = 0;
 
     const group = new THREE.Group();
     const floorTex = getBiomeFloorTextures(planet.id);
@@ -629,10 +1092,20 @@ export class CapitalTowerDefenseController {
       roughness: 0.9,
       metalness: 0.08
     });
+    if (floorTex.emissiveMap) {
+      floorMat.emissive = new THREE.Color(0xffffff);
+      floorMat.emissiveMap = floorTex.emissiveMap;
+      floorMat.emissiveIntensity = 0.85;
+    }
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(54, 54), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     group.add(floor);
+
+    // Planet-specific 3D biome decorations safely spaced outside roads, pads & gates
+    const biomeDecor = buildTdBiomeDecorations(planet.id, planet.order, this.entranceIndex, layout);
+    group.add(biomeDecor.group);
+    this.animatedDecor = biomeDecor.animated;
 
     // Single seamless high-res rounded-corner road overlay plane
     const roadOverlay = new THREE.Mesh(
@@ -1093,6 +1566,16 @@ export class CapitalTowerDefenseController {
   public update(dt: number, isAutoplay: boolean): void {
     if (!this.active || !this.root) return;
     this.gateVisual?.update(dt);
+    this.decorTime += dt;
+    for (const item of this.animatedDecor) {
+      if (item.mode === 'spin') {
+        item.obj.rotation.y += dt * 1.15;
+        item.obj.position.y = item.baseY + Math.sin(this.decorTime * 2.4 + item.phase) * 0.08;
+      } else {
+        const s = 0.9 + Math.sin(this.decorTime * 3.1 + item.phase) * 0.12;
+        item.obj.scale.set(s, 1, s);
+      }
+    }
 
     const prevScrap = Math.floor(this.scrap);
     this.scrap += dt * 3.8;
@@ -1464,5 +1947,6 @@ export class CapitalTowerDefenseController {
     this.enemies = [];
     this.projectiles = [];
     this.waveQueue = [];
+    this.animatedDecor = [];
   }
 }
