@@ -87,8 +87,8 @@ const SIEGE_CAM_POS = new THREE.Vector3(0, 10.4, 15.0);
 const SIEGE_CAM_LOOK = new THREE.Vector3(0, 2.2, -11.0);
 const DEFENSE_CAM_POS = new THREE.Vector3(0, 11.2, 18.2);
 const DEFENSE_CAM_LOOK = new THREE.Vector3(0, 1.2, -9.0);
-const TD_CAM_POS = new THREE.Vector3(0, 29.5, 25.5);
-const TD_CAM_LOOK = new THREE.Vector3(0, 0, -2.0);
+const TD_CAM_POS = new THREE.Vector3(0, 35.5, 11.5);
+const TD_CAM_LOOK = new THREE.Vector3(0, 0, -0.5);
 const SPACE_CAM_POS = new THREE.Vector3(0, 6.4, 24.5);
 const SPACE_CAM_LOOK = new THREE.Vector3(0, 0.8, -14.0);
 
@@ -286,6 +286,7 @@ export class LastBridgeEngine {
   private readonly previewPlanetIdx: number = -1;
   private readonly previewGalaxy: boolean = false;
   private readonly previewTd: PlanetId | null = null;
+  private readonly previewTdEntrance: number | undefined = undefined;
   private readonly previewSpace: PlanetId | null = null;
   private previewAutoplay: boolean = false;
   private readonly capitalTd: CapitalTowerDefenseController;
@@ -469,6 +470,13 @@ export class LastBridgeEngine {
     const rawTd = params.get('previewTd');
     const tdPlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawTd);
     if (tdPlanet) this.previewTd = tdPlanet.id;
+    const rawTdEntrance = params.get('previewTdEntrance');
+    if (rawTdEntrance !== null && rawTdEntrance !== '') {
+      const parsed = Number(rawTdEntrance);
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 3) {
+        this.previewTdEntrance = Math.floor(parsed);
+      }
+    }
     const rawSpace = params.get('previewSpace');
     const spacePlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawSpace);
     if (spacePlanet) this.previewSpace = spacePlanet.id;
@@ -931,6 +939,10 @@ export class LastBridgeEngine {
     this.capitalTd.selectBuild(kind);
   }
 
+  public skipTdPrep(): void {
+    this.capitalTd.skipPrep();
+  }
+
   private startCapitalTdForPreview(planetIdx: number): void {
     if (!this.assetsReady || !this.assets) return;
     const planet = CAMPAIGN_PLANETS[planetIdx] ?? CAMPAIGN_PLANETS[0];
@@ -946,7 +958,7 @@ export class LastBridgeEngine {
     this.camera.lookAt(this.camLookAt);
     this.score = 0;
     this.lastOutcomeKind = 'city';
-    this.capitalTd.start(planet, zone.level, this.meta, this.assets);
+    this.capitalTd.start(planet, zone.level, this.meta, this.assets, this.previewTdEntrance);
     this.status = 'capital_td';
     this.emitHud();
   }
@@ -3560,6 +3572,7 @@ export class LastBridgeEngine {
       tdWave: tdState.wave,
       tdMaxWaves: tdState.maxWaves,
       tdSelectedBuild: tdState.selectedBuild,
+      tdEntranceName: tdState.entranceName,
       tdEnemiesLeft: tdState.enemiesLeft,
       tdPrepSec: tdState.prepSec,
       spaceTargetPlanetIndex: this.spaceTravel.targetPlanetIndex,

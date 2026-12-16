@@ -23,6 +23,7 @@ const ui = new GameUi({
   onSelectCity: (idx) => engine.selectCity(idx),
   onDeployUnit: (kind) => engine.deploySiegeUnit(kind),
   onSelectTdBuild: (kind) => engine.selectTdBuild(kind),
+  onSkipTdPrep: () => engine.skipTdPrep(),
   onTravelToPlanet: (idx) => engine.startSpaceTravel(idx)
 });
 

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './assets';
 import { type PlanetDef, type PlanetId } from './campaign';
-import { createContactShadow, createDefenseFortressMesh, type DefenseFortressVisual } from './meshes';
+import { createContactShadow } from './meshes';
 import { SoundController } from './audio';
-import { getBiomeFloorTextures, getBiomeRoadTextures } from './textures';
+import { getBiomeFloorTextures } from './textures';
 import {
   getEffectiveDamageMult,
   getEffectiveFireRateMult,
@@ -13,66 +13,170 @@ import {
 } from './types';
 import { VfxManager } from './vfx';
 
-type RoadIndex = 0 | 1 | 2;
-
-const TD_ROADS: Array<Array<[number, number]>> = [
-  // Road 0 (Left curving in)
-  [
-    [-5.6, -16.5],
-    [-5.0, -8.5],
-    [-4.0, -1.5],
-    [-2.7, 4.2],
-    [-1.2, 10.2]
-  ],
-  // Road 1 (Center straight highway)
-  [
-    [0, -16.5],
-    [0, -8.5],
-    [0, -1.5],
-    [0, 4.2],
-    [0, 10.2]
-  ],
-  // Road 2 (Right curving in)
-  [
-    [5.6, -16.5],
-    [5.0, -8.5],
-    [4.0, -1.5],
-    [2.7, 4.2],
-    [1.2, 10.2]
-  ]
-];
-
 interface PadDef {
   id: number;
   slotType: 'turret' | 'barricade';
-  roadIndex?: RoadIndex;
+  roadIndex?: number; // undefined = blocks all converging roads
   x: number;
   z: number;
   rotY: number;
 }
 
-const TD_PADS: PadDef[] = [
-  // 8 Flanking Turret Pads fitted cleanly inside 9:16 portrait frustum
-  { id: 0, slotType: 'turret', x: -7.2, z: -7.2, rotY: 0 },
-  { id: 1, slotType: 'turret', x: -2.5, z: -7.2, rotY: 0 },
-  { id: 2, slotType: 'turret', x: 2.5, z: -7.2, rotY: 0 },
-  { id: 3, slotType: 'turret', x: 7.2, z: -7.2, rotY: 0 },
-  { id: 4, slotType: 'turret', x: -5.9, z: 0.6, rotY: 0 },
-  { id: 5, slotType: 'turret', x: -1.9, z: 0.6, rotY: 0 },
-  { id: 6, slotType: 'turret', x: 1.9, z: 0.6, rotY: 0 },
-  { id: 7, slotType: 'turret', x: 5.9, z: 0.6, rotY: 0 },
-  // 6 Road Barricade Slots (2 per road)
-  { id: 8, slotType: 'barricade', roadIndex: 0, x: -4.55, z: -5.4, rotY: -0.15 },
-  { id: 9, slotType: 'barricade', roadIndex: 0, x: -2.85, z: 3.6, rotY: -0.24 },
-  { id: 10, slotType: 'barricade', roadIndex: 1, x: 0, z: -5.4, rotY: 0 },
-  { id: 11, slotType: 'barricade', roadIndex: 1, x: 0, z: 3.6, rotY: 0 },
-  { id: 12, slotType: 'barricade', roadIndex: 2, x: 4.55, z: -5.4, rotY: 0.15 },
-  { id: 13, slotType: 'barricade', roadIndex: 2, x: 2.85, z: 3.6, rotY: 0.24 }
+interface EntranceLayout {
+  name: string;
+  roads: Array<Array<[number, number]>>;
+  pads: PadDef[];
+}
+
+const CITY_ENTRANCES: EntranceLayout[] = [
+  // 0: Puerta Norte — classic horizontal 90° serpentine switchbacks
+  {
+    name: 'Puerta Norte',
+    roads: [
+      [
+        [5.0, -11.2],
+        [5.0, -7.8],
+        [-5.0, -7.8],
+        [-5.0, -3.2],
+        [4.6, -3.2],
+        [4.6, 1.4],
+        [-4.6, 1.4],
+        [-4.6, 5.4],
+        [0.0, 5.4],
+        [0.0, 8.2]
+      ]
+    ],
+    pads: [
+      { id: 0, slotType: 'turret', x: -2.5, z: -5.5, rotY: 0 },
+      { id: 1, slotType: 'turret', x: 0.4, z: -5.5, rotY: 0 },
+      { id: 2, slotType: 'turret', x: 3.1, z: -5.5, rotY: 0 },
+      { id: 3, slotType: 'turret', x: -2.2, z: -0.9, rotY: 0 },
+      { id: 4, slotType: 'turret', x: 0.3, z: -0.9, rotY: 0 },
+      { id: 5, slotType: 'turret', x: 2.6, z: -0.9, rotY: 0 },
+      { id: 6, slotType: 'turret', x: -2.3, z: 3.4, rotY: 0 },
+      { id: 7, slotType: 'turret', x: 2.3, z: 3.4, rotY: 0 },
+      { id: 8, slotType: 'barricade', roadIndex: 0, x: -0.5, z: -7.8, rotY: Math.PI / 2 },
+      { id: 9, slotType: 'barricade', roadIndex: 0, x: 0.0, z: -3.2, rotY: Math.PI / 2 },
+      { id: 10, slotType: 'barricade', roadIndex: 0, x: -0.5, z: 1.4, rotY: Math.PI / 2 },
+      { id: 11, slotType: 'barricade', x: 0.0, z: 6.8, rotY: 0 }
+    ]
+  },
+  // 1: Puerta Este — non-crossing outer-to-inner fortified spiral
+  {
+    name: 'Puerta Este',
+    roads: [
+      [
+        [-5.4, -11.2],
+        [-5.4, -9.0],
+        [5.4, -9.0],
+        [5.4, 3.4],
+        [1.8, 3.4],
+        [1.8, -4.8],
+        [-1.8, -4.8],
+        [-1.8, 1.4],
+        [-5.4, 1.4],
+        [-5.4, 5.8],
+        [0.0, 5.8],
+        [0.0, 8.2]
+      ]
+    ],
+    pads: [
+      { id: 0, slotType: 'turret', x: -2.6, z: -6.9, rotY: 0 },
+      { id: 1, slotType: 'turret', x: 0.4, z: -6.9, rotY: 0 },
+      { id: 2, slotType: 'turret', x: 3.4, z: -6.9, rotY: 0 },
+      { id: 3, slotType: 'turret', x: 3.6, z: -2.0, rotY: 0 },
+      { id: 4, slotType: 'turret', x: 3.6, z: 1.1, rotY: 0 },
+      { id: 5, slotType: 'turret', x: 0.0, z: -1.7, rotY: 0 },
+      { id: 6, slotType: 'turret', x: 0.0, z: 1.7, rotY: 0 },
+      { id: 7, slotType: 'turret', x: -3.6, z: 3.6, rotY: 0 },
+      { id: 8, slotType: 'barricade', roadIndex: 0, x: 0.0, z: -9.0, rotY: Math.PI / 2 },
+      { id: 9, slotType: 'barricade', roadIndex: 0, x: 5.4, z: -2.8, rotY: 0 },
+      { id: 10, slotType: 'barricade', roadIndex: 0, x: 1.8, z: -0.7, rotY: 0 },
+      { id: 11, slotType: 'barricade', roadIndex: 0, x: 0.0, z: 7.0, rotY: 0 }
+    ]
+  },
+  // 2: Puerta Oeste — dual converging S-roads around a central crossfire spine
+  {
+    name: 'Puerta Oeste',
+    roads: [
+      [
+        [-5.0, -11.2],
+        [-5.0, -6.4],
+        [-2.0, -6.4],
+        [-2.0, -1.6],
+        [-5.0, -1.6],
+        [-5.0, 4.0],
+        [0.0, 4.0],
+        [0.0, 8.2]
+      ],
+      [
+        [5.0, -11.2],
+        [5.0, -6.4],
+        [2.0, -6.4],
+        [2.0, -1.6],
+        [5.0, -1.6],
+        [5.0, 4.0],
+        [0.0, 4.0],
+        [0.0, 8.2]
+      ]
+    ],
+    pads: [
+      { id: 0, slotType: 'turret', x: 0.0, z: -8.8, rotY: 0 },
+      { id: 1, slotType: 'turret', x: 0.0, z: -4.0, rotY: 0 },
+      { id: 2, slotType: 'turret', x: 0.0, z: 0.9, rotY: 0 },
+      { id: 3, slotType: 'turret', x: -3.4, z: -9.0, rotY: 0 },
+      { id: 4, slotType: 'turret', x: 3.4, z: -9.0, rotY: 0 },
+      { id: 5, slotType: 'turret', x: -3.4, z: 1.2, rotY: 0 },
+      { id: 6, slotType: 'turret', x: 3.4, z: 1.2, rotY: 0 },
+      { id: 7, slotType: 'turret', x: -3.2, z: 6.2, rotY: 0 },
+      { id: 8, slotType: 'turret', x: 3.2, z: 6.2, rotY: 0 },
+      { id: 9, slotType: 'barricade', roadIndex: 0, x: -2.0, z: -4.0, rotY: 0 },
+      { id: 10, slotType: 'barricade', roadIndex: 1, x: 2.0, z: -4.0, rotY: 0 },
+      { id: 11, slotType: 'barricade', roadIndex: 0, x: -5.0, z: 1.2, rotY: 0 },
+      { id: 12, slotType: 'barricade', x: 0.0, z: 6.3, rotY: 0 }
+    ]
+  },
+  // 3: Puerta Sur — vertical-tooth switchback labyrinth (Bloons-style classic TD)
+  {
+    name: 'Puerta Sur',
+    roads: [
+      [
+        [5.2, -11.2],
+        [5.2, -6.6],
+        [1.9, -6.6],
+        [1.9, -9.8],
+        [-5.2, -9.8],
+        [-5.2, 4.8],
+        [-1.8, 4.8],
+        [-1.8, -4.0],
+        [1.6, -4.0],
+        [1.6, 5.0],
+        [0.0, 5.0],
+        [0.0, 8.2]
+      ]
+    ],
+    pads: [
+      { id: 0, slotType: 'turret', x: -3.5, z: -6.6, rotY: 0 },
+      { id: 1, slotType: 'turret', x: -3.5, z: -1.8, rotY: 0 },
+      { id: 2, slotType: 'turret', x: -3.5, z: 2.4, rotY: 0 },
+      { id: 3, slotType: 'turret', x: -0.1, z: -6.8, rotY: 0 },
+      { id: 4, slotType: 'turret', x: -0.1, z: -1.0, rotY: 0 },
+      { id: 5, slotType: 'turret', x: -0.1, z: 2.3, rotY: 0 },
+      { id: 6, slotType: 'turret', x: 3.6, z: -3.2, rotY: 0 },
+      { id: 7, slotType: 'turret', x: 3.6, z: 1.8, rotY: 0 },
+      { id: 8, slotType: 'turret', x: 3.6, z: 5.4, rotY: 0 },
+      { id: 9, slotType: 'barricade', roadIndex: 0, x: -1.6, z: -9.8, rotY: Math.PI / 2 },
+      { id: 10, slotType: 'barricade', roadIndex: 0, x: -5.2, z: -2.4, rotY: 0 },
+      { id: 11, slotType: 'barricade', roadIndex: 0, x: -1.8, z: 0.4, rotY: 0 },
+      { id: 12, slotType: 'barricade', x: 0.0, z: 6.8, rotY: 0 }
+    ]
+  }
 ];
 
 interface BuiltStructure {
   kind: TdBuildKind;
   level: number;
+  investedScrap: number;
   hp: number;
   maxHp: number;
   cooldown: number;
@@ -93,7 +197,7 @@ interface PadSlotState {
 interface TdEnemy {
   id: number;
   kind: 'droid' | 'mech';
-  roadIndex: RoadIndex;
+  roadIndex: number;
   waypointIdx: number;
   x: number;
   z: number;
@@ -126,7 +230,302 @@ interface TdProjectile {
 interface WaveQueueItem {
   delay: number;
   kind: 'droid' | 'mech';
-  roadIndex: RoadIndex;
+  roadIndex: number;
+}
+
+const TD_ROAD_WORLD_W = 18;
+const TD_ROAD_WORLD_H = 24;
+const TD_ROAD_CENTER_Z = -1.0;
+
+const tdEntranceTexCache = new Map<string, THREE.CanvasTexture>();
+let tdBarricadeFrameTex: THREE.CanvasTexture | null = null;
+
+function getTdBarricadeFrameTexture(): THREE.CanvasTexture {
+  if (tdBarricadeFrameTex) return tdBarricadeFrameTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 128);
+
+  // Faint translucent tint inside so yellow road dashes remain crisp beneath
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.beginPath();
+  ctx.roundRect(12, 12, 232, 104, 16);
+  ctx.fill();
+
+  // Crisp hollow rectangular slot frame (white so ringMat tint reads clearly)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 1.0)';
+  ctx.lineWidth = 15;
+  ctx.beginPath();
+  ctx.roundRect(12, 12, 232, 104, 16);
+  ctx.stroke();
+
+  // Crisp inner corner L-ticks near corners without blocking center dashes
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.beginPath();
+  ctx.moveTo(28, 42);
+  ctx.lineTo(28, 26);
+  ctx.lineTo(48, 26);
+  ctx.moveTo(208, 26);
+  ctx.lineTo(228, 26);
+  ctx.lineTo(228, 42);
+  ctx.moveTo(28, 86);
+  ctx.lineTo(28, 102);
+  ctx.lineTo(48, 102);
+  ctx.moveTo(208, 102);
+  ctx.lineTo(228, 102);
+  ctx.lineTo(228, 86);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  tdBarricadeFrameTex = tex;
+  return tex;
+}
+
+function getTdEntranceRoadTexture(
+  planetId: PlanetId,
+  entranceIdx: number,
+  layout: EntranceLayout
+): THREE.CanvasTexture {
+  const key = `${planetId}_${entranceIdx}`;
+  const existing = tdEntranceTexCache.get(key);
+  if (existing) return existing;
+
+  const asphaltHex =
+    planetId === 'kryos'
+      ? '#334155'
+      : planetId === 'pyros'
+        ? '#292524'
+        : planetId === 'nexo'
+          ? '#1e1b4b'
+          : '#3f4451';
+  const curbHex =
+    planetId === 'kryos'
+      ? '#bae6fd'
+      : planetId === 'pyros'
+        ? '#fdba74'
+        : planetId === 'nexo'
+          ? '#c4b5fd'
+          : '#d6d3d1';
+  const dashHex =
+    planetId === 'kryos'
+      ? '#38bdf8'
+      : planetId === 'pyros'
+        ? '#fb923c'
+        : planetId === 'nexo'
+          ? '#e879f9'
+          : '#facc15';
+
+  // Uniform 50 px/m across 18m x 24m (z in [-13, +11]) so every 90-degree bend is seamlessly round
+  const ppm = 50;
+  const W = TD_ROAD_WORLD_W * ppm;
+  const H = TD_ROAD_WORLD_H * ppm;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, W, H);
+
+  const toPxX = (wx: number) => (wx + TD_ROAD_WORLD_W / 2) * ppm;
+  const toPxY = (wz: number) => (wz - (TD_ROAD_CENTER_Z - TD_ROAD_WORLD_H / 2)) * ppm;
+
+  const traceRoads = () => {
+    for (const pts of layout.roads) {
+      if (pts.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(toPxX(pts[0][0]), toPxY(pts[0][1]));
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(toPxX(pts[i][0]), toPxY(pts[i][1]));
+      }
+      ctx.stroke();
+    }
+  };
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const roadPx = 1.62 * ppm;
+
+  // 1. Soft terrain drop shadow around the entire continuous road network
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.lineWidth = roadPx + 20;
+  traceRoads();
+  ctx.restore();
+
+  // 2. Seamless rounded outer curb (merges T-junctions & corners cleanly without triangles)
+  ctx.strokeStyle = curbHex;
+  ctx.lineWidth = roadPx + 18;
+  traceRoads();
+
+  // 3. Inner curb shadow bevel
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.lineWidth = roadPx + 4;
+  traceRoads();
+
+  // 4. Seamless continuous asphalt surface
+  ctx.strokeStyle = asphaltHex;
+  ctx.lineWidth = roadPx;
+  traceRoads();
+
+  // 5. Continuous rounded center dashes
+  ctx.save();
+  ctx.strokeStyle = dashHex;
+  ctx.lineWidth = 6.5;
+  ctx.lineCap = 'round';
+  ctx.setLineDash([16, 15]);
+  traceRoads();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  tdEntranceTexCache.set(key, tex);
+  return tex;
+}
+
+interface CityGateVisual {
+  group: THREE.Group;
+  crownPivot: THREE.Group;
+  flash: () => void;
+  update: (dt: number) => void;
+}
+
+function createCityGateVisual(planetId: PlanetId, accentHex: number): CityGateVisual {
+  const group = new THREE.Group();
+  const wallHex =
+    planetId === 'kryos'
+      ? 0x334155
+      : planetId === 'pyros'
+        ? 0x292524
+        : planetId === 'nexo'
+          ? 0x1e1b4b
+          : 0x3f4756;
+  const trimHex =
+    planetId === 'kryos'
+      ? 0x7dd3fc
+      : planetId === 'pyros'
+        ? 0xf97316
+        : planetId === 'nexo'
+          ? 0xc084fc
+          : 0xfacc15;
+
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: wallHex,
+    metalness: 0.65,
+    roughness: 0.42
+  });
+  const doorMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    emissive: accentHex,
+    emissiveIntensity: 0.38,
+    metalness: 0.8,
+    roughness: 0.25
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: trimHex,
+    emissive: trimHex,
+    emissiveIntensity: 0.35,
+    metalness: 0.65,
+    roughness: 0.28
+  });
+
+  // Flanking city perimeter walls
+  const wallL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.2, 1.3), wallMat);
+  wallL.position.set(-4.6, 1.1, 0);
+  wallL.castShadow = true;
+  wallL.receiveShadow = true;
+  const wallR = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.2, 1.3), wallMat);
+  wallR.position.set(4.6, 1.1, 0);
+  wallR.castShadow = true;
+  wallR.receiveShadow = true;
+
+  // Battlements on walls
+  for (const x of [-6.8, -5.6, -4.4, -3.2, 3.2, 4.4, 5.6, 6.8]) {
+    const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.5, 0.65), wallMat);
+    merlon.position.set(x, 2.45, -0.2);
+    group.add(merlon);
+  }
+
+  // Twin armored gatehouse towers flanking the 2.2m archway
+  for (const sx of [-1.85, 1.85]) {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.5, 1.8), wallMat);
+    tower.position.set(sx, 1.75, 0);
+    tower.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.35, 1.98), trimMat);
+    cap.position.set(sx, 3.6, 0);
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 10, 8),
+      new THREE.MeshBasicMaterial({ color: trimHex })
+    );
+    beacon.position.set(sx, 4.05, 0);
+    group.add(tower, cap, beacon);
+  }
+
+  // Gate overhead lintel bridge & armored blast doors
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 1.65), wallMat);
+  lintel.position.set(0, 3.05, 0);
+  const doorL = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.45, 0.42), doorMat);
+  doorL.position.set(-0.58, 1.24, 0.05);
+  const doorR = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.45, 0.42), doorMat);
+  doorR.position.set(0.58, 1.24, 0.05);
+  const seam = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 2.4, 0.48),
+    new THREE.MeshBasicMaterial({ color: trimHex })
+  );
+  seam.position.set(0, 1.24, 0.06);
+
+  // Rotating 3D Golden Crown over the City Gate
+  const crownPivot = new THREE.Group();
+  crownPivot.position.set(0, 4.35, 0);
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.6,
+    metalness: 0.85,
+    roughness: 0.2
+  });
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.78, 0.38, 8), goldMat);
+  crownPivot.add(band);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.66, 5), goldMat);
+    spike.position.set(Math.cos(a) * 0.8, 0.46, Math.sin(a) * 0.8);
+    crownPivot.add(spike);
+  }
+
+  group.add(wallL, wallR, lintel, doorL, doorR, seam, crownPivot);
+
+  let flashTimer = 0;
+  let clock = 0;
+  return {
+    group,
+    crownPivot,
+    flash() {
+      flashTimer = 0.2;
+      doorMat.emissive.setHex(0xef4444);
+      doorMat.emissiveIntensity = 1.2;
+    },
+    update(dt: number) {
+      clock += dt;
+      crownPivot.rotation.y += dt * 1.45;
+      crownPivot.position.y = 4.35 + Math.sin(clock * 2.6) * 0.16;
+      if (flashTimer > 0) {
+        flashTimer -= dt;
+        if (flashTimer <= 0) {
+          doorMat.emissive.setHex(accentHex);
+          doorMat.emissiveIntensity = 0.38;
+        }
+      }
+    }
+  };
 }
 
 export interface TdCallbacks {
@@ -143,15 +542,13 @@ export class CapitalTowerDefenseController {
   private readonly callbacks: TdCallbacks;
 
   private root: THREE.Group | null = null;
-  private crownPivot: THREE.Group | null = null;
-  private fortressVisual: DefenseFortressVisual | null = null;
+  private gateVisual: CityGateVisual | null = null;
   private pads: PadSlotState[] = [];
   private enemies: TdEnemy[] = [];
   private projectiles: TdProjectile[] = [];
   private raycaster = new THREE.Raycaster();
-  private clock = 0;
 
-  private planetId: PlanetId = 'valkar';
+  private planet: PlanetDef | null = null;
   private metaSnapshot: MetaUpgrades = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
   private planetScale = 1;
   private assets: LoadedAssets | null = null;
@@ -163,9 +560,11 @@ export class CapitalTowerDefenseController {
   public coreMaxHp = 1000;
   public wave = 1;
   public readonly maxWaves = 4;
-  public prepTimer = 4.0;
+  public prepTimer = 4.5;
   public scoreEarned = 0;
   public kills = 0;
+  public entranceIndex = 0;
+  public entranceName = CITY_ENTRANCES[0].name;
 
   private waveQueue: WaveQueueItem[] = [];
   private spawnTimer = 0;
@@ -183,37 +582,46 @@ export class CapitalTowerDefenseController {
     planet: PlanetDef,
     zoneLevel: number,
     meta: MetaUpgrades,
-    assets: LoadedAssets
+    assets: LoadedAssets,
+    startEntranceIdx?: number
   ): void {
     this.stop();
+    this.planet = planet;
     this.assets = assets;
-    this.planetId = planet.id;
     this.metaSnapshot = { ...meta };
     this.planetScale = 1 + (planet.order - 1) * 0.42 + Math.max(0, zoneLevel - 5) * 0.15;
     this.active = true;
     this.selectedBuild = 'gatling';
-    this.scrap = 155 + (planet.order - 1) * 18;
+    this.scrap = 160 + (planet.order - 1) * 18;
     this.coreMaxHp = 950 + meta.startSquadLevel * 32 + (planet.order - 1) * 160;
     this.coreHp = this.coreMaxHp;
     this.wave = 1;
-    this.prepTimer = 4.0;
+    this.prepTimer = 4.5;
     this.scoreEarned = 0;
     this.kills = 0;
-    this.clock = 0;
-    this.autoplayCooldown = 0.25;
+    this.autoplayCooldown = 0.2;
+    this.entranceIndex =
+      typeof startEntranceIdx === 'number' && startEntranceIdx >= 0 && startEntranceIdx < CITY_ENTRANCES.length
+        ? startEntranceIdx
+        : (planet.order - 1) % CITY_ENTRANCES.length;
+    this.entranceName = CITY_ENTRANCES[this.entranceIndex].name;
 
-    this.buildArena(planet);
-    this.queueWave(1);
-    this.callbacks.onToast(`👑 ¡DEFIENDE LA CAPITAL DE ${planet.name.toUpperCase()}!`);
+    this.buildArena(planet, CITY_ENTRANCES[this.entranceIndex]);
+    this.queueWave(1, CITY_ENTRANCES[this.entranceIndex]);
+    this.callbacks.onToast(`🚪 ¡DEFIENDE ${this.entranceName.toUpperCase()} — ${planet.name.toUpperCase()}!`);
     this.callbacks.onHudDirty();
   }
 
-  private buildArena(planet: PlanetDef): void {
+  private buildArena(planet: PlanetDef, layout: EntranceLayout): void {
+    if (this.root) {
+      this.scene.remove(this.root);
+      this.root = null;
+    }
+
     const group = new THREE.Group();
     const floorTex = getBiomeFloorTextures(planet.id);
-    const roadTex = getBiomeRoadTextures(planet.id);
+    const roadTex = getTdEntranceRoadTexture(planet.id, this.entranceIndex, layout);
 
-    // Wide battlefield ground
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorTex.map,
       bumpMap: floorTex.bumpMap,
@@ -221,148 +629,113 @@ export class CapitalTowerDefenseController {
       roughness: 0.9,
       metalness: 0.08
     });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(54, 56), floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(54, 54), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     group.add(floor);
 
-    // 3 Converging roads rendered as angled highway segments
-    const roadMat = new THREE.MeshStandardMaterial({
-      map: roadTex.map,
-      bumpMap: roadTex.bumpMap,
-      bumpScale: 0.05,
-      emissiveMap: roadTex.emissiveMap ?? undefined,
-      emissive: roadTex.emissiveMap ? new THREE.Color(planet.biome.accentColor) : new THREE.Color(0x000000),
-      emissiveIntensity: roadTex.emissiveMap ? 0.5 : 0,
-      roughness: 0.72,
-      metalness: 0.2
-    });
-    const curbMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      emissive: planet.biome.accentColor,
-      emissiveIntensity: 0.22,
-      roughness: 0.6,
-      metalness: 0.55
-    });
+    // Single seamless high-res rounded-corner road overlay plane
+    const roadOverlay = new THREE.Mesh(
+      new THREE.PlaneGeometry(TD_ROAD_WORLD_W, TD_ROAD_WORLD_H),
+      new THREE.MeshStandardMaterial({
+        map: roadTex,
+        transparent: true,
+        roughness: 0.78,
+        metalness: 0.14,
+        depthWrite: false
+      })
+    );
+    roadOverlay.rotation.x = -Math.PI / 2;
+    roadOverlay.position.set(0, 0.032, TD_ROAD_CENTER_Z);
+    roadOverlay.renderOrder = 1;
+    roadOverlay.receiveShadow = true;
+    group.add(roadOverlay);
 
-    for (const pts of TD_ROADS) {
-      for (let i = 0; i < pts.length - 1; i++) {
-        const [x1, z1] = pts[i];
-        const [x2, z2] = pts[i + 1];
-        const len = Math.hypot(x2 - x1, z2 - z1);
-        const mx = (x1 + x2) * 0.5;
-        const mz = (z1 + z2) * 0.5;
-        const ang = Math.atan2(x2 - x1, z2 - z1);
-
-        const seg = new THREE.Group();
-        seg.position.set(mx, 0.025, mz);
-        seg.rotation.y = ang;
-
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, len + 0.5), roadMat);
-        deck.receiveShadow = true;
-        seg.add(deck);
-
-        const curbL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, len + 0.5), curbMat);
-        curbL.position.set(-1.02, 0.05, 0);
-        const curbR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, len + 0.5), curbMat);
-        curbR.position.set(1.02, 0.05, 0);
-        seg.add(curbL, curbR);
-        group.add(seg);
-      }
-
-      // Glowing enemy invasion portal at road start
+    // Enemy spawn portal arches at each road start
+    for (const pts of layout.roads) {
+      // Enemy spawn portal arch at road start
       const [sx, sz] = pts[0];
       const portalGroup = new THREE.Group();
       portalGroup.position.set(sx, 0, sz);
       const arch = new THREE.Mesh(
-        new THREE.TorusGeometry(1.45, 0.18, 8, 20, Math.PI),
+        new THREE.TorusGeometry(1.15, 0.14, 8, 18, Math.PI),
         new THREE.MeshStandardMaterial({
           color: 0x1e293b,
           emissive: 0xef4444,
-          emissiveIntensity: 0.6,
+          emissiveIntensity: 0.65,
           metalness: 0.7,
           roughness: 0.35
         })
       );
-      arch.position.y = 0.2;
+      arch.position.y = 0.15;
       const core = new THREE.Mesh(
-        new THREE.CircleGeometry(1.3, 18),
+        new THREE.CircleGeometry(1.02, 16),
         new THREE.MeshBasicMaterial({
           color: 0xef4444,
           transparent: true,
-          opacity: 0.42,
+          opacity: 0.45,
           side: THREE.DoubleSide
         })
       );
-      core.position.y = 0.95;
+      core.position.y = 0.75;
       portalGroup.add(arch, core);
       group.add(portalGroup);
     }
 
-    // Capital Core Fortress at southern convergence + 3D Golden Crown
-    const fortress = createDefenseFortressMesh(planet.id);
-    fortress.group.position.set(0, 0, 11.4);
-    group.add(fortress.group);
-    this.fortressVisual = fortress;
+    // Armored City Gate with Golden Crown at z = 8.4
+    const gate = createCityGateVisual(planet.id, planet.biome.accentColor);
+    gate.group.position.set(0, 0, 8.4);
+    group.add(gate.group);
+    this.gateVisual = gate;
 
-    const crownPivot = new THREE.Group();
-    crownPivot.position.set(0, 4.9, 11.4);
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.55,
-      metalness: 0.85,
-      roughness: 0.22
-    });
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.95, 0.42, 8), goldMat);
-    crownPivot.add(band);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.78, 5), goldMat);
-      spike.position.set(Math.cos(a) * 0.96, 0.54, Math.sin(a) * 0.96);
-      crownPivot.add(spike);
-    }
-    group.add(crownPivot);
-    this.crownPivot = crownPivot;
-
-    // 14 Interactive Build Pads (8 Turrets + 6 Barricades)
+    // Build Pads (turrets + sleek transparent barricade frames)
+    const barricadeFrameTex = getTdBarricadeFrameTexture();
     this.pads = [];
-    for (const def of TD_PADS) {
+    for (const def of layout.pads) {
       const isBarricade = def.slotType === 'barricade';
       const padGroup = new THREE.Group();
-      padGroup.position.set(def.x, 0.06, def.z);
+      padGroup.position.set(def.x, 0.055, def.z);
       padGroup.rotation.y = def.rotY;
 
-      const baseMat = new THREE.MeshStandardMaterial({
-        color: isBarricade ? 0x1e293b : 0x0f172a,
-        metalness: 0.65,
-        roughness: 0.45
-      });
-      const baseGeo = isBarricade
-        ? new THREE.BoxGeometry(2.05, 0.08, 1.0)
-        : new THREE.CylinderGeometry(1.02, 1.16, 0.14, 12);
-      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-      baseMesh.receiveShadow = true;
-      padGroup.add(baseMesh);
+      if (!isBarricade) {
+        const baseMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.95, 1.08, 0.14, 12),
+          new THREE.MeshStandardMaterial({
+            color: 0x0f172a,
+            metalness: 0.65,
+            roughness: 0.45
+          })
+        );
+        baseMesh.receiveShadow = true;
+        padGroup.add(baseMesh);
+      }
 
       const ringGeo = isBarricade
-        ? new THREE.RingGeometry(0.95, 1.18, 4)
-        : new THREE.RingGeometry(0.92, 1.16, 20);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: isBarricade ? 0xfacc15 : 0x38bdf8,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.75
-      });
+        ? new THREE.PlaneGeometry(1.74, 0.84)
+        : new THREE.RingGeometry(0.84, 1.05, 20);
+      const ringMat = isBarricade
+        ? new THREE.MeshBasicMaterial({
+            color: 0xfde047,
+            map: barricadeFrameTex,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false
+          })
+        : new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.82
+          });
       const ringMesh = new THREE.Mesh(ringGeo, ringMat);
       ringMesh.rotation.x = -Math.PI / 2;
-      if (isBarricade) ringMesh.rotation.z = Math.PI / 4;
-      ringMesh.position.y = 0.08;
+      ringMesh.position.y = isBarricade ? 0.035 : 0.08;
+      ringMesh.renderOrder = 10;
       padGroup.add(ringMesh);
 
-      // Generous invisible collider cylinder so clicks/taps hit reliably
       const hitMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.65, 1.65, 1.4, 10),
+        new THREE.CylinderGeometry(1.42, 1.42, 1.4, 10),
         new THREE.MeshBasicMaterial({ visible: false })
       );
       hitMesh.position.y = 0.6;
@@ -378,17 +751,17 @@ export class CapitalTowerDefenseController {
     this.syncPadHighlights();
   }
 
-  private queueWave(w: number): void {
+  private queueWave(w: number, layout: EntranceLayout): void {
     this.waveQueue = [];
-    const droidCount = 6 + w * 3;
+    const roadCount = layout.roads.length;
+    const droidCount = 8 + w * 4;
     const mechCount = w === 1 ? 0 : w === 2 ? 2 : w === 3 ? 4 : 6;
-    let timeAcc = 0;
 
     for (let i = 0; i < droidCount; i++) {
       this.waveQueue.push({
-        delay: i === 0 ? 0.1 : Math.max(0.55, 1.35 - w * 0.16),
+        delay: i === 0 ? 0.1 : Math.max(0.45, 1.1 - w * 0.12),
         kind: 'droid',
-        roadIndex: (i % 3) as RoadIndex
+        roadIndex: i % roadCount
       });
     }
     for (let m = 0; m < mechCount; m++) {
@@ -397,13 +770,21 @@ export class CapitalTowerDefenseController {
         Math.floor(((m + 1) / (mechCount + 1)) * this.waveQueue.length)
       );
       this.waveQueue.splice(insertIdx, 0, {
-        delay: 1.4,
+        delay: 1.25,
         kind: 'mech',
-        roadIndex: ((m + w) % 3) as RoadIndex
+        roadIndex: (m + w) % roadCount
       });
     }
-    void timeAcc;
     this.spawnTimer = 0.25;
+  }
+
+  public skipPrep(): void {
+    if (!this.active || this.prepTimer <= 0) return;
+    this.prepTimer = 0;
+    this.scrap += 10;
+    this.callbacks.onToast('⚡ ¡OLEADA LANZADA! (+10 ⚙️)');
+    this.syncPadHighlights();
+    this.callbacks.onHudDirty();
   }
 
   public selectBuild(kind: TdBuildKind): void {
@@ -420,10 +801,16 @@ export class CapitalTowerDefenseController {
         const matches =
           (wantBarricade && pad.def.slotType === 'barricade') ||
           (!wantBarricade && pad.def.slotType === 'turret');
-        pad.ringMat.color.setHex(
-          matches ? (this.scrap >= cfg.cost ? 0x22c55e : 0xfbbf24) : 0x475569
-        );
-        pad.ringMat.opacity = matches ? 0.85 : 0.25;
+        if (matches) {
+          pad.ringMat.color.setHex(this.scrap >= cfg.cost ? 0x22c55e : 0xfbbf24);
+          pad.ringMat.opacity = 0.95;
+        } else if (pad.def.slotType === 'barricade') {
+          pad.ringMat.color.setHex(0xfde047);
+          pad.ringMat.opacity = 0.72;
+        } else {
+          pad.ringMat.color.setHex(0x64748b);
+          pad.ringMat.opacity = 0.42;
+        }
       } else {
         const st = pad.built;
         const canAct =
@@ -465,7 +852,7 @@ export class CapitalTowerDefenseController {
         return false;
       }
       this.scrap -= cfg.cost;
-      pad.built = this.createStructureMesh(pad.def, buildKind);
+      pad.built = this.createStructureMesh(pad.def, buildKind, cfg.cost);
       this.root.add(pad.built.root);
       this.vfx.spawnBurst(pad.def.x, 0.7, pad.def.z, 0x38bdf8, 12);
       this.sound.playUpgrade();
@@ -502,6 +889,7 @@ export class CapitalTowerDefenseController {
       return false;
     }
     this.scrap -= upCost;
+    st.investedScrap += upCost;
     st.level += 1;
     if (st.kind === 'barricade') {
       st.maxHp += 260;
@@ -509,11 +897,11 @@ export class CapitalTowerDefenseController {
       this.updateBarricadeVisual(st);
     } else {
       const band = new THREE.Mesh(
-        new THREE.TorusGeometry(0.78 - st.level * 0.08, 0.08, 6, 16),
+        new THREE.TorusGeometry(0.72 - st.level * 0.08, 0.08, 6, 16),
         new THREE.MeshBasicMaterial({ color: 0xfacc15 })
       );
       band.rotation.x = Math.PI / 2;
-      band.position.y = 0.45 + st.level * 0.34;
+      band.position.y = 0.42 + st.level * 0.32;
       st.root.add(band);
     }
     this.vfx.spawnBurst(pad.def.x, 1.1, pad.def.z, 0xfacc15, 14);
@@ -524,7 +912,7 @@ export class CapitalTowerDefenseController {
     return true;
   }
 
-  private createStructureMesh(pad: PadDef, kind: TdBuildKind): BuiltStructure {
+  private createStructureMesh(pad: PadDef, kind: TdBuildKind, cost: number): BuiltStructure {
     const group = new THREE.Group();
     group.position.set(pad.x, 0.12, pad.z);
     group.rotation.y = pad.rotY;
@@ -535,35 +923,35 @@ export class CapitalTowerDefenseController {
         metalness: 0.72,
         roughness: 0.35
       });
-      const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.75), metalMat);
-      pillarL.position.set(-1.15, 0.68, 0);
-      const pillarR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.75), metalMat);
-      pillarR.position.set(1.15, 0.68, 0);
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.45, 0.55), metalMat);
-      beam.position.set(0, 0.32, 0);
+      const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 0.62), metalMat);
+      pillarL.position.set(-0.82, 0.62, 0);
+      const pillarR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 0.62), metalMat);
+      pillarR.position.set(0.82, 0.62, 0);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.4, 0.48), metalMat);
+      beam.position.set(0, 0.28, 0);
       const shieldMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 0.95, 0.16),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.52 })
+        new THREE.BoxGeometry(1.62, 0.9, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.56 })
       );
-      shieldMesh.position.set(0, 0.85, 0);
+      shieldMesh.position.set(0, 0.8, 0);
 
-      // Tiny overhead HP bar
       const hpBg = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.7, 0.18),
+        new THREE.PlaneGeometry(1.45, 0.18),
         new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
       );
-      hpBg.position.set(0, 1.78, 0);
+      hpBg.position.set(0, 1.65, 0);
       const hpFill = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.6, 0.12),
+        new THREE.PlaneGeometry(1.36, 0.12),
         new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
       );
-      hpFill.position.set(0, 1.78, 0.02);
+      hpFill.position.set(0, 1.65, 0.02);
 
       group.add(pillarL, pillarR, beam, shieldMesh, hpBg, hpFill);
-      const maxHp = Math.round(420 + this.metaSnapshot.startSquadLevel * 18);
+      const maxHp = Math.round(460 + this.metaSnapshot.startSquadLevel * 18);
       return {
         kind,
         level: 1,
+        investedScrap: cost,
         hp: maxHp,
         maxHp,
         cooldown: 0,
@@ -573,17 +961,16 @@ export class CapitalTowerDefenseController {
       };
     }
 
-    // Turret base pedestal
     const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.68, 0.86, 0.75, 10),
+      new THREE.CylinderGeometry(0.62, 0.8, 0.72, 10),
       new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.38 })
     );
-    ped.position.y = 0.38;
+    ped.position.y = 0.36;
     ped.castShadow = true;
     group.add(ped);
 
     const head = new THREE.Group();
-    head.position.y = 0.92;
+    head.position.y = 0.88;
     const accent = kind === 'gatling' ? 0x38bdf8 : kind === 'cryo' ? 0x7dd3fc : 0xf97316;
     const headMat = new THREE.MeshStandardMaterial({
       color: 0x475569,
@@ -593,45 +980,44 @@ export class CapitalTowerDefenseController {
     const glowMat = new THREE.MeshBasicMaterial({ color: accent });
 
     if (kind === 'gatling') {
-      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 1.0), headMat);
-      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.15, 8), headMat);
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.52, 0.94), headMat);
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.05, 8), headMat);
       b1.rotation.x = Math.PI / 2;
-      b1.position.set(-0.22, 0.02, -0.75);
-      const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.15, 8), headMat);
+      b1.position.set(-0.2, 0.02, -0.7);
+      const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.05, 8), headMat);
       b2.rotation.x = Math.PI / 2;
-      b2.position.set(0.22, 0.02, -0.75);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), glowMat);
-      tip.position.set(0, 0.32, 0);
+      b2.position.set(0.2, 0.02, -0.7);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), glowMat);
+      tip.position.set(0, 0.3, 0);
       head.add(pod, b1, b2, tip);
     } else if (kind === 'cryo') {
-      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 0.6, 8), headMat);
-      const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), glowMat);
-      spire.position.set(0, 0.55, 0);
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.95, 8), glowMat);
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 0.56, 8), headMat);
+      const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), glowMat);
+      spire.position.set(0, 0.52, 0);
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.22, 0.88, 8), glowMat);
       nozzle.rotation.x = Math.PI / 2;
-      nozzle.position.set(0, 0.1, -0.68);
+      nozzle.position.set(0, 0.1, -0.64);
       head.add(pod, spire, nozzle);
     } else {
-      // Mortar artillery tube
-      const pod = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.62, 1.1), headMat);
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 1.25, 10), headMat);
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.58, 1.02), headMat);
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 1.18, 10), headMat);
       tube.rotation.x = Math.PI / 4;
-      tube.position.set(0, 0.48, -0.35);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.07, 6, 14), glowMat);
+      tube.position.set(0, 0.45, -0.32);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 6, 14), glowMat);
       ring.rotation.x = Math.PI / 4;
-      ring.position.set(0, 0.92, -0.78);
+      ring.position.set(0, 0.86, -0.74);
       head.add(pod, tube, ring);
     }
 
     group.add(head);
-    return { kind, level: 1, hp: 100, maxHp: 100, cooldown: 0.15, root: group, head };
+    return { kind, level: 1, investedScrap: cost, hp: 100, maxHp: 100, cooldown: 0.15, root: group, head };
   }
 
   private updateBarricadeVisual(st: BuiltStructure): void {
     const ratio = Math.max(0, Math.min(1, st.hp / Math.max(1, st.maxHp)));
     if (st.hpFill) {
       st.hpFill.scale.x = Math.max(0.01, ratio);
-      st.hpFill.position.x = -(1 - ratio) * 0.8;
+      st.hpFill.position.x = -(1 - ratio) * 0.68;
       (st.hpFill.material as THREE.MeshBasicMaterial).color.setHex(
         ratio > 0.5 ? 0x22c55e : ratio > 0.25 ? 0xfacc15 : 0xef4444
       );
@@ -641,34 +1027,36 @@ export class CapitalTowerDefenseController {
     }
   }
 
-  private spawnEnemy(kind: 'droid' | 'mech', roadIndex: RoadIndex): void {
-    if (!this.assets || !this.root) return;
+  private spawnEnemy(kind: 'droid' | 'mech', roadIndex: number): void {
+    if (!this.assets || !this.root || !this.planet) return;
+    const layout = CITY_ENTRANCES[this.entranceIndex];
+    const pts = layout.roads[roadIndex % layout.roads.length];
     const rig = instantiateAnimatedRig(
       kind === 'mech' ? this.assets.boss : this.assets.droid,
       null,
       kind === 'mech' ? 'boss' : 'enemy',
-      this.planetId
+      this.planet.id
     );
-    rig.root.add(createContactShadow(kind === 'mech' ? 1.3 : 0.44));
-    if (kind === 'mech') rig.root.scale.setScalar(0.58);
-    const [sx, sz] = TD_ROADS[roadIndex][0];
+    rig.root.add(createContactShadow(kind === 'mech' ? 1.2 : 0.42));
+    if (kind === 'mech') rig.root.scale.setScalar(0.54);
+    const [sx, sz] = pts[0];
     rig.root.position.set(sx, 0, sz);
     rig.setMode('run');
     this.root.add(rig.root);
 
-    const waveMult = 1 + (this.wave - 1) * 0.26;
-    const hp = Math.round((kind === 'mech' ? 320 : 72) * this.planetScale * waveMult);
+    const waveMult = 1 + (this.wave - 1) * 0.24;
+    const hp = Math.round((kind === 'mech' ? 290 : 62) * this.planetScale * waveMult);
     this.enemies.push({
       id: this.nextEnemyId++,
       kind,
-      roadIndex,
+      roadIndex: roadIndex % layout.roads.length,
       waypointIdx: 1,
       x: sx,
       z: sz,
       hp,
       maxHp: hp,
-      speed: kind === 'mech' ? 2.15 : 3.2,
-      damage: Math.round((kind === 'mech' ? 36 : 16) * this.planetScale),
+      speed: kind === 'mech' ? 2.55 : 3.85,
+      damage: Math.round((kind === 'mech' ? 32 : 14) * this.planetScale),
       attackTimer: 0.35,
       slowTimer: 0,
       hitFlash: 0,
@@ -676,17 +1064,36 @@ export class CapitalTowerDefenseController {
     });
   }
 
+  private transitionToNextEntrance(): void {
+    if (!this.planet) return;
+    let refunded = 0;
+    for (const pad of this.pads) {
+      if (pad.built) {
+        refunded += pad.built.investedScrap;
+      }
+    }
+    this.projectiles = [];
+    this.enemies = [];
+    this.wave += 1;
+    this.entranceIndex = (this.entranceIndex + 1) % CITY_ENTRANCES.length;
+    this.entranceName = CITY_ENTRANCES[this.entranceIndex].name;
+    this.scrap += refunded + 55;
+    this.prepTimer = 5.5;
+    this.autoplayCooldown = 0.2;
+
+    this.buildArena(this.planet, CITY_ENTRANCES[this.entranceIndex]);
+    this.queueWave(this.wave, CITY_ENTRANCES[this.entranceIndex]);
+    this.callbacks.onToast(
+      `🚪 ¡NUEVO FRENTE: ${this.entranceName.toUpperCase()}! (+${refunded + 55} ⚙️)`
+    );
+    this.sound.playUpgrade();
+    this.callbacks.onHudDirty();
+  }
+
   public update(dt: number, isAutoplay: boolean): void {
     if (!this.active || !this.root) return;
-    this.clock += dt;
+    this.gateVisual?.update(dt);
 
-    if (this.crownPivot) {
-      this.crownPivot.rotation.y += dt * 1.4;
-      this.crownPivot.position.y = 4.9 + Math.sin(this.clock * 2.5) * 0.2;
-    }
-    this.fortressVisual?.update(dt);
-
-    // Passive scrap trickle
     const prevScrap = Math.floor(this.scrap);
     this.scrap += dt * 3.8;
     if (Math.floor(this.scrap) !== prevScrap) {
@@ -697,7 +1104,6 @@ export class CapitalTowerDefenseController {
       this.runAutoplay(dt);
     }
 
-    // Wave countdown / spawning
     if (this.prepTimer > 0) {
       this.prepTimer = Math.max(0, this.prepTimer - dt);
     } else if (this.waveQueue.length > 0) {
@@ -705,16 +1111,12 @@ export class CapitalTowerDefenseController {
       if (this.spawnTimer <= 0) {
         const next = this.waveQueue.shift()!;
         this.spawnEnemy(next.kind, next.roadIndex);
-        this.spawnTimer = this.waveQueue[0]?.delay ?? 0.8;
+        this.spawnTimer = this.waveQueue[0]?.delay ?? 0.75;
       }
     } else if (this.enemies.length === 0) {
       if (this.wave < this.maxWaves) {
-        this.wave += 1;
-        this.prepTimer = 2.6;
-        this.scrap += 45;
-        this.queueWave(this.wave);
-        this.callbacks.onToast(`🌊 ¡OLEADA ${this.wave}/${this.maxWaves} EN CAMINO! (+45 ⚙️)`);
-        this.syncPadHighlights();
+        this.transitionToNextEntrance();
+        return;
       } else {
         const bonus = 140 + Math.round(this.coreHp * 0.12);
         this.active = false;
@@ -723,22 +1125,20 @@ export class CapitalTowerDefenseController {
       }
     }
 
-    // Move / fight enemies along road waypoints & against road barricades
+    const layout = CITY_ENTRANCES[this.entranceIndex];
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const en = this.enemies[i];
       en.rig.update(dt);
       if (en.slowTimer > 0) en.slowTimer -= dt;
       if (en.hitFlash > 0) en.hitFlash -= dt;
 
-      // Check blocking intact barricade on this road ahead of enemy
       let blockingPad: PadSlotState | null = null;
       for (const pad of this.pads) {
         if (
           pad.def.slotType === 'barricade' &&
-          pad.def.roadIndex === en.roadIndex &&
+          (pad.def.roadIndex === undefined || pad.def.roadIndex === en.roadIndex) &&
           pad.built &&
-          en.z < pad.def.z + 0.5 &&
-          Math.hypot(pad.def.x - en.x, pad.def.z - en.z) < 1.65
+          Math.hypot(pad.def.x - en.x, pad.def.z - en.z) < 1.15
         ) {
           blockingPad = pad;
           break;
@@ -763,13 +1163,12 @@ export class CapitalTowerDefenseController {
         continue;
       }
 
-      const pts = TD_ROADS[en.roadIndex];
+      const pts = layout.roads[en.roadIndex];
       const target = pts[en.waypointIdx];
       if (!target) {
-        // Reached Capital Fortress Core!
-        this.coreHp = Math.max(0, this.coreHp - en.damage * 3.2);
-        this.fortressVisual?.flash();
-        this.vfx.spawnBurst(en.x, 1.2, 10.6, 0xef4444, 12);
+        this.coreHp = Math.max(0, this.coreHp - en.damage * 3.0);
+        this.gateVisual?.flash();
+        this.vfx.spawnBurst(en.x, 1.2, 8.2, 0xef4444, 12);
         this.sound.playDamage();
         this.root.remove(en.rig.root);
         this.enemies.splice(i, 1);
@@ -795,7 +1194,6 @@ export class CapitalTowerDefenseController {
       }
     }
 
-    // Update Turrets
     const dmgMult = getEffectiveDamageMult(this.metaSnapshot);
     const rateMult = getEffectiveFireRateMult(this.metaSnapshot);
     for (const pad of this.pads) {
@@ -803,15 +1201,16 @@ export class CapitalTowerDefenseController {
       if (!st || st.kind === 'barricade') continue;
       st.cooldown -= dt;
       const range =
-        (st.kind === 'mortar' ? 14.5 : st.kind === 'gatling' ? 10.0 : 9.2) +
-        (st.level - 1) * 1.1;
+        (st.kind === 'mortar' ? 12.8 : st.kind === 'gatling' ? 8.6 : 8.0) +
+        (st.level - 1) * 1.0;
 
       let bestEnemy: TdEnemy | null = null;
-      let bestProgressZ = -999;
+      let bestProgressScore = -999;
       for (const en of this.enemies) {
         const d = Math.hypot(en.x - pad.def.x, en.z - pad.def.z);
-        if (d <= range && en.z > bestProgressZ) {
-          bestProgressZ = en.z;
+        const progressScore = en.waypointIdx * 100 + en.z;
+        if (d <= range && progressScore > bestProgressScore) {
+          bestProgressScore = progressScore;
           bestEnemy = en;
         }
       }
@@ -819,52 +1218,51 @@ export class CapitalTowerDefenseController {
       if (bestEnemy && st.head) {
         st.head.rotation.y = Math.atan2(pad.def.x - bestEnemy.x, pad.def.z - bestEnemy.z);
         if (st.cooldown <= 0) {
-          const lvlScale = 1 + (st.level - 1) * 0.52;
+          const lvlScale = 1 + (st.level - 1) * 0.55;
           if (st.kind === 'gatling') {
-            st.cooldown = 0.24 / rateMult;
+            st.cooldown = 0.22 / rateMult;
             this.spawnProjectile(
               pad.def.x,
-              1.35,
+              1.3,
               pad.def.z,
               bestEnemy,
-              18 * dmgMult * lvlScale,
+              19 * dmgMult * lvlScale,
               0x38bdf8,
               false,
               false,
               0
             );
           } else if (st.kind === 'cryo') {
-            st.cooldown = 0.44 / rateMult;
+            st.cooldown = 0.42 / rateMult;
             this.spawnProjectile(
               pad.def.x,
-              1.45,
+              1.4,
               pad.def.z,
               bestEnemy,
-              13 * dmgMult * lvlScale,
+              14 * dmgMult * lvlScale,
               0x7dd3fc,
               false,
               true,
               0
             );
           } else {
-            st.cooldown = 1.42 / rateMult;
+            st.cooldown = 1.38 / rateMult;
             this.spawnProjectile(
               pad.def.x,
-              1.65,
+              1.6,
               pad.def.z,
               bestEnemy,
-              64 * dmgMult * lvlScale,
+              68 * dmgMult * lvlScale,
               0xf97316,
               true,
               false,
-              3.5
+              3.4
             );
           }
         }
       }
     }
 
-    // Move projectiles & resolve hits
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
       pr.life -= dt;
@@ -917,7 +1315,7 @@ export class CapitalTowerDefenseController {
       this.scoreEarned += en.kind === 'mech' ? 120 : 30;
       this.kills += 1;
       this.vfx.spawnBurst(en.x, 1.0, en.z, applySlow ? 0x7dd3fc : 0xf97316, 9);
-      this.vfx.spawnTumble(en.rig.root, en.kind === 'mech' ? 0.6 : 1);
+      this.vfx.spawnTumble(en.rig.root, en.kind === 'mech' ? 0.56 : 1);
       this.sound.playEnemyPop();
       this.enemies.splice(index, 1);
       this.syncPadHighlights();
@@ -945,7 +1343,7 @@ export class CapitalTowerDefenseController {
     let life: number;
 
     if (isMortar) {
-      const flight = Math.max(0.45, Math.min(0.95, dist / 15));
+      const flight = Math.max(0.42, Math.min(0.92, dist / 15));
       vx = dx / flight;
       vz = dz / flight;
       vy = (0.3 - sy) / flight + 0.5 * 18 * flight;
@@ -986,45 +1384,40 @@ export class CapitalTowerDefenseController {
   private runAutoplay(dt: number): void {
     this.autoplayCooldown -= dt;
     if (this.autoplayCooldown > 0) return;
-    this.autoplayCooldown = 0.25;
+    this.autoplayCooldown = 0.22;
 
-    // 1. Place center/flank turrets first, then front barricades, then upgrades
-    const priorityTurrets: Array<{ id: number; kind: TdBuildKind }> = [
-      { id: 1, kind: 'gatling' },
-      { id: 2, kind: 'cryo' },
-      { id: 5, kind: 'mortar' },
-      { id: 6, kind: 'gatling' },
-      { id: 0, kind: 'gatling' },
-      { id: 3, kind: 'cryo' }
-    ];
-    for (const step of priorityTurrets) {
-      const pad = this.pads.find((p) => p.def.id === step.id);
-      if (pad && !pad.built) {
-        if (this.scrap >= TD_BUILD_CONFIGS[step.kind].cost) {
-          this.selectedBuild = step.kind;
+    const turretPads = this.pads.filter((p) => p.def.slotType === 'turret');
+    const buildOrder: TdBuildKind[] = ['gatling', 'cryo', 'mortar', 'gatling', 'cryo', 'gatling'];
+
+    for (let i = 0; i < turretPads.length; i++) {
+      const pad = turretPads[i];
+      if (!pad.built) {
+        const kind = buildOrder[i % buildOrder.length];
+        if (this.scrap >= TD_BUILD_CONFIGS[kind].cost) {
+          this.selectedBuild = kind;
           this.interactWithPad(pad);
         }
         return;
       }
     }
-    // Road barricades (front row 8, 10, 12)
-    for (const id of [10, 8, 12, 11]) {
-      const pad = this.pads.find((p) => p.def.id === id);
-      if (pad && !pad.built) {
+
+    const barPads = this.pads.filter((p) => p.def.slotType === 'barricade');
+    for (const pad of barPads) {
+      if (!pad.built) {
         if (this.scrap >= TD_BUILD_CONFIGS.barricade.cost) {
           this.selectedBuild = 'barricade';
           this.interactWithPad(pad);
         }
         return;
       }
-      if (pad?.built && pad.built.hp < pad.built.maxHp * 0.6) {
+      if (pad.built.hp < pad.built.maxHp * 0.55) {
         this.interactWithPad(pad);
         return;
       }
     }
-    // Upgrade existing turrets
-    for (const pad of this.pads) {
-      if (pad.built && pad.built.kind !== 'barricade' && pad.built.level < 3) {
+
+    for (const pad of turretPads) {
+      if (pad.built && pad.built.level < 3) {
         const upCost = TD_BUILD_CONFIGS[pad.built.kind].upgradeCost * pad.built.level;
         if (this.scrap >= upCost) {
           this.interactWithPad(pad);
@@ -1039,6 +1432,7 @@ export class CapitalTowerDefenseController {
     wave: number;
     maxWaves: number;
     selectedBuild: TdBuildKind;
+    entranceName: string;
     enemiesLeft: number;
     prepSec: number;
     coreHp: number;
@@ -1050,6 +1444,7 @@ export class CapitalTowerDefenseController {
       wave: this.wave,
       maxWaves: this.maxWaves,
       selectedBuild: this.selectedBuild,
+      entranceName: this.entranceName,
       enemiesLeft: this.enemies.length + this.waveQueue.length,
       prepSec: Math.ceil(this.prepTimer),
       coreHp: Math.ceil(this.coreHp),
@@ -1064,8 +1459,7 @@ export class CapitalTowerDefenseController {
       this.scene.remove(this.root);
       this.root = null;
     }
-    this.fortressVisual = null;
-    this.crownPivot = null;
+    this.gateVisual = null;
     this.pads = [];
     this.enemies = [];
     this.projectiles = [];

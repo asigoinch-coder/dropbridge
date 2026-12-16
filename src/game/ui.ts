@@ -44,6 +44,7 @@ export interface UiHandlers {
   onSelectCity: (cityIdx: number) => void;
   onDeployUnit: (kind: SiegeUnitKind) => void;
   onSelectTdBuild: (kind: TdBuildKind) => void;
+  onSkipTdPrep: () => void;
   onTravelToPlanet: (planetIdx: number) => void;
 }
 
@@ -83,6 +84,7 @@ export class GameUi {
   private tdBar = document.getElementById('td-bar')!;
   private tdScrapVal = document.getElementById('td-scrap-val')!;
   private tdWaveStatus = document.getElementById('td-wave-status')!;
+  private tdSkipPrepBtn = document.getElementById('td-skip-prep-btn') as HTMLButtonElement;
   private tdBuildButtons: HTMLButtonElement[];
 
   private spaceHud = document.getElementById('space-hud')!;
@@ -359,6 +361,7 @@ export class GameUi {
         if (kind) handlers.onSelectTdBuild(kind);
       });
     }
+    this.tdSkipPrepBtn.addEventListener('click', handlers.onSkipTdPrep);
   }
 
   private closeRewardedAd(): void {
@@ -718,6 +721,7 @@ export class GameUi {
     this.stageEl.classList.toggle('in-menu', inMenu);
     this.stageEl.classList.toggle('in-siege', inSiege);
     this.stageEl.classList.toggle('in-defense', inDefense);
+    this.stageEl.classList.toggle('in-td', snapshot.status === 'capital_td');
     this.stageEl.classList.toggle('is-citadel', !inMenu && (snapshot.isCitadel || inDefense));
 
     this.mapScreen.classList.toggle('hidden', !inMenu);
@@ -750,7 +754,7 @@ export class GameUi {
             ? '🏰'
             : '🤖';
     this.vanguardNameLabel.textContent = inCapitalTd
-      ? '👑 NÚCLEO DE LA CAPITAL'
+      ? `👑 ${snapshot.tdEntranceName.toUpperCase()}`
       : inDefense
         ? '🛡️ FORTALEZA ALIADA'
         : 'PUESTO VANGUARD';
@@ -822,10 +826,11 @@ export class GameUi {
       this.bastionHpFill.style.width = `${Math.min(100, (snapshot.tdWave / Math.max(1, snapshot.tdMaxWaves)) * 100)}%`;
 
       this.tdScrapVal.textContent = String(snapshot.tdScrap);
+      this.tdSkipPrepBtn.classList.toggle('hidden', snapshot.tdPrepSec <= 0);
       this.tdWaveStatus.textContent =
         snapshot.tdPrepSec > 0
-          ? `👑 OLEADA ${snapshot.tdWave}/${snapshot.tdMaxWaves} · En ${snapshot.tdPrepSec}s`
-          : `👑 OLEADA ${snapshot.tdWave}/${snapshot.tdMaxWaves} · ${snapshot.tdEnemiesLeft} en ruta`;
+          ? `🚪 ${snapshot.tdEntranceName} · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdPrepSec}s)`
+          : `🚪 ${snapshot.tdEntranceName} · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdEnemiesLeft})`;
       for (const btn of this.tdBuildButtons) {
         const kind = btn.dataset.tdBuild as TdBuildKind;
         btn.classList.toggle('selected', kind === snapshot.tdSelectedBuild);

@@ -187,6 +187,7 @@ export interface HudSnapshot {
   tdWave: number;
   tdMaxWaves: number;
   tdSelectedBuild: TdBuildKind;
+  tdEntranceName: string;
   tdEnemiesLeft: number;
   tdPrepSec: number;
   spaceTargetPlanetIndex: number;

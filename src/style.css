@@ -1307,6 +1307,25 @@ body,
   box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
 }
 
+.td-skip-btn {
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #0ea5e9 0%, #2563eb 100%);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 4px 9px;
+  cursor: pointer;
+}
+
+.td-skip-btn:hover {
+  filter: brightness(1.08);
+}
+
+#game-stage.in-td .mute-btn {
+  bottom: 118px;
+}
+
 .hidden {
   display: none !important;
 }
