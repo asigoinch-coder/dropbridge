@@ -5,6 +5,7 @@ import {
   getTerritoryConqueredCount,
   getZoneConqueredTerritoriesCount,
   isDistrictUnlocked,
+  isPlanetCapitalCity,
   isPlanetConquered,
   isPlanetUnlocked,
   isTerritoryConquered,
@@ -14,11 +15,14 @@ import {
   ZONE_TIER_STYLES,
   type SiegeUnitKind
 } from './campaign';
+import { GalaxyMapView } from './galaxyMap';
 import { PlanetGlobeView } from './planetMap';
 import {
   getAdCoinsReward,
   getUpgradeCost,
+  TD_BUILD_CONFIGS,
   type HudSnapshot,
+  type TdBuildKind,
   type UpgradeKey
 } from './types';
 import { ZoneTacticalMapView } from './zoneMap';
@@ -39,6 +43,8 @@ export interface UiHandlers {
   onSelectTerritory: (territoryIdx: number) => void;
   onSelectCity: (cityIdx: number) => void;
   onDeployUnit: (kind: SiegeUnitKind) => void;
+  onSelectTdBuild: (kind: TdBuildKind) => void;
+  onTravelToPlanet: (planetIdx: number) => void;
 }
 
 export class GameUi {
@@ -74,6 +80,16 @@ export class GameUi {
   private energyText = document.getElementById('energy-text')!;
   private deployButtons: HTMLButtonElement[];
 
+  private tdBar = document.getElementById('td-bar')!;
+  private tdScrapVal = document.getElementById('td-scrap-val')!;
+  private tdWaveStatus = document.getElementById('td-wave-status')!;
+  private tdBuildButtons: HTMLButtonElement[];
+
+  private spaceHud = document.getElementById('space-hud')!;
+  private spaceTargetLabel = document.getElementById('space-target-label')!;
+  private spaceHullText = document.getElementById('space-hull-text')!;
+  private spaceBonusCoins = document.getElementById('space-bonus-coins')!;
+
   private toastBanner = document.getElementById('toast-banner')!;
   private muteBtn = document.getElementById('mute-btn')!;
   private resetBtn = document.getElementById('reset-btn') as HTMLButtonElement;
@@ -93,6 +109,13 @@ export class GameUi {
   private zoneMapTitle = document.getElementById('zone-map-title')!;
   private zoneMapCount = document.getElementById('zone-map-count')!;
   private zoneLockNotice = document.getElementById('zone-lock-notice')!;
+
+  private openGalaxyBtn = document.getElementById('open-galaxy-btn') as HTMLButtonElement;
+  private galaxyContainer = document.getElementById('galaxy-container')!;
+  private backFromGalaxyBtn = document.getElementById('back-from-galaxy-btn') as HTMLButtonElement;
+  private galaxyTravelBtn = document.getElementById('galaxy-travel-btn') as HTMLButtonElement;
+  private galaxyLockNotice = document.getElementById('galaxy-lock-notice')!;
+  private galaxyPlanetStatus = document.getElementById('galaxy-planet-status')!;
 
   private globeDrawerHeader = document.getElementById('globe-drawer-header')!;
   private mapRegionName = document.getElementById('map-region-name')!;
@@ -130,7 +153,10 @@ export class GameUi {
   private postgameCoinsEls: HTMLElement[];
   private globeView: PlanetGlobeView;
   private zoneMapView: ZoneTacticalMapView;
-  private mapLevel: 'globe' | 'zone' = 'globe';
+  private galaxyMapView: GalaxyMapView;
+  private mapLevel: 'galaxy' | 'globe' | 'zone' = 'globe';
+  private galaxyTargetPlanetIdx = 0;
+  private appliedPreviewGalaxy = false;
   private lastSnapshot: HudSnapshot | null = null;
   private flashTimeout = 0;
   private lockNoticeTimeout = 0;
@@ -155,6 +181,50 @@ export class GameUi {
       (cityIdx) => handlers.onSelectCity(cityIdx)
     );
 
+    const galaxyCanvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
+    this.galaxyMapView = new GalaxyMapView(galaxyCanvas, (planetIdx) => {
+      this.handleGalaxyPlanetClick(planetIdx);
+    });
+
+    this.openGalaxyBtn.addEventListener('click', () => {
+      if (this.lastSnapshot) {
+        this.galaxyTargetPlanetIdx = this.lastSnapshot.planetIndex;
+      }
+      this.setMapLevel(this.mapLevel === 'galaxy' ? 'globe' : 'galaxy');
+    });
+    this.backFromGalaxyBtn.addEventListener('click', () => {
+      this.setMapLevel('globe');
+    });
+    this.galaxyTravelBtn.addEventListener('click', () => {
+      if (!this.lastSnapshot) return;
+      const targetIdx = this.galaxyTargetPlanetIdx;
+      const targetPlanet = CAMPAIGN_PLANETS[targetIdx];
+      if (!targetPlanet) return;
+      if (targetIdx === this.lastSnapshot.planetIndex) {
+        this.setMapLevel('globe');
+        return;
+      }
+      const unlocked =
+        this.lastSnapshot.previewGalaxy ||
+        isPlanetUnlocked(
+          targetIdx,
+          this.lastSnapshot.conqueredCities,
+          this.lastSnapshot.defendedZones
+        ) ||
+        this.lastSnapshot.previewPlanet === targetPlanet.id;
+      if (!unlocked) {
+        this.showLockNotice(
+          this.galaxyLockNotice,
+          `🔒 Conquista todas las regiones y el 👑 Bastión Final de ${CAMPAIGN_PLANETS[targetIdx - 1].name} para viajar`
+        );
+        return;
+      }
+      this.mapLevel = 'globe';
+      this.lastMapSignature = '';
+      this.globeView.resetZoomInstant();
+      handlers.onTravelToPlanet(targetIdx);
+    });
+
     this.openZoneBtn.addEventListener('click', () => {
       if (!this.lastSnapshot) return;
       this.openZoneWithZoom(this.lastSnapshot.regionIndex);
@@ -176,11 +246,37 @@ export class GameUi {
     });
     this.defenseAlertBtn.addEventListener('click', handlers.onStartDefense);
     this.nextLevelBtn.addEventListener('click', () => {
+      if (this.lastSnapshot?.lastOutcomeKind === 'space_win') {
+        this.mapLevel = 'globe';
+        handlers.onReturnMap();
+        return;
+      }
       if (this.lastSnapshot?.underAttackZoneId) {
         handlers.onStartDefense();
-      } else {
-        handlers.onNextLevel();
+        return;
       }
+      const curPlanet = this.lastSnapshot
+        ? CAMPAIGN_PLANETS[this.lastSnapshot.planetIndex]
+        : null;
+      const curOwned =
+        curPlanet && this.lastSnapshot
+          ? isPlanetConquered(
+              curPlanet,
+              this.lastSnapshot.conqueredCities,
+              this.lastSnapshot.defendedZones
+            )
+          : false;
+      if (
+        curOwned &&
+        this.lastSnapshot &&
+        this.lastSnapshot.planetIndex + 1 < CAMPAIGN_PLANETS.length
+      ) {
+        this.galaxyTargetPlanetIdx = this.lastSnapshot.planetIndex + 1;
+        this.mapLevel = 'galaxy';
+        handlers.onReturnMap();
+        return;
+      }
+      handlers.onNextLevel();
     });
     document.getElementById('replay-victory-btn')!.addEventListener('click', handlers.onRetry);
     document.getElementById('victory-map-btn')!.addEventListener('click', handlers.onReturnMap);
@@ -253,6 +349,14 @@ export class GameUi {
       btn.addEventListener('click', () => {
         const kind = btn.dataset.deploy as SiegeUnitKind | undefined;
         if (kind) handlers.onDeployUnit(kind);
+      });
+    }
+
+    this.tdBuildButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-td-build]'));
+    for (const btn of this.tdBuildButtons) {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.tdBuild as TdBuildKind | undefined;
+        if (kind) handlers.onSelectTdBuild(kind);
       });
     }
   }
@@ -359,11 +463,36 @@ export class GameUi {
     }
   }
 
-  private setMapLevel(level: 'globe' | 'zone'): void {
+  private handleGalaxyPlanetClick(planetIdx: number): void {
+    if (!this.lastSnapshot) return;
+    this.galaxyTargetPlanetIdx = planetIdx;
+    const p = CAMPAIGN_PLANETS[planetIdx];
+    const unlocked =
+      this.lastSnapshot.previewGalaxy ||
+      isPlanetUnlocked(
+        planetIdx,
+        this.lastSnapshot.conqueredCities,
+        this.lastSnapshot.defendedZones
+      ) ||
+      this.lastSnapshot.previewPlanet === p?.id;
+    if (!unlocked && p) {
+      this.showLockNotice(
+        this.galaxyLockNotice,
+        `🔒 ${p.name} bloqueado · Conquista ${CAMPAIGN_PLANETS[planetIdx - 1]?.name ?? 'el planeta anterior'} primero`
+      );
+    } else {
+      this.galaxyLockNotice.classList.add('hidden');
+    }
+    this.lastMapSignature = '';
+    this.renderGalacticMap(this.lastSnapshot);
+  }
+
+  private setMapLevel(level: 'galaxy' | 'globe' | 'zone'): void {
     this.mapLevel = level;
     this.lastMapSignature = '';
     this.mapLockNotice.classList.add('hidden');
     this.zoneLockNotice.classList.add('hidden');
+    this.galaxyLockNotice.classList.add('hidden');
     if (this.lastSnapshot) {
       this.renderGalacticMap(this.lastSnapshot);
     }
@@ -382,11 +511,14 @@ export class GameUi {
     const region = planet.regions[snapshot.regionIndex];
     const territory = region.territories[snapshot.territoryIndex] ?? region.territories[0];
     const inZoneView = this.mapLevel === 'zone';
+    const inGalaxyView = this.mapLevel === 'galaxy';
 
-    this.globeContainer.classList.toggle('hidden', inZoneView);
+    this.globeContainer.classList.toggle('hidden', inZoneView || inGalaxyView);
     this.zoneMapContainer.classList.toggle('hidden', !inZoneView);
-    this.globeView.setVisible(!inZoneView);
+    this.galaxyContainer.classList.toggle('hidden', !inGalaxyView);
+    this.globeView.setVisible(!inZoneView && !inGalaxyView);
     this.zoneMapView.setVisible(inZoneView);
+    this.galaxyMapView.setVisible(inGalaxyView);
 
     this.globeDrawerHeader.classList.toggle('hidden', inZoneView);
     this.territoryInfoRow.classList.toggle('hidden', !inZoneView);
@@ -407,10 +539,40 @@ export class GameUi {
       snapshot.defendedZones,
       snapshot.underAttackZoneId
     );
+    this.galaxyMapView.syncState(
+      snapshot.planetIndex,
+      this.galaxyTargetPlanetIdx,
+      snapshot.conqueredCities,
+      snapshot.defendedZones,
+      snapshot.previewPlanet,
+      snapshot.previewGalaxy
+    );
 
-    const sig = `${this.mapLevel}:${snapshot.planetIndex}:${snapshot.regionIndex}:${snapshot.territoryIndex}:${snapshot.cityIndex}:${snapshot.conqueredCities.join(',')}:${snapshot.defendedZones.join(',')}:${snapshot.underAttackZoneId ?? ''}`;
+    const sig = `${this.mapLevel}:${this.galaxyTargetPlanetIdx}:${snapshot.planetIndex}:${snapshot.regionIndex}:${snapshot.territoryIndex}:${snapshot.cityIndex}:${snapshot.conqueredCities.join(',')}:${snapshot.defendedZones.join(',')}:${snapshot.underAttackZoneId ?? ''}`;
     if (sig === this.lastMapSignature) return;
     this.lastMapSignature = sig;
+
+    const selectedTargetPlanet = CAMPAIGN_PLANETS[this.galaxyTargetPlanetIdx] ?? planet;
+    const targetUnlocked =
+      snapshot.previewGalaxy ||
+      isPlanetUnlocked(
+        this.galaxyTargetPlanetIdx,
+        snapshot.conqueredCities,
+        snapshot.defendedZones
+      ) ||
+      snapshot.previewPlanet === selectedTargetPlanet.id;
+    const isSamePlanet = this.galaxyTargetPlanetIdx === snapshot.planetIndex;
+    this.galaxyPlanetStatus.textContent = `${selectedTargetPlanet.name} · ${selectedTargetPlanet.subtitle}`;
+    if (!targetUnlocked) {
+      this.galaxyTravelBtn.disabled = true;
+      this.galaxyTravelBtn.textContent = `🔒 ${selectedTargetPlanet.name.toUpperCase()} BLOQUEADO`;
+    } else if (isSamePlanet) {
+      this.galaxyTravelBtn.disabled = false;
+      this.galaxyTravelBtn.textContent = `📍 VOLVER A ${selectedTargetPlanet.name.toUpperCase()} →`;
+    } else {
+      this.galaxyTravelBtn.disabled = false;
+      this.galaxyTravelBtn.textContent = `🚀 VIAJAR A ${selectedTargetPlanet.name.toUpperCase()} →`;
+    }
 
     if (snapshot.underAttackZoneId && snapshot.underAttackZoneName) {
       this.defenseAlertBtn.classList.remove('hidden');
@@ -428,6 +590,7 @@ export class GameUi {
     this.planetTabsEl.innerHTML = '';
     CAMPAIGN_PLANETS.forEach((p, idx) => {
       const unlocked =
+        snapshot.previewGalaxy ||
         isPlanetUnlocked(idx, snapshot.conqueredCities, snapshot.defendedZones) ||
         snapshot.previewPlanet === p.id;
       const pOwned = isPlanetConquered(p, snapshot.conqueredCities, snapshot.defendedZones);
@@ -440,9 +603,13 @@ export class GameUi {
         btn.title = `Conquista todas las regiones y el 👑 Bastión Final de ${CAMPAIGN_PLANETS[idx - 1].name} para desbloquear`;
       }
       btn.addEventListener('click', () => {
-        this.mapLevel = 'globe';
-        this.globeView.resetZoomInstant();
-        this.handlers.onSelectPlanet(idx);
+        if (idx === snapshot.planetIndex) {
+          this.setMapLevel('globe');
+          this.globeView.resetZoomInstant();
+          return;
+        }
+        this.galaxyTargetPlanetIdx = idx;
+        this.setMapLevel('galaxy');
       });
       this.planetTabsEl.appendChild(btn);
     });
@@ -500,12 +667,18 @@ export class GameUi {
     territory.cities.forEach((c, idx) => {
       const conquered = snapshot.conqueredCities.includes(c.id);
       const unlocked = idx === 0 || snapshot.conqueredCities.includes(territory.cities[idx - 1].id);
+      const isCapital = isPlanetCapitalCity(region, snapshot.territoryIndex, c);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `city-card${conquered ? ' conquered' : ''}${idx === snapshot.cityIndex ? ' selected' : ''}`;
+      btn.className = `city-card${isCapital ? ' capital-card' : ''}${conquered ? ' conquered' : ''}${idx === snapshot.cityIndex ? ' selected' : ''}`;
       btn.disabled = !unlocked;
-      const icon = conquered ? '✅' : !unlocked ? '🔒' : c.isCitadel ? '🏰' : '🤖';
-      btn.innerHTML = `<span>${icon} ${c.name}</span><span class="city-sub">${c.isCitadel ? 'Bastión ■' : `Jefe ${idx + 1} ●`}</span>`;
+      const icon = conquered ? '✅' : !unlocked ? '🔒' : isCapital ? '👑' : c.isCitadel ? '🏰' : '🤖';
+      const subText = isCapital
+        ? 'Capital 👑'
+        : c.isCitadel
+          ? 'Bastión ■'
+          : `Jefe ${idx + 1} ●`;
+      btn.innerHTML = `<span>${icon} ${c.name}</span><span class="city-sub">${subText}</span>`;
       btn.addEventListener('click', () => this.handlers.onSelectCity(idx));
       this.cityGridEl.appendChild(btn);
     });
@@ -516,13 +689,30 @@ export class GameUi {
 
   public render(snapshot: HudSnapshot): void {
     this.lastSnapshot = snapshot;
+    if (snapshot.previewGalaxy && !this.appliedPreviewGalaxy) {
+      this.appliedPreviewGalaxy = true;
+      this.mapLevel = 'galaxy';
+      this.galaxyTargetPlanetIdx = Math.min(CAMPAIGN_PLANETS.length - 1, snapshot.planetIndex + 1);
+    }
     const inMenu = snapshot.status === 'menu';
     const inBoss = snapshot.status === 'boss';
     const inSiege = snapshot.status === 'siege';
+    const inCapitalTd =
+      snapshot.status === 'capital_td' ||
+      (snapshot.status === 'victory' &&
+        snapshot.lastOutcomeKind === 'defense_win' &&
+        snapshot.regionLevel === 5) ||
+      (snapshot.status === 'gameover' &&
+        snapshot.lastOutcomeKind === 'defense_loss' &&
+        snapshot.regionLevel === 5);
     const inDefense =
       snapshot.status === 'defense' ||
       (snapshot.status === 'victory' && snapshot.lastOutcomeKind === 'defense_win') ||
       (snapshot.status === 'gameover' && snapshot.lastOutcomeKind === 'defense_loss');
+    const inSpaceTravel =
+      snapshot.status === 'space_travel' ||
+      (snapshot.status === 'victory' && snapshot.lastOutcomeKind === 'space_win') ||
+      (snapshot.status === 'gameover' && snapshot.lastOutcomeKind === 'space_loss');
     const inTactical = snapshot.status === 'siege' || snapshot.status === 'defense';
 
     this.stageEl.classList.toggle('in-menu', inMenu);
@@ -535,35 +725,60 @@ export class GameUi {
     if (!inMenu) {
       this.globeView.setVisible(false);
       this.zoneMapView.setVisible(false);
+      this.galaxyMapView.setVisible(false);
     }
 
-    this.hudSector.textContent = snapshot.planetName.split('-')[0].toUpperCase();
-    this.hudLevel.textContent = inDefense
-      ? `🛡️ DEF·NV${snapshot.regionLevel}`
-      : snapshot.isCitadel
-        ? `👑 NV${snapshot.regionLevel}·BASTIÓN`
-        : `NV${snapshot.regionLevel}·JEFE ${snapshot.cityIndex + 1}`;
-    this.hudProgressIcon.textContent = inDefense ? '🛡️' : snapshot.isCitadel ? '🏰' : '🤖';
-    this.vanguardNameLabel.textContent = inDefense ? '🛡️ FORTALEZA ALIADA' : 'PUESTO VANGUARD';
-    this.bastionNameLabel.textContent = inDefense
-      ? `⚠️ INVASIÓN EN RUTA (${snapshot.defenseEnemiesLeft}/${snapshot.defenseEnemiesTotal})`
-      : snapshot.isCitadel
-        ? '👑 CIUDADELA CARMESÍ'
-        : 'PUESTO CARMESÍ';
+    this.hudSector.textContent = inSpaceTravel
+      ? 'ESPACIO'
+      : snapshot.planetName.split('-')[0].toUpperCase();
+    this.hudLevel.textContent = inSpaceTravel
+      ? '🚀 HIPERES.'
+      : inCapitalTd
+        ? `👑 TD · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves}`
+        : inDefense
+          ? `🛡️ DEF·NV${snapshot.regionLevel}`
+          : snapshot.isCitadel
+            ? `👑 NV${snapshot.regionLevel}·BASTIÓN`
+            : `NV${snapshot.regionLevel}·JEFE ${snapshot.cityIndex + 1}`;
+    this.hudProgressIcon.textContent = inSpaceTravel
+      ? '🪐'
+      : inCapitalTd
+        ? '👑'
+        : inDefense
+          ? '🛡️'
+          : snapshot.isCitadel
+            ? '🏰'
+            : '🤖';
+    this.vanguardNameLabel.textContent = inCapitalTd
+      ? '👑 NÚCLEO DE LA CAPITAL'
+      : inDefense
+        ? '🛡️ FORTALEZA ALIADA'
+        : 'PUESTO VANGUARD';
+    this.bastionNameLabel.textContent = inCapitalTd
+      ? `⚠️ OLEADA ${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdEnemiesLeft} enemigos)`
+      : inDefense
+        ? `⚠️ INVASIÓN EN RUTA (${snapshot.defenseEnemiesLeft}/${snapshot.defenseEnemiesTotal})`
+        : snapshot.isCitadel
+          ? '👑 CIUDADELA CARMESÍ'
+          : 'PUESTO CARMESÍ';
     const curPlanet = CAMPAIGN_PLANETS[snapshot.planetIndex];
     const curPlanetOwned = curPlanet
       ? isPlanetConquered(curPlanet, snapshot.conqueredCities, snapshot.defendedZones)
       : false;
     this.victoryBadgeTag.textContent =
-      snapshot.lastOutcomeKind === 'defense_win'
-        ? curPlanetOwned
-          ? '👑 ¡PLANETA CONQUISTADO — ES TUYO!'
-          : '🛡️ ¡REGIÓN ASEGURADA!'
-        : snapshot.underAttackZoneId
-          ? '⚠️ ¡ZONA CAPTURADA — CONTRAATAQUE!'
-          : snapshot.isCitadel
-            ? '🏰 ¡CIUDADELA LIBERADA!'
-            : '🤖 ¡JEFE DERROTADO!';
+      snapshot.lastOutcomeKind === 'space_win'
+        ? `🚀 ¡ATERRIZAJE EN ${snapshot.spaceTargetPlanetName.toUpperCase()}!`
+        : snapshot.lastOutcomeKind === 'defense_win'
+          ? curPlanetOwned
+            ? '👑 ¡PLANETA CONQUISTADO — ES TUYO!'
+            : '🛡️ ¡REGIÓN ASEGURADA!'
+          : snapshot.underAttackZoneId
+            ? snapshot.isPlanetCapital
+              ? '⚠️ ¡CAPITAL TOMADA — DEFENSA DE TORRES!'
+              : '⚠️ ¡ZONA CAPTURADA — CONTRAATAQUE!'
+            : snapshot.isCitadel
+              ? '🏰 ¡CIUDADELA LIBERADA!'
+              : '🤖 ¡JEFE DERROTADO!';
 
     this.hudProgress.style.width = `${Math.round(snapshot.progress * 100)}%`;
     this.hudCoins.textContent = String(snapshot.coins);
@@ -582,18 +797,46 @@ export class GameUi {
     this.startBtn.textContent = !snapshot.assetsReady
       ? 'CARGANDO MODELOS 3D...'
       : viewingAttackedZone
-        ? `🛡️ DEFENDER CAPITAL: ${curZone.name.toUpperCase()}`
+        ? curZone.level === 5
+          ? `👑 DEFENDER CAPITAL (TORRES): ${curZone.name.toUpperCase()}`
+          : `🛡️ DEFENDER CAPITAL: ${curZone.name.toUpperCase()}`
         : `ATACAR: ${snapshot.cityName.toUpperCase()}`;
 
-    this.hudRunnerSub.classList.toggle('hidden', inTactical || inBoss);
+    this.hudRunnerSub.classList.toggle('hidden', inTactical || inBoss || inCapitalTd || inSpaceTravel);
     this.bossHud.classList.toggle('hidden', !inBoss);
-    this.siegeHud.classList.toggle('hidden', !inTactical);
+    this.siegeHud.classList.toggle('hidden', !inTactical && snapshot.status !== 'capital_td');
     this.siegeBar.classList.toggle('hidden', !inTactical);
+    this.tdBar.classList.toggle('hidden', snapshot.status !== 'capital_td');
+    this.spaceHud.classList.toggle('hidden', snapshot.status !== 'space_travel');
 
     if (inBoss) {
       this.bossNameLabel.textContent = `🤖 JEFE: ${snapshot.cityName.toUpperCase()}`;
       this.bossHpText.textContent = String(snapshot.bossHp);
       this.bossHpFill.style.width = `${Math.max(0, Math.min(100, (snapshot.bossHp / Math.max(1, snapshot.bossMaxHp)) * 100))}%`;
+    }
+
+    if (snapshot.status === 'capital_td') {
+      this.vanguardHpText.textContent = String(snapshot.vanguardHp);
+      this.vanguardHpFill.style.width = `${Math.max(0, Math.min(100, (snapshot.vanguardHp / Math.max(1, snapshot.vanguardMaxHp)) * 100))}%`;
+      this.bastionHpText.textContent = `${snapshot.tdEnemiesLeft}`;
+      this.bastionHpFill.style.width = `${Math.min(100, (snapshot.tdWave / Math.max(1, snapshot.tdMaxWaves)) * 100)}%`;
+
+      this.tdScrapVal.textContent = String(snapshot.tdScrap);
+      this.tdWaveStatus.textContent =
+        snapshot.tdPrepSec > 0
+          ? `👑 OLEADA ${snapshot.tdWave}/${snapshot.tdMaxWaves} · En ${snapshot.tdPrepSec}s`
+          : `👑 OLEADA ${snapshot.tdWave}/${snapshot.tdMaxWaves} · ${snapshot.tdEnemiesLeft} en ruta`;
+      for (const btn of this.tdBuildButtons) {
+        const kind = btn.dataset.tdBuild as TdBuildKind;
+        btn.classList.toggle('selected', kind === snapshot.tdSelectedBuild);
+        btn.disabled = snapshot.tdScrap < TD_BUILD_CONFIGS[kind].cost;
+      }
+    }
+
+    if (snapshot.status === 'space_travel') {
+      this.spaceTargetLabel.textContent = `🚀 RUMBO A ${snapshot.spaceTargetPlanetName.toUpperCase()}`;
+      this.spaceHullText.textContent = `${snapshot.spaceHull}/${snapshot.spaceMaxHull}`;
+      this.spaceBonusCoins.textContent = `+${snapshot.spaceCollectedCoins}`;
     }
 
     if (inTactical) {
@@ -679,8 +922,12 @@ export class GameUi {
       const planet = CAMPAIGN_PLANETS[snapshot.planetIndex];
       const zone = planet.regions[snapshot.regionIndex];
       const terr = zone.territories[snapshot.territoryIndex] ?? zone.territories[0];
-      if (snapshot.underAttackZoneId) {
-        this.nextLevelBtn.textContent = '🛡️ ¡DEFENDER LA CAPITAL!';
+      if (snapshot.lastOutcomeKind === 'space_win') {
+        this.nextLevelBtn.textContent = `🗺️ EXPLORAR ${snapshot.planetName.toUpperCase()}`;
+      } else if (snapshot.underAttackZoneId) {
+        this.nextLevelBtn.textContent = snapshot.isPlanetCapital
+          ? '👑 ¡DEFENDER LA CAPITAL (TORRES)!'
+          : '🛡️ ¡DEFENDER LA CAPITAL!';
       } else if (snapshot.cityIndex + 1 < terr.cities.length) {
         this.nextLevelBtn.textContent = 'SIGUIENTE CIUDAD';
       } else if (
@@ -704,20 +951,28 @@ export class GameUi {
         snapshot.planetIndex + 1 < CAMPAIGN_PLANETS.length &&
         isPlanetUnlocked(snapshot.planetIndex + 1, snapshot.conqueredCities, snapshot.defendedZones)
       ) {
-        this.nextLevelBtn.textContent = '🚀 SIGUIENTE PLANETA';
+        this.nextLevelBtn.textContent = '🌌 VIAJAR AL SIGUIENTE PLANETA';
       } else {
         this.nextLevelBtn.textContent = 'REPETIR CIUDAD';
       }
     } else if (snapshot.status === 'gameover') {
       this.gameoverBadgeTag.textContent =
-        snapshot.lastOutcomeKind === 'defense_loss'
-          ? '⚠️ ¡CAPITAL PERDIDA! RECUPÉRALA'
-          : 'PUESTO SUPERADO';
+        snapshot.lastOutcomeKind === 'space_loss'
+          ? '💥 ¡NAVE DAÑADA POR ASTEROIDES!'
+          : snapshot.lastOutcomeKind === 'defense_loss'
+            ? '⚠️ ¡CAPITAL PERDIDA! RECUPÉRALA'
+            : 'PUESTO SUPERADO';
       this.retryBtn.textContent =
-        snapshot.lastOutcomeKind === 'defense_loss' ? 'RECONQUISTAR CAPITAL' : 'REINTENTAR CIUDAD';
+        snapshot.lastOutcomeKind === 'space_loss'
+          ? 'REINTENTAR VIAJE'
+          : snapshot.lastOutcomeKind === 'defense_loss'
+            ? 'RECONQUISTAR CAPITAL'
+            : 'REINTENTAR CIUDAD';
       this.gameoverProgress.textContent =
-        snapshot.lastOutcomeKind === 'defense_loss'
-          ? `Quedaban ${snapshot.defenseEnemiesLeft}/${snapshot.defenseEnemiesTotal} enemigos`
+        snapshot.lastOutcomeKind === 'space_loss'
+          ? `Viaje al ${Math.round(snapshot.progress * 100)}%`
+          : snapshot.lastOutcomeKind === 'defense_loss'
+            ? `Quedaban ${snapshot.regionLevel === 5 ? snapshot.tdEnemiesLeft : snapshot.defenseEnemiesLeft} enemigos`
           : snapshot.bastionMaxHp > 0 && snapshot.bastionHp > 0
             ? `Bastión al ${Math.round((snapshot.bastionHp / snapshot.bastionMaxHp) * 100)}%`
             : snapshot.bossMaxHp > 0 && snapshot.bossHp > 0

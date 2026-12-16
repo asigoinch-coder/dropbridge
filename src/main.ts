@@ -21,7 +21,9 @@ const ui = new GameUi({
   onSelectRegion: (idx) => engine.selectRegion(idx),
   onSelectTerritory: (idx) => engine.selectTerritory(idx),
   onSelectCity: (idx) => engine.selectCity(idx),
-  onDeployUnit: (kind) => engine.deploySiegeUnit(kind)
+  onDeployUnit: (kind) => engine.deploySiegeUnit(kind),
+  onSelectTdBuild: (kind) => engine.selectTdBuild(kind),
+  onTravelToPlanet: (idx) => engine.startSpaceTravel(idx)
 });
 
 engine = new LastBridgeEngine(

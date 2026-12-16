@@ -96,8 +96,53 @@ export type GameStatus =
   | 'transition'
   | 'siege'
   | 'defense'
+  | 'capital_td'
+  | 'space_travel'
   | 'victory'
   | 'gameover';
+
+export type TdBuildKind = 'barricade' | 'gatling' | 'cryo' | 'mortar';
+
+export interface TdBuildConfig {
+  kind: TdBuildKind;
+  label: string;
+  cost: number;
+  upgradeCost: number;
+  repairCost?: number;
+  icon: string;
+}
+
+export const TD_BUILD_CONFIGS: Record<TdBuildKind, TdBuildConfig> = {
+  barricade: {
+    kind: 'barricade',
+    label: 'Barricada',
+    cost: 35,
+    upgradeCost: 45,
+    repairCost: 20,
+    icon: '🧱'
+  },
+  gatling: {
+    kind: 'gatling',
+    label: 'Gatling',
+    cost: 45,
+    upgradeCost: 60,
+    icon: '🔫'
+  },
+  cryo: {
+    kind: 'cryo',
+    label: 'Láser Crio',
+    cost: 65,
+    upgradeCost: 80,
+    icon: '❄️'
+  },
+  mortar: {
+    kind: 'mortar',
+    label: 'Mortero',
+    cost: 85,
+    upgradeCost: 105,
+    icon: '💥'
+  }
+};
 
 export type UpgradeKey = 'squad' | 'damage' | 'fireRate';
 
@@ -112,6 +157,7 @@ export interface HudSnapshot {
   status: GameStatus;
   assetsReady: boolean;
   previewPlanet: PlanetId | null;
+  previewGalaxy: boolean;
   level: number;
   unlockedLevel: number;
   planetIndex: number;
@@ -129,6 +175,7 @@ export interface HudSnapshot {
   cityName: string;
   cityBriefing: string;
   isCitadel: boolean;
+  isPlanetCapital: boolean;
   conqueredCities: string[];
   defendedZones: string[];
   underAttackZoneId: string | null;
@@ -136,7 +183,25 @@ export interface HudSnapshot {
   isDefenseMode: boolean;
   defenseEnemiesLeft: number;
   defenseEnemiesTotal: number;
-  lastOutcomeKind: 'city' | 'citadel' | 'defense_win' | 'defense_loss' | 'runner_loss';
+  tdScrap: number;
+  tdWave: number;
+  tdMaxWaves: number;
+  tdSelectedBuild: TdBuildKind;
+  tdEnemiesLeft: number;
+  tdPrepSec: number;
+  spaceTargetPlanetIndex: number;
+  spaceTargetPlanetName: string;
+  spaceHull: number;
+  spaceMaxHull: number;
+  spaceCollectedCoins: number;
+  lastOutcomeKind:
+    | 'city'
+    | 'citadel'
+    | 'defense_win'
+    | 'defense_loss'
+    | 'runner_loss'
+    | 'space_win'
+    | 'space_loss';
   squadCount: number;
   weaponLabel: string;
   progress: number;

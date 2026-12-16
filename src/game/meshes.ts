@@ -113,7 +113,7 @@ export function createContactShadow(radius: number): THREE.Mesh {
 export interface EnvironmentRig {
   group: THREE.Group;
   applyBiome: (biome: PlanetBiome) => void;
-  setMode: (mode: 'runner' | 'siege' | 'defense', isCitadel?: boolean) => void;
+  setMode: (mode: 'runner' | 'siege' | 'defense' | 'td' | 'space', isCitadel?: boolean) => void;
   dispose: () => void;
   updateScroll: (distanceDelta: number) => void;
   updateAmbient: (dt: number) => void;
@@ -790,7 +790,7 @@ export function createEnvironment(
   scene.fog = new THREE.Fog(0xe6be8a, 42, 94);
 
   let activeBiome: PlanetBiome | null = null;
-  let activeMode: 'runner' | 'siege' | 'defense' = 'runner';
+  let activeMode: 'runner' | 'siege' | 'defense' | 'td' | 'space' = 'runner';
   let activeIsCitadel = false;
   let activeFloorTex = sandTex;
   let activeRoadTex = asphaltTex;
@@ -931,6 +931,20 @@ export function createEnvironment(
   const syncAtmosphere = () => {
     const planetId = activeBiome?.id ?? 'valkar';
     const fogCol = activeBiome ? activeBiome.fogColor : 0xe6be8a;
+    const isSpace = activeMode === 'space';
+    skyDome.visible = !isSpace;
+    ambientParticles.visible = !isSpace;
+
+    if (isSpace) {
+      scene.background = new THREE.Color(0x030712);
+      scene.fog = new THREE.Fog(0x030712, 48, 130);
+      hemi.color.setHex(0x93c5fd);
+      hemi.groundColor.setHex(0x0f172a);
+      hemi.intensity = 0.72;
+      sun.color.setHex(0xf8fafc);
+      sun.intensity = 2.05;
+      return;
+    }
 
     if (activeMode === 'runner') {
       scene.background = new THREE.Color(fogCol);
@@ -969,13 +983,13 @@ export function createEnvironment(
       return;
     }
 
-    if (activeMode === 'defense') {
+    if (activeMode === 'defense' || activeMode === 'td') {
       const baseHue = new THREE.Color(fogCol);
       const defenseSky = new THREE.Color(0x16243b).lerp(baseHue, 0.25);
       scene.background = defenseSky;
-      scene.fog = new THREE.Fog(defenseSky.getHex(), 34, 84);
-      hemi.intensity = 0.68;
-      sun.intensity = 1.9;
+      scene.fog = new THREE.Fog(defenseSky.getHex(), 34, 92);
+      hemi.intensity = 0.74;
+      sun.intensity = 1.95;
       skyMat.color.copy(defenseSky);
       sandMat.color.setHex(0xb8c2d0);
       roadMat.color.setHex(0xd4dce6);
@@ -1004,9 +1018,10 @@ export function createEnvironment(
       applyPlanetMaterials(biome.id);
       syncAtmosphere();
     },
-    setMode(mode: 'runner' | 'siege' | 'defense', isCitadel = false) {
+    setMode(mode: 'runner' | 'siege' | 'defense' | 'td' | 'space', isCitadel = false) {
       activeMode = mode;
       activeIsCitadel = isCitadel;
+      sand.visible = mode !== 'space' && mode !== 'td';
       runnerGroup.visible = mode === 'runner' || mode === 'defense';
       siegeGroup.visible = mode === 'siege';
       outpostSkyline.visible = !isCitadel;

@@ -1,6 +1,7 @@
 import {
   getTerritoryConqueredCount,
   isDistrictUnlocked,
+  isPlanetCapitalCity,
   isTerritoryConquered,
   ZONE_TIER_STYLES,
   type PlanetDef,
@@ -539,60 +540,118 @@ export class ZoneTacticalMapView {
           ctx.stroke();
         }
 
-        ctx.beginPath();
-        if (city.isCitadel) {
-          // Square Bastion Siege Citadel marker (larger/framed at higher Zone Levels)
-          const half = this.zone!.level >= 5 ? 8.5 : this.zone!.level >= 3 ? 7.8 : 7.0;
-          ctx.roundRect(p.x - half, p.y - half, half * 2, half * 2, 2);
-        } else {
-          // Round Boss Duel City marker
-          ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
-        }
+        const isCapital = isPlanetCapitalCity(this.zone!, tIdx, city);
         const isCapitalAttack =
           this.underAttackZoneId === this.zone!.id &&
           tIdx === totalDistricts - 1 &&
           city.isCitadel;
-        ctx.fillStyle = isCapitalAttack
-          ? '#f59e0b'
-          : conquered
-            ? '#38bdf8'
-            : unlocked
-              ? ZONE_TIER_STYLES[this.zone!.level].hex
-              : '#334155';
-        ctx.fill();
-        ctx.lineWidth = selected || isCapitalAttack ? 2.4 : 1.5;
-        ctx.strokeStyle = isCapitalAttack
-          ? '#fef08a'
-          : selected
-            ? '#facc15'
-            : this.zone!.level === 5 && city.isCitadel
-              ? '#fde047'
-              : tUnlocked
-                ? '#ffffff'
-                : '#64748b';
-        ctx.stroke();
 
-        // Double tactical frame for higher-tier Citadels (Nv.3+) & Urgent Counter-Attack Reticle
-        if (city.isCitadel && this.zone!.level >= 3) {
-          const outer = this.zone!.level >= 5 ? 11.5 : 10.2;
+        if (isCapital) {
+          // Royal golden Crown marker for the Planet Capital instead of a square
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          const s = isCapitalAttack ? 1.15 : 1.05;
+          ctx.scale(s, s);
           ctx.beginPath();
-          ctx.roundRect(p.x - outer, p.y - outer, outer * 2, outer * 2, 2.5);
-          ctx.lineWidth = 1.2;
-          ctx.strokeStyle =
-            this.zone!.level === 5 ? 'rgba(250, 204, 21, 0.85)' : 'rgba(248, 113, 113, 0.72)';
+          ctx.moveTo(-8.5, 5.5);
+          ctx.lineTo(-9.5, -4.5);
+          ctx.lineTo(-4.2, 0.5);
+          ctx.lineTo(0, -7.8);
+          ctx.lineTo(4.2, 0.5);
+          ctx.lineTo(9.5, -4.5);
+          ctx.lineTo(8.5, 5.5);
+          ctx.closePath();
+          ctx.fillStyle = isCapitalAttack
+            ? '#f59e0b'
+            : conquered
+              ? '#38bdf8'
+              : '#facc15';
+          ctx.fill();
+          ctx.lineWidth = selected || isCapitalAttack ? 2.2 : 1.7;
+          ctx.strokeStyle = conquered ? '#bae6fd' : '#fef08a';
           ctx.stroke();
-        }
-        if (isCapitalAttack) {
+          // Crown base jewel bar & tip gems
+          ctx.fillStyle = conquered ? '#0284c7' : '#ef4444';
           ctx.beginPath();
-          ctx.arc(p.x, p.y, 15 * pulse, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.92)';
-          ctx.lineWidth = 2.2;
+          ctx.arc(0, 1.5, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, -7.8, 1.4, 0, Math.PI * 2);
+          ctx.arc(-9.5, -4.5, 1.1, 0, Math.PI * 2);
+          ctx.arc(9.5, -4.5, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          if (isCapitalAttack) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 16 * pulse, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.92)';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fde047';
+            ctx.fillText('⚠️ DEFENDER 👑', p.x, p.y + 18);
+          } else {
+            ctx.font = '900 8.5px "Segoe UI", system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = conquered ? '#7dd3fc' : '#fde047';
+            ctx.fillText('👑 CAPITAL', p.x, p.y + 15);
+          }
+        } else {
+          ctx.beginPath();
+          if (city.isCitadel) {
+            // Square Bastion Siege Citadel marker (larger/framed at higher Zone Levels)
+            const half = this.zone!.level >= 5 ? 8.5 : this.zone!.level >= 3 ? 7.8 : 7.0;
+            ctx.roundRect(p.x - half, p.y - half, half * 2, half * 2, 2);
+          } else {
+            // Round Boss Duel City marker
+            ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+          }
+          ctx.fillStyle = isCapitalAttack
+            ? '#f59e0b'
+            : conquered
+              ? '#38bdf8'
+              : unlocked
+                ? ZONE_TIER_STYLES[this.zone!.level].hex
+                : '#334155';
+          ctx.fill();
+          ctx.lineWidth = selected || isCapitalAttack ? 2.4 : 1.5;
+          ctx.strokeStyle = isCapitalAttack
+            ? '#fef08a'
+            : selected
+              ? '#facc15'
+              : this.zone!.level === 5 && city.isCitadel
+                ? '#fde047'
+                : tUnlocked
+                  ? '#ffffff'
+                  : '#64748b';
           ctx.stroke();
 
-          ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#fde047';
-          ctx.fillText('⚠️ DEFENDER', p.x, p.y + 18);
+          // Double tactical frame for higher-tier Citadels (Nv.3+) & Urgent Counter-Attack Reticle
+          if (city.isCitadel && this.zone!.level >= 3) {
+            const outer = this.zone!.level >= 5 ? 11.5 : 10.2;
+            ctx.beginPath();
+            ctx.roundRect(p.x - outer, p.y - outer, outer * 2, outer * 2, 2.5);
+            ctx.lineWidth = 1.2;
+            ctx.strokeStyle =
+              this.zone!.level === 5 ? 'rgba(250, 204, 21, 0.85)' : 'rgba(248, 113, 113, 0.72)';
+            ctx.stroke();
+          }
+          if (isCapitalAttack) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 15 * pulse, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.92)';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fde047';
+            ctx.fillText('⚠️ DEFENDER', p.x, p.y + 18);
+          }
         }
       });
 

@@ -623,3 +623,7 @@ export const CAMPAIGN_PLANETS: PlanetDef[] = [
     regions: buildZonesForPlanet('nexo', 4, NEXO_ZONES)
   }
 ];
+
+export function isPlanetCapitalCity(zone: RegionDef, territoryIdx: number, city: CityDef): boolean {
+  return zone.level === 5 && territoryIdx === zone.territories.length - 1 && city.isCitadel;
+}

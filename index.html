@@ -93,6 +93,20 @@
               </div>
             </div>
           </div>
+
+          <div id="space-hud" class="space-hud hidden">
+            <div class="hud-pill space-pill">
+              <span id="space-target-label">🚀 RUMBO A KRYOS-9</span>
+            </div>
+            <div class="hud-pill space-hull-pill">
+              <span>🛡️ ESCUDO</span>
+              <span id="space-hull-text">3/3</span>
+            </div>
+            <div class="hud-pill space-bonus-pill">
+              <span>🪙</span>
+              <span id="space-bonus-coins">+0</span>
+            </div>
+          </div>
         </header>
 
         <div id="toast-banner" class="toast-banner hidden"></div>
@@ -133,6 +147,36 @@
           </div>
         </section>
 
+        <section id="td-bar" class="td-bar hidden" aria-label="Defensa de Torres de la Capital">
+          <div class="td-status-row">
+            <span class="td-scrap-pill">⚙️ <strong id="td-scrap-val">155</strong></span>
+            <span id="td-wave-status" class="td-wave-pill">👑 OLEADA 1/4 · Prep 4s</span>
+            <span class="td-hint-pill">Pulsa en el mapa para construir o mejorar</span>
+          </div>
+          <div class="deploy-grid">
+            <button type="button" class="deploy-btn td-build-btn" data-td-build="barricade">
+              <span class="dep-key">1</span>
+              <span class="dep-name">🧱 Barricada</span>
+              <span class="dep-cost">⚙️ 35</span>
+            </button>
+            <button type="button" class="deploy-btn td-build-btn selected" data-td-build="gatling">
+              <span class="dep-key">2</span>
+              <span class="dep-name">🔫 Gatling</span>
+              <span class="dep-cost">⚙️ 45</span>
+            </button>
+            <button type="button" class="deploy-btn td-build-btn" data-td-build="cryo">
+              <span class="dep-key">3</span>
+              <span class="dep-name">❄️ Láser Crio</span>
+              <span class="dep-cost">⚙️ 65</span>
+            </button>
+            <button type="button" class="deploy-btn td-build-btn" data-td-build="mortar">
+              <span class="dep-key">4</span>
+              <span class="dep-name">💥 Mortero</span>
+              <span class="dep-cost">⚙️ 85</span>
+            </button>
+          </div>
+        </section>
+
         <!-- 3D Planetary Conquest Map Screen -->
         <section id="map-screen" class="map-screen">
           <div class="map-header">
@@ -142,6 +186,14 @@
                 <h1 class="map-title" id="map-planet-heading">Valkar-IV · Desierto de los Puentes</h1>
               </div>
               <div class="map-top-actions">
+                <button
+                  id="open-galaxy-btn"
+                  type="button"
+                  class="galaxy-btn"
+                  title="Abrir mapa galáctico para viajar entre planetas"
+                >
+                  🌌 Galaxia
+                </button>
                 <button
                   id="reset-btn"
                   type="button"
@@ -185,6 +237,21 @@
               </div>
               <div id="zone-lock-notice" class="map-lock-notice hidden"></div>
               <canvas id="zone-canvas"></canvas>
+            </div>
+
+            <div id="galaxy-container" class="galaxy-container hidden">
+              <div class="zone-map-topbar galaxy-topbar">
+                <button id="back-from-galaxy-btn" type="button" class="back-globe-btn">
+                  ← Planeta 3D
+                </button>
+                <span class="zone-map-title">🌌 Sector Aether · Mapa Galáctico</span>
+                <span id="galaxy-planet-status" class="region-badge">4 Planetas</span>
+              </div>
+              <div id="galaxy-lock-notice" class="map-lock-notice hidden"></div>
+              <canvas id="galaxy-canvas"></canvas>
+              <button id="galaxy-travel-btn" type="button" class="open-zone-pill galaxy-travel-pill">
+                🚀 VIAJAR AL PLANETA →
+              </button>
             </div>
           </div>
 

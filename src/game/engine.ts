@@ -14,6 +14,7 @@ import {
   CAMPAIGN_PLANETS,
   getZoneCapitalCity,
   isDistrictUnlocked,
+  isPlanetCapitalCity,
   isPlanetConquered,
   isPlanetUnlocked as isCampaignPlanetUnlocked,
   isTerritoryConquered,
@@ -27,6 +28,7 @@ import {
   type SiegeUnitKind,
   type TerritoryDef
 } from './campaign';
+import { CapitalTowerDefenseController } from './capitalTd';
 import { getZoneRunnerLevel } from './levels';
 import {
   createBarrelMesh,
@@ -60,10 +62,12 @@ import {
   type HudSnapshot,
   type LevelDefinition,
   type MetaUpgrades,
+  type TdBuildKind,
   type TrapKind,
   type UpgradeKey,
   type WeaponKind
 } from './types';
+import { SpaceTravelController } from './spaceTravel';
 import { VfxManager } from './vfx';
 
 const STORAGE_META_KEY = 'lastbridge_meta_v2';
@@ -83,6 +87,10 @@ const SIEGE_CAM_POS = new THREE.Vector3(0, 10.4, 15.0);
 const SIEGE_CAM_LOOK = new THREE.Vector3(0, 2.2, -11.0);
 const DEFENSE_CAM_POS = new THREE.Vector3(0, 11.2, 18.2);
 const DEFENSE_CAM_LOOK = new THREE.Vector3(0, 1.2, -9.0);
+const TD_CAM_POS = new THREE.Vector3(0, 29.5, 25.5);
+const TD_CAM_LOOK = new THREE.Vector3(0, 0, -2.0);
+const SPACE_CAM_POS = new THREE.Vector3(0, 6.4, 24.5);
+const SPACE_CAM_LOOK = new THREE.Vector3(0, 0.8, -14.0);
 
 const BASTION_Z = -17.5;
 const OUTPOST_Z = 4.6;
@@ -276,7 +284,14 @@ export class LastBridgeEngine {
   private campaign: CampaignSave;
   private readonly previewPlanet: PlanetId | null = null;
   private readonly previewPlanetIdx: number = -1;
+  private readonly previewGalaxy: boolean = false;
+  private readonly previewTd: PlanetId | null = null;
+  private readonly previewSpace: PlanetId | null = null;
   private previewAutoplay: boolean = false;
+  private readonly capitalTd: CapitalTowerDefenseController;
+  private readonly spaceTravel: SpaceTravelController;
+  private tdStartedZoneId: string | null = null;
+  private pendingSpaceTargetIdx = 0;
   private qaCampaign = false;
   private qaFinished = false;
   private qaMatchGameSec = 0;
@@ -409,7 +424,14 @@ export class LastBridgeEngine {
   private defenseEnemiesTotal = 0;
   private defenseSpawned = 0;
   private defenseKilled = 0;
-  private lastOutcomeKind: 'city' | 'citadel' | 'defense_win' | 'defense_loss' | 'runner_loss' = 'city';
+  private lastOutcomeKind:
+    | 'city'
+    | 'citadel'
+    | 'defense_win'
+    | 'defense_loss'
+    | 'runner_loss'
+    | 'space_win'
+    | 'space_loss' = 'city';
 
   private nextEntityId = 1;
   private nextGateRowId = 1;
@@ -443,6 +465,13 @@ export class LastBridgeEngine {
     this.campaign = loadCampaign();
     const params = new URLSearchParams(window.location.search);
     this.qaCampaign = this.isDevMode && params.get('qaCampaign') === '1';
+    this.previewGalaxy = params.get('previewGalaxy') === '1';
+    const rawTd = params.get('previewTd');
+    const tdPlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawTd);
+    if (tdPlanet) this.previewTd = tdPlanet.id;
+    const rawSpace = params.get('previewSpace');
+    const spacePlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawSpace);
+    if (spacePlanet) this.previewSpace = spacePlanet.id;
     this.previewAutoplay = this.qaCampaign || params.get('previewAutoplay') === '1';
     if (this.qaCampaign) {
       this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
@@ -505,6 +534,40 @@ export class LastBridgeEngine {
     this.env.applyBiome(this.getCurrentPlanet().biome);
     this.vfx = new VfxManager(this.scene);
 
+    this.capitalTd = new CapitalTowerDefenseController(this.scene, this.vfx, this.sound, {
+      onVictory: (bonusCoins, scoreEarned) => {
+        this.defenseZoneId = this.tdStartedZoneId;
+        this.score += scoreEarned;
+        this.addCoins(bonusCoins);
+        this.triggerDefenseVictory();
+      },
+      onDefeat: (scoreEarned) => {
+        this.score += scoreEarned;
+        this.triggerGameOver();
+      },
+      onToast: (msg) => this.showToast(msg),
+      onHudDirty: () => this.emitHud()
+    });
+    this.spaceTravel = new SpaceTravelController(this.scene, this.vfx, this.sound, {
+      onVictory: (bonusCoins, scoreEarned) => {
+        this.addCoins(bonusCoins);
+        this.score += scoreEarned;
+        this.lastOutcomeKind = 'space_win';
+        this.status = 'victory';
+        this.applyPlanetSelection(this.pendingSpaceTargetIdx);
+        this.sound.playVictory();
+        this.emitHud();
+      },
+      onDefeat: (scoreEarned) => {
+        this.score += scoreEarned;
+        this.lastOutcomeKind = 'space_loss';
+        this.status = 'gameover';
+        this.sound.playGameOver();
+        this.emitHud();
+      },
+      onToast: (msg) => this.showToast(msg)
+    });
+
     const initW = Math.max(1, canvas.clientWidth || 450);
     const initH = Math.max(1, canvas.clientHeight || 800);
     this.composer = new EffectComposer(this.renderer);
@@ -546,6 +609,17 @@ export class LastBridgeEngine {
         this.squadGroup.add(rig.root);
       }
       this.assetsReady = true;
+      if (this.previewTd) {
+        const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewTd));
+        this.campaign.selectedPlanetIndex = pIdx;
+        this.campaign.selectedRegionIndex = 11;
+        this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
+        this.campaign.selectedCityIndex = 2;
+        this.startCapitalTdForPreview(pIdx);
+      } else if (this.previewSpace) {
+        const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewSpace));
+        this.startSpaceTravel(pIdx);
+      }
       this.emitHud();
     });
 
@@ -601,7 +675,10 @@ export class LastBridgeEngine {
   }
 
   private isPlanetUnlocked(planetIdx: number): boolean {
+    if (this.previewGalaxy && planetIdx >= 0 && planetIdx < CAMPAIGN_PLANETS.length) return true;
     if (this.previewPlanetIdx >= 0 && planetIdx === this.previewPlanetIdx) return true;
+    const pid = CAMPAIGN_PLANETS[planetIdx]?.id;
+    if (pid && (this.previewSpace === pid || this.previewTd === pid)) return true;
     return isCampaignPlanetUnlocked(
       planetIdx,
       this.campaign.conqueredCities,
@@ -667,8 +744,18 @@ export class LastBridgeEngine {
     }
   }
 
+  private isPreviewMode(): boolean {
+    return (
+      this.previewPlanet !== null ||
+      this.previewAutoplay ||
+      this.previewGalaxy ||
+      this.previewTd !== null ||
+      this.previewSpace !== null
+    );
+  }
+
   private saveMeta(): void {
-    if (this.previewPlanet !== null || this.previewAutoplay) return;
+    if (this.isPreviewMode()) return;
     try {
       localStorage.setItem(STORAGE_META_KEY, JSON.stringify(this.meta));
     } catch {
@@ -677,7 +764,7 @@ export class LastBridgeEngine {
   }
 
   private saveCampaign(): void {
-    if (this.previewPlanet !== null || this.previewAutoplay) return;
+    if (this.isPreviewMode()) return;
     try {
       localStorage.setItem(STORAGE_CAMPAIGN_KEY, JSON.stringify(this.campaign));
     } catch {
@@ -688,17 +775,31 @@ export class LastBridgeEngine {
   private bindInput(): void {
     const onPointerDown = (e: PointerEvent) => {
       this.sound.unlock();
-      if (this.status !== 'playing' && this.status !== 'boss') return;
+      if (this.status === 'capital_td') {
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          this.capitalTd.handlePointerClick(ndcX, ndcY, this.camera);
+        }
+        return;
+      }
+      if (this.status !== 'playing' && this.status !== 'boss' && this.status !== 'space_travel') return;
       this.pointerActive = true;
       this.pointerLastClientX = e.clientX;
       this.canvas.setPointerCapture?.(e.pointerId);
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!this.pointerActive || (this.status !== 'playing' && this.status !== 'boss')) return;
+      if (!this.pointerActive) return;
       const dx = e.clientX - this.pointerLastClientX;
       this.pointerLastClientX = e.clientX;
       const stageWidth = Math.max(240, this.canvas.clientWidth);
+      if (this.status === 'space_travel') {
+        this.spaceTravel.setTargetX(this.spaceTravel.targetX + (dx / stageWidth) * 8.4);
+        return;
+      }
+      if (this.status !== 'playing' && this.status !== 'boss') return;
       const worldSpan = 9.4;
       this.targetX += (dx / stageWidth) * worldSpan;
       this.targetX = this.clampX(this.targetX);
@@ -716,6 +817,11 @@ export class LastBridgeEngine {
         else if (e.key === '2') this.deploySiegeUnit('shotgunner');
         else if (e.key === '3') this.deploySiegeUnit('moto');
         else if (e.key === '4') this.deploySiegeUnit('heavy');
+      } else if (this.status === 'capital_td') {
+        if (e.key === '1') this.selectTdBuild('barricade');
+        else if (e.key === '2') this.selectTdBuild('gatling');
+        else if (e.key === '3') this.selectTdBuild('cryo');
+        else if (e.key === '4') this.selectTdBuild('mortar');
       }
     };
 
@@ -777,6 +883,8 @@ export class LastBridgeEngine {
       this.scene.remove(this.outpostVisual);
       this.outpostVisual = null;
     }
+    this.capitalTd.stop();
+    this.spaceTravel.stop();
     this.vfx.clear();
 
     this.bullets = [];
@@ -798,9 +906,7 @@ export class LastBridgeEngine {
     }
   }
 
-  public selectPlanet(planetIdx: number): void {
-    if (this.status !== 'menu') return;
-    if (!this.isPlanetUnlocked(planetIdx)) return;
+  private applyPlanetSelection(planetIdx: number): void {
     this.campaign.selectedPlanetIndex = planetIdx;
     const planet = CAMPAIGN_PLANETS[planetIdx];
     const nextRegionIdx = planet.regions.findIndex(
@@ -812,6 +918,58 @@ export class LastBridgeEngine {
     this.autoPickTerritoryAndCity();
     this.saveCampaign();
     this.env.applyBiome(planet.biome);
+  }
+
+  public selectPlanet(planetIdx: number): void {
+    if (this.status !== 'menu') return;
+    if (!this.isPlanetUnlocked(planetIdx)) return;
+    this.applyPlanetSelection(planetIdx);
+    this.emitHud();
+  }
+
+  public selectTdBuild(kind: TdBuildKind): void {
+    this.capitalTd.selectBuild(kind);
+  }
+
+  private startCapitalTdForPreview(planetIdx: number): void {
+    if (!this.assetsReady || !this.assets) return;
+    const planet = CAMPAIGN_PLANETS[planetIdx] ?? CAMPAIGN_PLANETS[0];
+    const zone = planet.regions[11];
+    this.tdStartedZoneId = zone.id;
+    this.defenseZoneId = zone.id;
+    this.clearEntities();
+    this.squadGroup.visible = false;
+    this.env.applyBiome(planet.biome);
+    this.env.setMode('td', false);
+    this.camera.position.copy(TD_CAM_POS);
+    this.camLookAt.copy(TD_CAM_LOOK);
+    this.camera.lookAt(this.camLookAt);
+    this.score = 0;
+    this.lastOutcomeKind = 'city';
+    this.capitalTd.start(planet, zone.level, this.meta, this.assets);
+    this.status = 'capital_td';
+    this.emitHud();
+  }
+
+  public startSpaceTravel(targetPlanetIdx: number): void {
+    if (!this.assetsReady) return;
+    if (!this.isPlanetUnlocked(targetPlanetIdx)) return;
+    const targetPlanet = CAMPAIGN_PLANETS[targetPlanetIdx];
+    if (!targetPlanet) return;
+    this.sound.unlock();
+    this.clearEntities();
+    this.squadGroup.visible = false;
+    this.pendingSpaceTargetIdx = targetPlanetIdx;
+    this.score = 0;
+    this.lastOutcomeKind = 'city';
+    this.env.applyBiome(targetPlanet.biome);
+    this.env.setMode('space', false);
+    this.camera.position.copy(SPACE_CAM_POS);
+    this.camLookAt.copy(SPACE_CAM_LOOK);
+    this.camera.lookAt(this.camLookAt);
+    this.spaceTravel.start(targetPlanet);
+    this.status = 'space_travel';
+    this.sound.playUpgrade();
     this.emitHud();
   }
 
@@ -1106,6 +1264,22 @@ export class LastBridgeEngine {
     this.squadGroup.visible = false;
 
     const planet = CAMPAIGN_PLANETS[targetPlanetIdx];
+    if (targetZone.level === 5 && this.assets) {
+      this.tdStartedZoneId = targetZone.id;
+      this.defenseZoneId = targetZone.id;
+      this.env.applyBiome(planet.biome);
+      this.env.setMode('td', false);
+      this.camera.position.copy(TD_CAM_POS);
+      this.camLookAt.copy(TD_CAM_LOOK);
+      this.camera.lookAt(this.camLookAt);
+      this.lastOutcomeKind = 'city';
+      this.capitalTd.start(planet, targetZone.level, this.meta, this.assets);
+      this.status = 'capital_td';
+      this.sound.playUpgrade();
+      this.emitHud();
+      return;
+    }
+
     this.env.applyBiome(planet.biome);
     this.env.setMode('defense', false);
 
@@ -1192,6 +1366,15 @@ export class LastBridgeEngine {
   }
 
   public retryLevel(): void {
+    if (this.lastOutcomeKind === 'space_loss' || this.lastOutcomeKind === 'space_win') {
+      this.startSpaceTravel(this.pendingSpaceTargetIdx);
+      return;
+    }
+    if (this.previewTd !== null) {
+      const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewTd));
+      this.startCapitalTdForPreview(pIdx);
+      return;
+    }
     this.startCity();
   }
 
@@ -1200,10 +1383,10 @@ export class LastBridgeEngine {
     this.clearEntities();
     this.env.setMode('runner');
     this.status = 'menu';
-    if (wasVictory) {
+    if (wasVictory && this.lastOutcomeKind !== 'space_win') {
       this.advanceToNextTarget();
-      this.env.applyBiome(this.getCurrentPlanet().biome);
     }
+    this.env.applyBiome(this.getCurrentPlanet().biome);
     this.emitHud();
   }
 
@@ -2733,7 +2916,8 @@ export class LastBridgeEngine {
   }
 
   private triggerDefenseVictory(): void {
-    if (this.status !== 'defense') return;
+    if (this.status !== 'defense' && this.status !== 'capital_td') return;
+    const wasCapitalTd = this.status === 'capital_td';
     this.status = 'victory';
     this.lastOutcomeKind = 'defense_win';
 
@@ -2747,7 +2931,9 @@ export class LastBridgeEngine {
     const found = this.findZoneById(targetId);
     const zoneLvl = found ? found.zone.level : 1;
     const pIdx = found ? found.planetIdx : this.campaign.selectedPlanetIndex;
-    this.squadCount = Math.max(1, this.siegeUnits.filter((u) => u.side === 'ally').length);
+    this.squadCount = wasCapitalTd
+      ? Math.max(1, Math.ceil(this.capitalTd.coreHp / 100))
+      : Math.max(1, this.siegeUnits.filter((u) => u.side === 'ally').length);
     this.score += 500 + zoneLvl * 250;
     this.addCoins(75 + zoneLvl * 35 + pIdx * 65);
     this.vfx.spawnBurst(0, 2.4, DEFENSE_WALL_Z - 1.5, 0x38bdf8, 28);
@@ -2808,13 +2994,17 @@ export class LastBridgeEngine {
       this.status !== 'playing' &&
       this.status !== 'boss' &&
       this.status !== 'siege' &&
-      this.status !== 'defense'
+      this.status !== 'defense' &&
+      this.status !== 'capital_td'
     ) {
       return;
     }
     let salvageRatio = 0.25;
-    if (this.status === 'defense') {
-      salvageRatio = this.defenseKilled / Math.max(1, this.defenseEnemiesTotal);
+    if (this.status === 'defense' || this.status === 'capital_td') {
+      salvageRatio =
+        this.status === 'capital_td'
+          ? 0.45
+          : this.defenseKilled / Math.max(1, this.defenseEnemiesTotal);
       const targetId = this.defenseZoneId ?? this.campaign.underAttackZoneId;
       const found = this.findZoneById(targetId);
       if (found) {
@@ -3299,10 +3489,13 @@ export class LastBridgeEngine {
     const region = this.getCurrentRegion();
     const territory = this.getCurrentTerritory();
     const city = this.getCurrentCity();
+    const tdState = this.capitalTd.getHudState();
     const progress =
-      this.levelDef.totalDistance > 0
-        ? Math.min(1, Math.max(0, this.distanceTraveled / this.levelDef.totalDistance))
-        : 0;
+      this.status === 'space_travel'
+        ? this.spaceTravel.progress
+        : this.levelDef.totalDistance > 0
+          ? Math.min(1, Math.max(0, this.distanceTraveled / this.levelDef.totalDistance))
+          : 0;
 
     const attackedInfo = this.findZoneById(this.campaign.underAttackZoneId);
 
@@ -3337,6 +3530,7 @@ export class LastBridgeEngine {
       status: this.status,
       assetsReady: this.assetsReady,
       previewPlanet: this.previewPlanet,
+      previewGalaxy: this.previewGalaxy,
       level: this.getGlobalCityNumber(),
       unlockedLevel: this.campaign.conqueredCities.length + 1,
       planetIndex: this.campaign.selectedPlanetIndex,
@@ -3354,13 +3548,25 @@ export class LastBridgeEngine {
       cityName: city.name,
       cityBriefing: city.briefing,
       isCitadel: city.isCitadel,
+      isPlanetCapital: isPlanetCapitalCity(region, this.campaign.selectedTerritoryIndex, city),
       conqueredCities: [...this.campaign.conqueredCities],
       defendedZones: [...this.campaign.defendedZones],
       underAttackZoneId: this.campaign.underAttackZoneId,
       underAttackZoneName: attackedInfo ? attackedInfo.zone.name : null,
-      isDefenseMode: this.status === 'defense',
+      isDefenseMode: this.status === 'defense' || this.status === 'capital_td',
       defenseEnemiesLeft: Math.max(0, this.defenseEnemiesTotal - this.defenseKilled),
       defenseEnemiesTotal: this.defenseEnemiesTotal,
+      tdScrap: tdState.scrap,
+      tdWave: tdState.wave,
+      tdMaxWaves: tdState.maxWaves,
+      tdSelectedBuild: tdState.selectedBuild,
+      tdEnemiesLeft: tdState.enemiesLeft,
+      tdPrepSec: tdState.prepSec,
+      spaceTargetPlanetIndex: this.spaceTravel.targetPlanetIndex,
+      spaceTargetPlanetName: this.spaceTravel.targetPlanetName,
+      spaceHull: this.spaceTravel.hull,
+      spaceMaxHull: this.spaceTravel.maxHull,
+      spaceCollectedCoins: this.spaceTravel.collectedCoins,
       lastOutcomeKind: this.lastOutcomeKind,
       squadCount: this.squadCount,
       weaponLabel: WEAPON_CONFIGS[this.weapon].label,
@@ -3369,8 +3575,10 @@ export class LastBridgeEngine {
       bossMaxHp: Math.ceil(this.bossMaxHp),
       energy: this.energy,
       maxEnergy: this.maxEnergy,
-      vanguardHp: Math.ceil(this.vanguardHp),
-      vanguardMaxHp: this.vanguardMaxHp,
+      vanguardHp:
+        this.status === 'capital_td' ? tdState.coreHp : Math.ceil(this.vanguardHp),
+      vanguardMaxHp:
+        this.status === 'capital_td' ? tdState.coreMaxHp : this.vanguardMaxHp,
       bastionHp: Math.ceil(this.bastionHp),
       bastionMaxHp: this.bastionMaxHp,
       score: this.score,
@@ -3670,6 +3878,23 @@ export class LastBridgeEngine {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0) this.toastText = null;
       }
+    } else if (this.status === 'capital_td') {
+      this.capitalTd.update(dt, this.previewAutoplay);
+      this.vfx.update(dt);
+
+      if (this.toastTimer > 0) {
+        this.toastTimer -= dt;
+        if (this.toastTimer <= 0) this.toastText = null;
+      }
+    } else if (this.status === 'space_travel') {
+      const keyDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+      this.spaceTravel.update(dt, keyDir, this.previewAutoplay);
+      this.vfx.update(dt);
+
+      if (this.toastTimer > 0) {
+        this.toastTimer -= dt;
+        if (this.toastTimer <= 0) this.toastText = null;
+      }
     } else {
       this.vfx.update(dt);
     }
@@ -3694,7 +3919,9 @@ export class LastBridgeEngine {
           this.status === 'boss' ||
           this.status === 'transition' ||
           this.status === 'siege' ||
-          this.status === 'defense'
+          this.status === 'defense' ||
+          this.status === 'capital_td' ||
+          this.status === 'space_travel'
         ) {
           this.stepSimulation(1 / 60);
           this.qaMatchGameSec += 1 / 60;
@@ -3745,7 +3972,9 @@ export class LastBridgeEngine {
       this.status === 'boss' ||
       this.status === 'transition' ||
       this.status === 'siege' ||
-      this.status === 'defense'
+      this.status === 'defense' ||
+      this.status === 'capital_td' ||
+      this.status === 'space_travel'
     ) {
       this.emitHud();
     }
