@@ -18,9 +18,15 @@ import {
 import { GalaxyMapView } from './galaxyMap';
 import { PlanetGlobeView } from './planetMap';
 import {
+  computeAdminRecommendedMeta,
   getAdCoinsReward,
+  getEffectiveDamageMult,
+  getEffectiveFireRateMult,
+  getEffectiveStartSquad,
   getUpgradeCost,
   TD_BUILD_CONFIGS,
+  type AdminLaunchMode,
+  type AdminLaunchRequest,
   type HudSnapshot,
   type TdBuildKind,
   type UpgradeKey
@@ -46,6 +52,11 @@ export interface UiHandlers {
   onSelectTdBuild: (kind: TdBuildKind) => void;
   onSkipTdPrep: () => void;
   onTravelToPlanet: (planetIdx: number) => void;
+  onAdminSetPaused: (paused: boolean) => void;
+  onAdminLaunch: (req: AdminLaunchRequest) => void;
+  onAdminUnlockAll: () => void;
+  onAdminGrantCoins: () => void;
+  onAdminRestoreBackup: () => void;
 }
 
 export class GameUi {
@@ -94,6 +105,23 @@ export class GameUi {
 
   private toastBanner = document.getElementById('toast-banner')!;
   private muteBtn = document.getElementById('mute-btn')!;
+  private ingameAdminBtn = document.getElementById('ingame-admin-btn') as HTMLButtonElement;
+  private openAdminBtn = document.getElementById('open-admin-btn') as HTMLButtonElement;
+  private overlayAdmin = document.getElementById('overlay-admin')!;
+  private adminCloseBtn = document.getElementById('admin-close-btn') as HTMLButtonElement;
+  private adminPlanetSelect = document.getElementById('admin-planet') as HTMLSelectElement;
+  private adminRegionSelect = document.getElementById('admin-region') as HTMLSelectElement;
+  private adminCitySelect = document.getElementById('admin-city') as HTMLSelectElement;
+  private adminModeSelect = document.getElementById('admin-mode') as HTMLSelectElement;
+  private adminTdEntranceRow = document.getElementById('admin-td-entrance-row')!;
+  private adminTdEntranceSelect = document.getElementById('admin-td-entrance') as HTMLSelectElement;
+  private adminAutoLevelCheck = document.getElementById('admin-autolevel') as HTMLInputElement;
+  private adminLevelPreview = document.getElementById('admin-level-preview')!;
+  private adminLaunchBtn = document.getElementById('admin-launch-btn') as HTMLButtonElement;
+  private adminUnlockAllBtn = document.getElementById('admin-unlock-all-btn') as HTMLButtonElement;
+  private adminCoinsBtn = document.getElementById('admin-coins-btn') as HTMLButtonElement;
+  private adminRestoreBtn = document.getElementById('admin-restore-btn') as HTMLButtonElement;
+  private adminReturnMapBtn = document.getElementById('admin-return-map-btn') as HTMLButtonElement;
   private resetBtn = document.getElementById('reset-btn') as HTMLButtonElement;
   private damageFlash = document.getElementById('damage-flash')!;
 
@@ -362,6 +390,169 @@ export class GameUi {
       });
     }
     this.tdSkipPrepBtn.addEventListener('click', handlers.onSkipTdPrep);
+
+    // Populate Admin Mode planet dropdown & wire events
+    this.adminPlanetSelect.innerHTML = '';
+    CAMPAIGN_PLANETS.forEach((p, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = `${p.order}. ${p.name} — ${p.subtitle}`;
+      this.adminPlanetSelect.appendChild(opt);
+    });
+
+    this.openAdminBtn.addEventListener('click', () => this.openAdminModal());
+    this.ingameAdminBtn.addEventListener('click', () => this.openAdminModal());
+    this.adminCloseBtn.addEventListener('click', () => this.closeAdminModal());
+    this.overlayAdmin.addEventListener('click', (e) => {
+      if (e.target === this.overlayAdmin) this.closeAdminModal();
+    });
+    this.adminPlanetSelect.addEventListener('change', () => {
+      this.populateAdminRegions(0);
+      this.populateAdminCities(0, 0);
+      this.updateAdminPreview();
+    });
+    this.adminRegionSelect.addEventListener('change', () => {
+      this.populateAdminCities(0, 0);
+      this.updateAdminPreview();
+    });
+    this.adminCitySelect.addEventListener('change', () => this.updateAdminPreview());
+    this.adminModeSelect.addEventListener('change', () => this.updateAdminPreview());
+    this.adminAutoLevelCheck.addEventListener('change', () => this.updateAdminPreview());
+
+    this.adminLaunchBtn.addEventListener('click', () => {
+      const planetIndex = Number(this.adminPlanetSelect.value) || 0;
+      const regionIndex = Number(this.adminRegionSelect.value) || 0;
+      const [tStr, cStr] = (this.adminCitySelect.value || '0:0').split(':');
+      const territoryIndex = Number(tStr) || 0;
+      const cityIndex = Number(cStr) || 0;
+      const mode = (this.adminModeSelect.value as AdminLaunchMode) || 'runner';
+      const tdEntranceIndex = Number(this.adminTdEntranceSelect.value) || 0;
+      const autoLevel = this.adminAutoLevelCheck.checked;
+
+      this.overlayAdmin.classList.add('hidden');
+      this.mapLevel = 'globe';
+      this.lastMapSignature = '';
+      this.globeView.resetZoomInstant();
+      this.handlers.onAdminLaunch({
+        planetIndex,
+        regionIndex,
+        territoryIndex,
+        cityIndex,
+        mode,
+        tdEntranceIndex,
+        autoLevel
+      });
+    });
+
+    this.adminUnlockAllBtn.addEventListener('click', () => {
+      this.overlayAdmin.classList.add('hidden');
+      this.handlers.onAdminUnlockAll();
+    });
+    this.adminCoinsBtn.addEventListener('click', () => {
+      this.handlers.onAdminGrantCoins();
+    });
+    this.adminRestoreBtn.addEventListener('click', () => {
+      this.overlayAdmin.classList.add('hidden');
+      this.mapLevel = 'globe';
+      this.lastMapSignature = '';
+      this.globeView.resetZoomInstant();
+      this.handlers.onAdminRestoreBackup();
+    });
+    this.adminReturnMapBtn.addEventListener('click', () => {
+      this.overlayAdmin.classList.add('hidden');
+      this.handlers.onAdminSetPaused(false);
+      this.handlers.onReturnMap();
+    });
+  }
+
+  private openAdminModal(): void {
+    const snap = this.lastSnapshot;
+    const pIdx = snap ? snap.planetIndex : 0;
+    const rIdx = snap ? snap.regionIndex : 0;
+    const tIdx = snap ? snap.territoryIndex : 0;
+    const cIdx = snap ? snap.cityIndex : 0;
+
+    this.adminPlanetSelect.value = String(pIdx);
+    this.populateAdminRegions(rIdx);
+    this.populateAdminCities(tIdx, cIdx);
+    this.adminRestoreBtn.disabled = !snap?.hasAdminBackup;
+    this.adminReturnMapBtn.classList.toggle('hidden', !snap || snap.status === 'menu');
+    this.updateAdminPreview();
+    this.overlayAdmin.classList.remove('hidden');
+    this.handlers.onAdminSetPaused(true);
+  }
+
+  private closeAdminModal(): void {
+    this.overlayAdmin.classList.add('hidden');
+    this.handlers.onAdminSetPaused(false);
+  }
+
+  private populateAdminRegions(selectedRegionIdx: number): void {
+    const pIdx = Number(this.adminPlanetSelect.value) || 0;
+    const planet = CAMPAIGN_PLANETS[pIdx] ?? CAMPAIGN_PLANETS[0];
+    this.adminRegionSelect.innerHTML = '';
+    planet.regions.forEach((r, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      const badge = r.level === 5 ? '👑 ' : r.isBaseOrigin ? '🛡️ ' : '';
+      opt.textContent = `${badge}Z${r.index + 1} · ${r.name} (Nv.${r.level})`;
+      this.adminRegionSelect.appendChild(opt);
+    });
+    this.adminRegionSelect.value = String(
+      Math.max(0, Math.min(planet.regions.length - 1, selectedRegionIdx))
+    );
+  }
+
+  private populateAdminCities(selectedTerrIdx: number, selectedCityIdx: number): void {
+    const pIdx = Number(this.adminPlanetSelect.value) || 0;
+    const rIdx = Number(this.adminRegionSelect.value) || 0;
+    const planet = CAMPAIGN_PLANETS[pIdx] ?? CAMPAIGN_PLANETS[0];
+    const zone = planet.regions[rIdx] ?? planet.regions[0];
+    this.adminCitySelect.innerHTML = '';
+    let fallbackVal = '0:0';
+    let targetVal = `${selectedTerrIdx}:${selectedCityIdx}`;
+    let foundTarget = false;
+
+    zone.territories.forEach((t, tIdx) => {
+      t.cities.forEach((c, cIdx) => {
+        const val = `${tIdx}:${cIdx}`;
+        if (tIdx === 0 && cIdx === 0) fallbackVal = val;
+        if (val === targetVal) foundTarget = true;
+        const opt = document.createElement('option');
+        opt.value = val;
+        const icon = isPlanetCapitalCity(zone, tIdx, c) ? '👑 ' : c.isCitadel ? '🏰 ' : '● ';
+        opt.textContent = `D${tIdx + 1} ${t.name} · ${icon}${c.name}`;
+        this.adminCitySelect.appendChild(opt);
+      });
+    });
+    this.adminCitySelect.value = foundTarget ? targetVal : fallbackVal;
+  }
+
+  private updateAdminPreview(): void {
+    const mode = (this.adminModeSelect.value as AdminLaunchMode) || 'runner';
+    this.adminTdEntranceRow.classList.toggle('hidden', mode !== 'capital_td');
+
+    if (!this.adminAutoLevelCheck.checked) {
+      const m = this.lastSnapshot?.meta;
+      this.adminLevelPreview.textContent = m
+        ? `Usando tu nivel actual: +1 Marine Nv.${m.startSquadLevel} · +Daño Nv.${m.damageLevel} · +Cadencia Nv.${m.fireRateLevel}`
+        : 'Usando tu nivel actual.';
+      return;
+    }
+
+    const pIdx = Number(this.adminPlanetSelect.value) || 0;
+    const rIdx = Number(this.adminRegionSelect.value) || 0;
+    const [tStr, cStr] = (this.adminCitySelect.value || '0:0').split(':');
+    const planet = CAMPAIGN_PLANETS[pIdx] ?? CAMPAIGN_PLANETS[0];
+    const zone = planet.regions[rIdx] ?? planet.regions[0];
+    const territory = zone.territories[Number(tStr) || 0] ?? zone.territories[0];
+    const city = territory.cities[Number(cStr) || 0] ?? territory.cities[0];
+
+    const rec = computeAdminRecommendedMeta(pIdx, zone.level, city.isCitadel);
+    const startSq = getEffectiveStartSquad(rec);
+    const dmgPct = Math.round(getEffectiveDamageMult(rec) * 100);
+    const rofPct = Math.round(getEffectiveFireRateMult(rec) * 100);
+    this.adminLevelPreview.textContent = `Auto: +1 Marine Nv.${rec.startSquadLevel} (${startSq}👥) · Daño Nv.${rec.damageLevel} (${dmgPct}%) · Cadencia Nv.${rec.fireRateLevel} (${rofPct}%)`;
   }
 
   private closeRewardedAd(): void {
@@ -692,6 +883,7 @@ export class GameUi {
 
   public render(snapshot: HudSnapshot): void {
     this.lastSnapshot = snapshot;
+    this.adminRestoreBtn.disabled = !snapshot.hasAdminBackup;
     if (snapshot.previewGalaxy && !this.appliedPreviewGalaxy) {
       this.appliedPreviewGalaxy = true;
       this.mapLevel = 'galaxy';

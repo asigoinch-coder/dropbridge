@@ -318,6 +318,38 @@ body,
   bottom: 124px;
 }
 
+.ingame-admin-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 62px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  background: rgba(15, 23, 42, 0.86);
+  color: #fef08a;
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 20;
+  backdrop-filter: blur(8px);
+}
+
+.ingame-admin-btn:hover {
+  border-color: #fde047;
+  background: rgba(120, 53, 15, 0.72);
+}
+
+#game-stage.in-menu .ingame-admin-btn {
+  display: none;
+}
+
+#game-stage.in-siege .ingame-admin-btn,
+#game-stage.in-defense .ingame-admin-btn {
+  bottom: 170px;
+}
+
 /* Full-screen 3D Planet Map Screen */
 .map-screen {
   position: absolute;
@@ -1324,6 +1356,181 @@ body,
 
 #game-stage.in-td .mute-btn {
   bottom: 118px;
+}
+
+#game-stage.in-td .ingame-admin-btn {
+  bottom: 164px;
+}
+
+.admin-btn {
+  border: 1px solid rgba(250, 204, 21, 0.52);
+  border-radius: 999px;
+  background: rgba(161, 98, 7, 0.34);
+  color: #fef08a;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.admin-btn:hover {
+  background: rgba(161, 98, 7, 0.58);
+}
+
+.admin-overlay {
+  justify-content: center;
+  padding: 18px 12px;
+  background: rgba(7, 11, 20, 0.78);
+  z-index: 35;
+}
+
+.admin-card {
+  max-height: 88%;
+  overflow-y: auto;
+  text-align: left;
+  border-color: rgba(250, 204, 21, 0.42);
+  gap: 10px;
+  padding: 14px;
+}
+
+.admin-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-header-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.admin-tag {
+  align-self: flex-start;
+  background: rgba(234, 179, 8, 0.18);
+  border-color: rgba(250, 204, 21, 0.5);
+  color: #fde047;
+}
+
+.admin-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+}
+
+.admin-close-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(30, 41, 59, 0.85);
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.admin-field select {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  background: #0b1222;
+  color: #f8fafc;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+}
+
+.admin-field select:focus {
+  border-color: #facc15;
+}
+
+.admin-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.admin-toggle-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: #facc15;
+  cursor: pointer;
+}
+
+.admin-preview-box {
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #bae6fd;
+  line-height: 1.35;
+}
+
+.admin-launch-btn {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  border: 1px solid rgba(254, 240, 138, 0.72);
+  color: #0f172a;
+  font-weight: 900;
+}
+
+.admin-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.admin-quick-btn {
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.9);
+  color: #f1f5f9;
+  padding: 7px 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-quick-btn:hover:not(:disabled) {
+  border-color: #38bdf8;
+  background: rgba(30, 58, 138, 0.55);
+}
+
+.admin-quick-btn.restore {
+  border-color: rgba(250, 204, 21, 0.45);
+  color: #fde047;
+}
+
+.admin-quick-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
 }
 
 .hidden {

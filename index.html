@@ -115,6 +115,16 @@
           🔊
         </button>
 
+        <button
+          id="ingame-admin-btn"
+          type="button"
+          class="ingame-admin-btn"
+          aria-label="Abrir Modo Administrador"
+          title="Modo Administrador"
+        >
+          🛠️
+        </button>
+
         <section id="siege-bar" class="siege-bar hidden" aria-label="Despliegue de tropas">
           <div class="energy-row">
             <span class="energy-label">⚡ ENERGÍA</span>
@@ -195,6 +205,14 @@
                   title="Abrir mapa galáctico para viajar entre planetas"
                 >
                   🌌 Galaxia
+                </button>
+                <button
+                  id="open-admin-btn"
+                  type="button"
+                  class="admin-btn"
+                  title="Abrir Modo Administrador para probar mapas y modos"
+                >
+                  🛠️ Admin
                 </button>
                 <button
                   id="reset-btn"
@@ -510,6 +528,88 @@
             <p id="ad-countdown" class="ad-countdown">Recompensa en 5s...</p>
             <button id="ad-cancel-btn" type="button" class="secondary-btn">
               Cancelar sin recompensa
+            </button>
+          </div>
+        </div>
+
+        <div id="overlay-admin" class="overlay admin-overlay hidden" role="dialog" aria-modal="true" aria-label="Modo Administrador">
+          <div class="overlay-card admin-card">
+            <div class="admin-header">
+              <div class="admin-header-titles">
+                <div class="badge-tag admin-tag">🛠️ MODO ADMINISTRADOR</div>
+                <h2 class="admin-title">SELECTOR DE PRUEBAS</h2>
+              </div>
+              <button id="admin-close-btn" type="button" class="admin-close-btn" aria-label="Cerrar Modo Administrador">
+                ✕
+              </button>
+            </div>
+
+            <div class="admin-form">
+              <label class="admin-field">
+                <span>Planeta</span>
+                <select id="admin-planet"></select>
+              </label>
+
+              <label class="admin-field">
+                <span>Zona / Nivel</span>
+                <select id="admin-region"></select>
+              </label>
+
+              <label class="admin-field">
+                <span>Distrito y Ciudad</span>
+                <select id="admin-city"></select>
+              </label>
+
+              <label class="admin-field">
+                <span>Modo a probar</span>
+                <select id="admin-mode">
+                  <option value="runner">🏃 Carrera completa (+ Jefe / Asedio)</option>
+                  <option value="boss">🤖 Duelo directo contra Jefe</option>
+                  <option value="siege">🏰 Asedio directo (Bastión / Ciudadela)</option>
+                  <option value="defense">🛡️ Defensa de Zona (Carretera)</option>
+                  <option value="capital_td">👑 Defensa Capital (Torres TD)</option>
+                  <option value="space_travel">🚀 Viaje Espacial (Minijuego Nave)</option>
+                </select>
+              </label>
+
+              <label id="admin-td-entrance-row" class="admin-field hidden">
+                <span>Puerta de la Capital (TD)</span>
+                <select id="admin-td-entrance">
+                  <option value="0">Puerta Norte (Serpentina)</option>
+                  <option value="1">Puerta Este (Espiral)</option>
+                  <option value="2">Puerta Oeste (Doble Vía)</option>
+                  <option value="3">Puerta Sur (Laberinto)</option>
+                </select>
+              </label>
+
+              <label class="admin-toggle-row">
+                <input id="admin-autolevel" type="checkbox" checked />
+                <span>Nivelar mejoras automáticamente para esta fase</span>
+              </label>
+
+              <div id="admin-level-preview" class="admin-preview-box">
+                Nivelado auto: +1 Marine Nv.1 · +Daño Nv.1 · +Cadencia Nv.1
+              </div>
+            </div>
+
+            <button id="admin-launch-btn" type="button" class="primary-btn admin-launch-btn">
+              🚀 LANZAR PRUEBA
+            </button>
+
+            <div class="admin-quick-grid">
+              <button id="admin-unlock-all-btn" type="button" class="admin-quick-btn">
+                🔓 Desbloquear todo
+              </button>
+              <button id="admin-coins-btn" type="button" class="admin-quick-btn">
+                🪙 +10.000
+              </button>
+              <button id="admin-restore-btn" type="button" class="admin-quick-btn restore" disabled>
+                ↩️ Restaurar
+              </button>
+            </div>
+
+            <button id="admin-return-map-btn" type="button" class="secondary-btn hidden">
+              🗺️ Volver al Mapa
             </button>
           </div>
         </div>

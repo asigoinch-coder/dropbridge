@@ -24,7 +24,12 @@ const ui = new GameUi({
   onDeployUnit: (kind) => engine.deploySiegeUnit(kind),
   onSelectTdBuild: (kind) => engine.selectTdBuild(kind),
   onSkipTdPrep: () => engine.skipTdPrep(),
-  onTravelToPlanet: (idx) => engine.startSpaceTravel(idx)
+  onTravelToPlanet: (idx) => engine.startSpaceTravel(idx),
+  onAdminSetPaused: (paused) => engine.setAdminPaused(paused),
+  onAdminLaunch: (req) => engine.adminLaunch(req),
+  onAdminUnlockAll: () => engine.adminUnlockAllMaps(),
+  onAdminGrantCoins: () => engine.adminGrantCoins(),
+  onAdminRestoreBackup: () => engine.adminRestoreBackup()
 });
 
 engine = new LastBridgeEngine(

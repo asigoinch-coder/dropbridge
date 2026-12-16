@@ -144,6 +144,24 @@ export const TD_BUILD_CONFIGS: Record<TdBuildKind, TdBuildConfig> = {
   }
 };
 
+export type AdminLaunchMode =
+  | 'runner'
+  | 'boss'
+  | 'siege'
+  | 'defense'
+  | 'capital_td'
+  | 'space_travel';
+
+export interface AdminLaunchRequest {
+  planetIndex: number;
+  regionIndex: number;
+  territoryIndex: number;
+  cityIndex: number;
+  mode: AdminLaunchMode;
+  tdEntranceIndex: number;
+  autoLevel: boolean;
+}
+
 export type UpgradeKey = 'squad' | 'damage' | 'fireRate';
 
 export interface MetaUpgrades {
@@ -220,6 +238,7 @@ export interface HudSnapshot {
   meta: MetaUpgrades;
   muted: boolean;
   toast: string | null;
+  hasAdminBackup: boolean;
 }
 
 export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
@@ -262,6 +281,20 @@ export function getEffectiveFireRateMult(meta: MetaUpgrades): number {
     Math.min(8, meta.fireRateLevel) * 0.05 +
     Math.max(0, meta.fireRateLevel - 8) * 0.031
   );
+}
+
+export function computeAdminRecommendedMeta(
+  planetIndex: number,
+  regionLevel: number,
+  isCitadel: boolean
+): MetaUpgrades {
+  const tier = planetIndex * 6 + Math.max(0, regionLevel - 1) * 1.4 + (isCitadel ? 0.8 : 0);
+  return {
+    startSquadLevel: Math.max(1, Math.round(1 + tier * 1.0)),
+    damageLevel: Math.max(1, Math.round(1 + tier * 1.12)),
+    fireRateLevel: Math.max(1, Math.round(1 + tier * 0.95)),
+    coins: Math.round(250 + tier * 300)
+  };
 }
 
 export interface WeaponStats {

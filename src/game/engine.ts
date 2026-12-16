@@ -50,12 +50,14 @@ import {
   type TrapVisual
 } from './meshes';
 import {
+  computeAdminRecommendedMeta,
   getAdCoinsReward,
   getEffectiveDamageMult,
   getEffectiveFireRateMult,
   getEffectiveStartSquad,
   getUpgradeCost,
   WEAPON_CONFIGS,
+  type AdminLaunchRequest,
   type BarrelReward,
   type GameStatus,
   type GateOp,
@@ -72,6 +74,7 @@ import { VfxManager } from './vfx';
 
 const STORAGE_META_KEY = 'lastbridge_meta_v2';
 const STORAGE_CAMPAIGN_KEY = 'lastbridge_campaign_v3';
+const STORAGE_ADMIN_BACKUP_KEY = 'lastbridge_admin_backup_v1';
 const MAX_VISIBLE_SOLDIERS = 24;
 const PLAYER_Z = 2.6;
 const SPAWN_Z = -105;
@@ -450,6 +453,7 @@ export class LastBridgeEngine {
 
   private rafId = 0;
   private lastFrameTime = 0;
+  private adminPaused = false;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private onDamageFlash: () => void;
 
@@ -1258,7 +1262,7 @@ export class LastBridgeEngine {
     this.saveCampaign();
   }
 
-  public startDefense(): void {
+  public startDefense(forceRoadDefense = false): void {
     if (!this.assetsReady) return;
     const found = this.findZoneById(this.campaign.underAttackZoneId);
     const targetZone = found ? found.zone : this.getCurrentRegion();
@@ -1276,7 +1280,7 @@ export class LastBridgeEngine {
     this.squadGroup.visible = false;
 
     const planet = CAMPAIGN_PLANETS[targetPlanetIdx];
-    if (targetZone.level === 5 && this.assets) {
+    if (!forceRoadDefense && targetZone.level === 5 && this.assets) {
       this.tdStartedZoneId = targetZone.id;
       this.defenseZoneId = targetZone.id;
       this.env.applyBiome(planet.biome);
@@ -1390,7 +1394,271 @@ export class LastBridgeEngine {
     this.startCity();
   }
 
+  public setAdminPaused(paused: boolean): void {
+    this.adminPaused = paused;
+  }
+
+  public hasAdminBackup(): boolean {
+    try {
+      return Boolean(localStorage.getItem(STORAGE_ADMIN_BACKUP_KEY));
+    } catch {
+      return false;
+    }
+  }
+
+  private ensureAdminBackup(): void {
+    try {
+      if (localStorage.getItem(STORAGE_ADMIN_BACKUP_KEY)) return;
+      localStorage.setItem(
+        STORAGE_ADMIN_BACKUP_KEY,
+        JSON.stringify({
+          meta: { ...this.meta },
+          campaign: {
+            ...this.campaign,
+            conqueredCities: [...this.campaign.conqueredCities],
+            defendedZones: [...this.campaign.defendedZones]
+          }
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  public adminRestoreBackup(): boolean {
+    try {
+      const raw = localStorage.getItem(STORAGE_ADMIN_BACKUP_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { meta?: MetaUpgrades; campaign?: CampaignSave };
+      if (parsed.meta) {
+        this.meta = {
+          coins: Number(parsed.meta.coins) || 0,
+          startSquadLevel: Number(parsed.meta.startSquadLevel) || 0,
+          damageLevel: Number(parsed.meta.damageLevel) || 0,
+          fireRateLevel: Number(parsed.meta.fireRateLevel) || 0
+        };
+      }
+      if (parsed.campaign) {
+        this.campaign = {
+          conqueredCities: Array.isArray(parsed.campaign.conqueredCities)
+            ? parsed.campaign.conqueredCities
+            : [],
+          defendedZones: Array.isArray(parsed.campaign.defendedZones)
+            ? parsed.campaign.defendedZones
+            : [],
+          underAttackZoneId:
+            typeof parsed.campaign.underAttackZoneId === 'string'
+              ? parsed.campaign.underAttackZoneId
+              : null,
+          selectedPlanetIndex: Number(parsed.campaign.selectedPlanetIndex) || 0,
+          selectedRegionIndex: Number(parsed.campaign.selectedRegionIndex) || 0,
+          selectedTerritoryIndex: Number(parsed.campaign.selectedTerritoryIndex) || 0,
+          selectedCityIndex: Number(parsed.campaign.selectedCityIndex) || 0
+        };
+      }
+      localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
+      this.ensureValidSelection();
+      this.saveMeta();
+      this.saveCampaign();
+      this.adminPaused = false;
+      this.clearEntities();
+      this.env.setMode('runner');
+      this.status = 'menu';
+      this.env.applyBiome(this.getCurrentPlanet().biome);
+      this.showToast('↩️ Partida original restaurada');
+      this.sound.playUpgrade();
+      this.emitHud();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public adminGrantCoins(amount = 10000): void {
+    this.ensureAdminBackup();
+    this.sound.unlock();
+    this.addCoins(amount);
+    this.sound.playUpgrade();
+    this.showToast(`🛠️ +${amount} 🪙 (Admin)`);
+    this.emitHud();
+  }
+
+  public adminUnlockAllMaps(): void {
+    this.ensureAdminBackup();
+    this.sound.unlock();
+    const allCities = new Set(this.campaign.conqueredCities);
+    const allZones = new Set(this.campaign.defendedZones);
+    for (const p of CAMPAIGN_PLANETS) {
+      for (const z of p.regions) {
+        allZones.add(z.id);
+        for (const t of z.territories) {
+          for (const c of t.cities) {
+            allCities.add(c.id);
+          }
+        }
+      }
+    }
+    this.campaign.conqueredCities = Array.from(allCities);
+    this.campaign.defendedZones = Array.from(allZones);
+    this.campaign.underAttackZoneId = null;
+    this.saveCampaign();
+    this.adminPaused = false;
+    if (this.status !== 'menu') {
+      this.clearEntities();
+      this.env.setMode('runner');
+      this.status = 'menu';
+    }
+    this.env.applyBiome(this.getCurrentPlanet().biome);
+    this.sound.playUpgrade();
+    this.showToast('🔓 Todos los planetas y zonas desbloqueados');
+    this.emitHud();
+  }
+
+  private unlockPrerequisitesForTarget(
+    planetIdx: number,
+    regionIdx: number,
+    territoryIdx: number,
+    cityIdx: number
+  ): void {
+    const cities = new Set(this.campaign.conqueredCities);
+    const zones = new Set(this.campaign.defendedZones);
+
+    for (let p = 0; p < planetIdx; p++) {
+      for (const z of CAMPAIGN_PLANETS[p].regions) {
+        zones.add(z.id);
+        for (const t of z.territories) {
+          for (const c of t.cities) {
+            cities.add(c.id);
+          }
+        }
+      }
+    }
+
+    const planet = CAMPAIGN_PLANETS[planetIdx];
+    const targetZone = planet.regions[regionIdx];
+    for (let zIdx = 0; zIdx < planet.regions.length; zIdx++) {
+      const z = planet.regions[zIdx];
+      if (zIdx < regionIdx || (targetZone.level === 5 && z.level < 5)) {
+        zones.add(z.id);
+        for (const t of z.territories) {
+          for (const c of t.cities) {
+            cities.add(c.id);
+          }
+        }
+      }
+    }
+
+    for (let tIdx = 0; tIdx < territoryIdx && tIdx < targetZone.territories.length; tIdx++) {
+      for (const c of targetZone.territories[tIdx].cities) {
+        cities.add(c.id);
+      }
+    }
+
+    const targetTerritory = targetZone.territories[territoryIdx];
+    if (targetTerritory) {
+      for (let cIdx = 0; cIdx < cityIdx && cIdx < targetTerritory.cities.length; cIdx++) {
+        cities.add(targetTerritory.cities[cIdx].id);
+      }
+    }
+
+    this.campaign.conqueredCities = Array.from(cities);
+    this.campaign.defendedZones = Array.from(zones);
+  }
+
+  public adminLaunch(req: AdminLaunchRequest): void {
+    if (!this.assetsReady || !this.assets) return;
+    this.ensureAdminBackup();
+    this.adminPaused = false;
+    this.sound.unlock();
+
+    const pIdx = Math.max(0, Math.min(CAMPAIGN_PLANETS.length - 1, req.planetIndex));
+    const planet = CAMPAIGN_PLANETS[pIdx];
+    const rIdx = Math.max(0, Math.min(planet.regions.length - 1, req.regionIndex));
+    const zone = planet.regions[rIdx];
+    const tIdx = Math.max(0, Math.min(zone.territories.length - 1, req.territoryIndex));
+    const territory = zone.territories[tIdx];
+    const cIdx = Math.max(0, Math.min(territory.cities.length - 1, req.cityIndex));
+    const city = territory.cities[cIdx];
+
+    this.unlockPrerequisitesForTarget(pIdx, rIdx, tIdx, cIdx);
+    this.campaign.selectedPlanetIndex = pIdx;
+    this.campaign.selectedRegionIndex = rIdx;
+    this.campaign.selectedTerritoryIndex = tIdx;
+    this.campaign.selectedCityIndex = cIdx;
+    this.campaign.underAttackZoneId = null;
+    this.saveCampaign();
+
+    if (req.autoLevel) {
+      this.meta = computeAdminRecommendedMeta(pIdx, zone.level, city.isCitadel);
+      this.saveMeta();
+    }
+
+    const tier = pIdx * 6 + Math.max(0, zone.level - 1) * 1.4 + (city.isCitadel ? 0.8 : 0);
+    const adminWeapon: WeaponKind =
+      tier < 3 ? 'shotgun' : tier < 8 ? 'moto' : tier < 15 ? 'minigun' : 'laser';
+
+    if (req.mode === 'runner') {
+      this.startCity();
+      return;
+    }
+
+    if (req.mode === 'boss') {
+      this.startCity();
+      this.squadCount = Math.min(36, 12 + Math.round(tier * 1.15));
+      this.weapon = adminWeapon;
+      this.syncSquadWeapons();
+      this.syncSquadFormation(true);
+      this.startBossDuel();
+      this.toastText = `🛠️ JEFE: ${planet.name.toUpperCase()} (NV.${zone.level})`;
+      this.toastTimer = 2.1;
+      this.emitHud();
+      return;
+    }
+
+    if (req.mode === 'siege') {
+      this.startCity();
+      this.squadCount = Math.min(40, 14 + Math.round(tier * 1.25));
+      this.weapon = adminWeapon;
+      this.status = 'transition';
+      this.beginSiegeArrivalTransition();
+      this.toastText = `🛠️ ASEDIO: ${city.name.toUpperCase()} (${planet.name.toUpperCase()})`;
+      this.toastTimer = 2.1;
+      this.emitHud();
+      return;
+    }
+
+    if (req.mode === 'defense') {
+      this.startDefense(true);
+      return;
+    }
+
+    if (req.mode === 'capital_td') {
+      this.tdStartedZoneId = zone.id;
+      this.defenseZoneId = zone.id;
+      this.clearEntities();
+      this.squadGroup.visible = false;
+      this.env.applyBiome(planet.biome);
+      this.env.setMode('td', false);
+      this.camera.position.copy(TD_CAM_POS);
+      this.camLookAt.copy(TD_CAM_LOOK);
+      this.camera.lookAt(this.camLookAt);
+      this.score = 0;
+      this.lastOutcomeKind = 'city';
+      const entIdx = Math.max(0, Math.min(3, req.tdEntranceIndex));
+      this.capitalTd.start(planet, zone.level, this.meta, this.assets, entIdx);
+      this.status = 'capital_td';
+      this.sound.playUpgrade();
+      this.emitHud();
+      return;
+    }
+
+    if (req.mode === 'space_travel') {
+      this.startSpaceTravel(pIdx);
+    }
+  }
+
   public returnToMap(): void {
+    this.adminPaused = false;
     const wasVictory = this.status === 'victory';
     this.clearEntities();
     this.env.setMode('runner');
@@ -1409,6 +1677,12 @@ export class LastBridgeEngine {
   }
 
   public resetProgress(): void {
+    try {
+      localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
+    } catch {
+      // Ignore
+    }
+    this.adminPaused = false;
     this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
     this.campaign = {
       conqueredCities: [],
@@ -3599,7 +3873,8 @@ export class LastBridgeEngine {
       combo: this.combo,
       meta: { ...this.meta },
       muted: this.sound.isMuted(),
-      toast: this.toastText
+      toast: this.toastText,
+      hasAdminBackup: this.hasAdminBackup()
     });
   }
 
@@ -3979,7 +4254,9 @@ export class LastBridgeEngine {
 
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
-    this.stepSimulation(dt);
+    if (!this.adminPaused) {
+      this.stepSimulation(dt);
+    }
     if (
       this.status === 'playing' ||
       this.status === 'boss' ||
