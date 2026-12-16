@@ -2614,10 +2614,11 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
       [-0.42, 0.48, 0.78, 0.24],
       [0.48, 0.42, 0.84, 0.25]
     ];
+    const spread = width / 2.6;
     const spikesGroup = new THREE.Group();
     for (const [ox, oz, sh, sr] of spikeOffsets) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(sr, sh, 5), iceMat);
-      spike.position.set(ox, sh * 0.45, oz);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(sr * Math.min(1.15, spread), sh, 5), iceMat);
+      spike.position.set(ox * spread, sh * 0.45, oz * spread);
       spike.rotation.z = ox * -0.18;
       spike.rotation.x = oz * 0.15;
       spike.castShadow = true;
@@ -3016,7 +3017,7 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
     const cryoEdgeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
     const pivotY = 4.35;
-    const postHalfX = Math.min(4.85, Math.max(2.9, width * 0.54));
+    const postHalfX = Math.min(4.75, Math.max(3.35, width * 0.58));
 
     for (const sx of [-1, 1]) {
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, pivotY + 0.1, 0.34), steelMat);

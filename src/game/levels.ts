@@ -175,27 +175,21 @@ export function getZoneRunnerLevel(
             : pattern === 1
               ? zoneLevel >= 2
                 ? [
-                    { kind: 'cryoField', x: 0, width: 3.4, damage: trapDamage },
-                    { kind: 'mineCluster', x: laneSide * 2.25, width: 2.0, damage: trapDamage }
+                    { kind: 'cryoField', x: -laneSide * 1.9, width: 2.5, damage: trapDamage },
+                    { kind: 'mineCluster', x: laneSide * 2.25, width: 1.8, damage: trapDamage }
                   ]
-                : [{ kind: 'cryoField', x: 0, width: 3.6, damage: trapDamage }]
+                : [{ kind: 'cryoField', x: 0, width: 3.4, damage: trapDamage }]
               : pattern === 2
                 ? [
-                    {
-                      kind: 'swingingAxe',
-                      x: laneSide * 0.6,
-                      width: 5.2,
-                      speedX: 2.65,
-                      damage: trapDamage
-                    },
-                    { kind: 'cryoField', x: -laneSide * 2.1, width: 2.4, damage: trapDamage }
+                    { kind: 'cryoField', x: -2.25, width: 2.3, damage: trapDamage },
+                    { kind: 'cryoField', x: 2.25, width: 2.3, damage: trapDamage }
                   ]
                 : [
                     {
                       kind: 'swingingAxe',
                       x: 0,
                       width: 6.0,
-                      speedX: 2.85,
+                      speedX: 2.75 + Math.min(0.65, zoneLevel * 0.12),
                       damage: trapDamage
                     }
                   ];

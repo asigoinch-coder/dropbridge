@@ -3645,25 +3645,23 @@ export class LastBridgeEngine {
           continue;
         }
       } else if (tr.kind === 'cryoField') {
-        const slowRadius = tr.width * 0.44 + 0.2;
+        const slowRadius = tr.width * 0.48 + 0.12;
+        const spikeRadius = tr.width * 0.43 + 0.14;
         const entered = this.findHitSoldiers(
           (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < slowRadius
         );
         if (entered.length > 0) {
-          this.cryoSlowTimer = 1.65;
-          if (!tr.triggered) {
-            tr.triggered = true;
-            this.recordTrapHit('cryoField');
-            this.vfx.spawnBurst(tr.x, 0.5, tr.z, 0x38bdf8, 16);
-            const coreVictims = this.findHitSoldiers(
-              (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < tr.width * 0.34 + 0.15
-            ).slice(0, 2);
-            if (coreVictims.length > 0) {
-              this.killSpecificSoldiers(coreVictims, 0x38bdf8, '❄️ ¡ESCARCHA!');
-            } else {
-              this.showToast('❄️ ¡ESCARCHA! -VELOCIDAD');
-            }
-          }
+          this.cryoSlowTimer = 1.4;
+        }
+        const victims = this.findHitSoldiers(
+          (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < spikeRadius
+        );
+        if (victims.length > 0) {
+          const toast = tr.triggered ? undefined : '❄️ ¡TÉMPANO DE HIELO!';
+          if (!tr.triggered) this.recordTrapHit('cryoField');
+          tr.triggered = true;
+          this.vfx.spawnBurst(tr.x, 0.55, tr.z, 0x38bdf8, 16);
+          this.killSpecificSoldiers(victims, 0x38bdf8, toast);
         }
       } else if (tr.kind === 'lavaVent') {
         tr.phase += dt * 2.2;
