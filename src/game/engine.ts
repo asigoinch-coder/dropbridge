@@ -369,6 +369,7 @@ export class LastBridgeEngine {
   private score = 0;
   private combo = 0;
   private comboTimer = 0;
+  private runnerCoinKillCounter = 0;
   private meta: MetaUpgrades;
 
   private squadGroup = new THREE.Group();
@@ -692,6 +693,10 @@ export class LastBridgeEngine {
         )
       )
     );
+  }
+
+  private getCityClearBaseCoins(): number {
+    return Math.round(12 + this.getGlobalCityNumber() * 5.5 + this.campaign.selectedPlanetIndex * 18);
   }
 
   private getPlanetEnemyColor(): number {
@@ -1132,6 +1137,7 @@ export class LastBridgeEngine {
     this.score = 0;
     this.combo = 0;
     this.comboTimer = 0;
+    this.runnerCoinKillCounter = 0;
     this.squadCount = getEffectiveStartSquad(this.meta);
     this.playerX = 0;
     this.targetX = 0;
@@ -2994,7 +3000,7 @@ export class LastBridgeEngine {
                     this.siegeUnits.splice(k, 1);
                     if (other.side === 'enemy') {
                       this.score += other.kind === 'mech' ? 120 : 25;
-                      this.addCoins(other.kind === 'mech' ? 10 : 2);
+                      this.addCoins(other.kind === 'mech' ? 5 : 1);
                       this.sound.playEnemyPop();
                       if (isDefense) this.defenseKilled++;
                     }
@@ -3011,7 +3017,7 @@ export class LastBridgeEngine {
                 this.siegeUnits.splice(j, 1);
                 if (u.side === 'enemy') {
                   this.score += u.kind === 'mech' ? 120 : 25;
-                  this.addCoins(u.kind === 'mech' ? 10 : 2);
+                  this.addCoins(u.kind === 'mech' ? 5 : 1);
                   this.sound.playEnemyPop();
                   if (isDefense) {
                     this.defenseKilled++;
@@ -3322,7 +3328,7 @@ export class LastBridgeEngine {
       ? Math.max(1, Math.ceil(this.capitalTd.coreHp / 100))
       : Math.max(1, this.siegeUnits.filter((u) => u.side === 'ally').length);
     this.score += 500 + zoneLvl * 250;
-    this.addCoins(75 + zoneLvl * 35 + pIdx * 65);
+    this.addCoins(35 + zoneLvl * 16 + pIdx * 32);
     this.vfx.spawnBurst(0, 2.4, DEFENSE_WALL_Z - 1.5, 0x38bdf8, 28);
     const ownedPlanet =
       found &&
@@ -3370,8 +3376,8 @@ export class LastBridgeEngine {
     const globalLvl = this.getGlobalCityNumber();
     const clearBonus = (city.isCitadel ? 450 : 250) + globalLvl * 150 + this.squadCount * 35;
     this.score += clearBonus;
-    const baseCoins = 26 + globalLvl * 11 + this.campaign.selectedPlanetIndex * 38;
-    this.addCoins(city.isCitadel ? Math.round(baseCoins * 1.45) : baseCoins);
+    const baseCoins = this.getCityClearBaseCoins();
+    this.addCoins(city.isCitadel ? Math.round(baseCoins * 1.35) : baseCoins);
     this.sound.playVictory();
     this.flushTelemetry('victory');
     this.emitHud();
@@ -3419,9 +3425,8 @@ export class LastBridgeEngine {
       }
       this.lastOutcomeKind = 'runner_loss';
     }
-    const baseWinCoins =
-      26 + this.getGlobalCityNumber() * 11 + this.campaign.selectedPlanetIndex * 38;
-    const salvageCoins = Math.round(baseWinCoins * Math.max(0.25, Math.min(1, salvageRatio)) * 0.48);
+    const baseWinCoins = this.getCityClearBaseCoins();
+    const salvageCoins = Math.round(baseWinCoins * Math.max(0.25, Math.min(1, salvageRatio)) * 0.45);
     if (salvageCoins > 0) {
       this.addCoins(salvageCoins);
       if (!this.toastText) {
@@ -3466,7 +3471,7 @@ export class LastBridgeEngine {
               this.scene.remove(bar.visual.group);
               this.barrels.splice(j, 1);
               this.score += 60;
-              this.addCoins(2);
+              this.addCoins(1);
               this.bumpCombo();
               this.shakeTime = Math.max(this.shakeTime, 0.1);
               this.sound.playBarrelBreak();
@@ -3529,7 +3534,7 @@ export class LastBridgeEngine {
                 this.vfx.spawnTumble(en.rig.root, 1);
                 this.enemies.splice(k, 1);
                 this.bumpCombo();
-                this.addCoins(1);
+                if (++this.runnerCoinKillCounter % 2 === 0) this.addCoins(1);
                 this.score += 25 + Math.min(50, this.combo * 2);
                 this.sound.playEnemyPop();
               }

@@ -426,7 +426,7 @@ export class SpaceTravelController {
       r.mesh.rotation.y += dt * 3;
       if (!r.collected && Math.abs(r.z - 5.4) < 1.25 && Math.abs(r.x - this.shipX) < 1.35) {
         r.collected = true;
-        this.collectedCoins += 15;
+        this.collectedCoins += 8;
         this.scoreEarned += 150;
         this.vfx.spawnBurst(this.shipX, 0.8, 5.0, 0xfacc15, 14);
         this.sound.playUpgrade();
@@ -441,7 +441,7 @@ export class SpaceTravelController {
     }
 
     if (this.progress >= 1 && this.asteroids.every((a) => a.z > 8)) {
-      const clearBonus = 40 + this.collectedCoins;
+      const clearBonus = 20 + this.collectedCoins;
       this.active = false;
       this.callbacks.onVictory(clearBonus, this.scoreEarned + 500);
     }

@@ -1602,7 +1602,7 @@ export class CapitalTowerDefenseController {
         this.transitionToNextEntrance();
         return;
       } else {
-        const bonus = 140 + Math.round(this.coreHp * 0.12);
+        const bonus = 65 + Math.round(this.coreHp * 0.05);
         this.active = false;
         this.callbacks.onVictory(bonus, this.scoreEarned + 1200);
         return;
