@@ -1,4 +1,4 @@
-import type { LandingStage } from './types';
+import type { BossArchetype, LandingStage } from './types';
 
 export type PlanetId = 'valkar' | 'kryos' | 'pyros' | 'nexo';
 
@@ -221,6 +221,59 @@ export function getPlanetLandingStage(
     return 'camp';
   }
   return 'wilderness';
+}
+
+export function getBossArchetypeForCity(
+  planetIdx: number,
+  zoneLevel: number,
+  territoryIdx: number,
+  cityIdx: number
+): BossArchetype {
+  const c = cityIdx === 1 ? 1 : 0;
+  // Planet 0 (Valkar-IV): progressive syllabus introducing each mechanic cleanly
+  if (planetIdx === 0) {
+    if (zoneLevel <= 1) {
+      return c === 0 ? 'striker' : 'mortar';
+    }
+    if (zoneLevel === 2) {
+      const pairs: Array<[BossArchetype, BossArchetype]> = [
+        ['brawler', 'shielder'],
+        ['mortar', 'brawler']
+      ];
+      return pairs[territoryIdx % pairs.length][c];
+    }
+    const pairs: Array<[BossArchetype, BossArchetype]> = [
+      ['sweeper', 'brawler'],
+      ['shielder', 'mortar'],
+      ['mortar', 'sweeper'],
+      ['brawler', 'shielder']
+    ];
+    return pairs[(zoneLevel + territoryIdx) % pairs.length][c];
+  }
+
+  // Planets 1–3: full rotation with signature planet emphasis (always C0 !== C1)
+  const planetPairs: Record<number, Array<[BossArchetype, BossArchetype]>> = {
+    1: [
+      ['shielder', 'sweeper'],
+      ['mortar', 'shielder'],
+      ['brawler', 'sweeper'],
+      ['sweeper', 'mortar']
+    ],
+    2: [
+      ['mortar', 'brawler'],
+      ['brawler', 'shielder'],
+      ['sweeper', 'mortar'],
+      ['mortar', 'sweeper']
+    ],
+    3: [
+      ['sweeper', 'brawler'],
+      ['shielder', 'sweeper'],
+      ['mortar', 'brawler'],
+      ['brawler', 'shielder']
+    ]
+  };
+  const list = planetPairs[planetIdx] ?? planetPairs[1];
+  return list[(zoneLevel + territoryIdx) % list.length][c];
 }
 
 const PASSIVE_ZONE_LEVEL_WEIGHT: Record<1 | 2 | 3 | 4 | 5, number> = {

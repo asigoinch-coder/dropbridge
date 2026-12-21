@@ -12,6 +12,7 @@ import {
 import { SoundController } from './audio';
 import {
   CAMPAIGN_PLANETS,
+  getBossArchetypeForCity,
   getPlanetLandingStage,
   getPlanetPassiveHourlyRate,
   getZoneCapitalCity,
@@ -30,6 +31,10 @@ import {
   type SiegeUnitKind,
   type TerritoryDef
 } from './campaign';
+import {
+  BossEncounterController,
+  getBossArchetypeIntro
+} from './bossController';
 import { CapitalTowerDefenseController } from './capitalTd';
 import { getZoneRunnerLevel } from './levels';
 import {
@@ -62,6 +67,7 @@ import {
   WEAPON_CONFIGS,
   type AdminLaunchRequest,
   type BarrelReward,
+  type BossArchetype,
   type GameStatus,
   type GateOp,
   type HudSnapshot,
@@ -187,16 +193,6 @@ interface ActiveTrap {
   triggered: boolean;
 }
 
-interface BossProjectile {
-  group: THREE.Group;
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  blastRadius: number;
-  life: number;
-}
-
 interface SiegeBolt {
   group: THREE.Group;
   side: 'ally' | 'enemy';
@@ -220,30 +216,7 @@ interface CampaignSave {
   planetLastCollectAt: Partial<Record<PlanetId, number>>;
   seenIntroLanding?: boolean;
   visitedPlanets?: PlanetId[];
-  seenBossIntroPlanets?: PlanetId[];
-}
-
-const BOSS_INTRO_NAMES: Record<PlanetId, string[]> = {
-  valkar: ['TITÁN ESCARLATA', 'COLOSO DUNA', 'JUGGERNAUT ROJO', 'VERDUGO DEL CAÑÓN'],
-  kryos: ['CRIO-TITÁN', 'GLACIAR MK-IX', 'SEÑOR DEL HIELO', 'COLOSO BOREAL'],
-  pyros: ['MAGMA-REX', 'FORJADOR ÍGNEO', 'TITÁN OBSIDIANA', 'CÓLERA SOLAR'],
-  nexo: ['NEXO-PRIME', 'CENTINELA NEÓN', 'ARCONTE CERO', 'VORTEX MK-X']
-};
-
-function getBossIntroInfo(
-  planetId: PlanetId,
-  cityName: string,
-  zoneLevel: number
-): { name: string; subtitle: string } {
-  const pool = BOSS_INTRO_NAMES[planetId];
-  let hash = zoneLevel;
-  for (let i = 0; i < cityName.length; i++) {
-    hash = (hash * 31 + cityName.charCodeAt(i)) >>> 0;
-  }
-  return {
-    name: pool[hash % pool.length],
-    subtitle: `JEFE DE ${cityName.toUpperCase()} · NV.${zoneLevel}`
-  };
+  seenBossIntros?: BossArchetype[];
 }
 
 function loadMeta(): MetaUpgrades {
@@ -304,8 +277,8 @@ function loadCampaign(): CampaignSave {
                 )
               )
             ).map((p) => p.id),
-        seenBossIntroPlanets: Array.isArray(parsed.seenBossIntroPlanets)
-          ? parsed.seenBossIntroPlanets.filter((x): x is PlanetId => typeof x === 'string')
+        seenBossIntros: Array.isArray(parsed.seenBossIntros)
+          ? parsed.seenBossIntros.filter((x): x is BossArchetype => typeof x === 'string')
           : []
       };
     }
@@ -323,7 +296,7 @@ function loadCampaign(): CampaignSave {
     planetLastCollectAt: {},
     seenIntroLanding: false,
     visitedPlanets: [],
-    seenBossIntroPlanets: []
+    seenBossIntros: []
   };
 }
 
@@ -468,18 +441,11 @@ export class LastBridgeEngine {
   private enemies: ActiveEnemy[] = [];
   private traps: ActiveTrap[] = [];
 
-  private bossRig: AnimatedRig | null = null;
-  private bossX = 0;
-  private bossZ = -14.5;
-  private bossHp = 0;
-  private bossMaxHp = 0;
-  private bossHitFlash = 0;
-  private bossFireTimer = 1.4;
+  private readonly bossController: BossEncounterController;
   private bossIntroTimer = 0;
   private bossIntroName = '';
   private bossIntroSubtitle = '';
   private bossIntroPlanetId: PlanetId = 'valkar';
-  private bossBolts: BossProjectile[] = [];
 
   private siegeUnits: SiegeUnitEntity[] = [];
   private siegeBolts: SiegeBolt[] = [];
@@ -515,7 +481,6 @@ export class LastBridgeEngine {
   private bulletCoreGeo = new THREE.CylinderGeometry(0.02, 0.048, 1.35, 8);
   private bulletGlowGeo = new THREE.CylinderGeometry(0.05, 0.13, 1.55, 8);
   private citadelOrbGeo = new THREE.SphereGeometry(0.28, 10, 8);
-  private bossOrbGeo = new THREE.SphereGeometry(0.36, 12, 10);
   private bulletCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   private glowMatCache = new Map<number, THREE.MeshBasicMaterial>();
 
@@ -673,6 +638,31 @@ export class LastBridgeEngine {
         this.emitHud();
       },
       onComplete: () => this.finishPlanetLanding()
+    });
+    this.bossController = new BossEncounterController(this.scene, this.vfx, this.sound, {
+      onHitArea: (worldX, worldZ, radius, effectColor, toastPrefix) => {
+        const hit = this.findHitSoldiers(
+          (mx, mz) => Math.hypot(mx - worldX, mz - worldZ) < radius
+        );
+        if (hit.length > 0) {
+          this.killSpecificSoldiers(hit, effectColor, toastPrefix);
+        }
+      },
+      onHitLane: (laneX, halfWidth, zMin, zMax, effectColor, toastPrefix) => {
+        const hit = this.findHitSoldiers(
+          (mx, mz) => Math.abs(mx - laneX) < halfWidth && mz >= zMin && mz <= zMax
+        );
+        if (hit.length > 0) {
+          this.killSpecificSoldiers(hit, effectColor, toastPrefix);
+        }
+      },
+      onBossDefeated: () => this.triggerVictory(),
+      onToast: (msg) => this.showToast(msg),
+      onTelemetryHit: () => {
+        if (this.isDevMode && this.telemetry.active) {
+          this.telemetry.bossHitsTaken += 1;
+        }
+      }
     });
 
     const initW = Math.max(1, canvas.clientWidth || 450);
@@ -984,11 +974,7 @@ export class LastBridgeEngine {
     for (const g of this.gates) this.scene.remove(g.visual.group);
     for (const e of this.enemies) this.scene.remove(e.rig.root);
     for (const tr of this.traps) this.scene.remove(tr.visual.group);
-    for (const bb of this.bossBolts) this.scene.remove(bb.group);
-    if (this.bossRig) {
-      this.scene.remove(this.bossRig.root);
-      this.bossRig = null;
-    }
+    this.bossController.stop();
     for (const u of this.siegeUnits) this.scene.remove(u.rig.root);
     for (const sb of this.siegeBolts) this.scene.remove(sb.group);
     if (this.bastionVisual) {
@@ -1014,7 +1000,6 @@ export class LastBridgeEngine {
     this.gates = [];
     this.enemies = [];
     this.traps = [];
-    this.bossBolts = [];
     this.siegeUnits = [];
     this.siegeBolts = [];
     this.siegeArrivalQueue = [];
@@ -1234,8 +1219,6 @@ export class LastBridgeEngine {
     this.bastionMaxHp = 0;
     this.vanguardHp = 0;
     this.vanguardMaxHp = 0;
-    this.bossHp = 0;
-    this.bossMaxHp = 0;
     this.defenseZoneId = null;
     this.lastOutcomeKind = 'city';
 
@@ -1317,8 +1300,8 @@ export class LastBridgeEngine {
       vanguardMaxHp: this.vanguardMaxHp,
       bastionHp: Math.ceil(this.bastionHp),
       bastionMaxHp: this.bastionMaxHp,
-      bossHp: Math.max(0, Math.ceil(this.bossHp)),
-      bossMaxHp: Math.ceil(this.bossMaxHp),
+      bossHp: this.bossController.getHudState().hp,
+      bossMaxHp: this.bossController.getHudState().maxHp,
       barrelsBroken: this.telemetry.barrelsBroken,
       weaponsCollected: this.telemetry.weaponsCollected,
       positiveGatesTaken: this.telemetry.positiveGatesTaken,
@@ -1597,7 +1580,7 @@ export class LastBridgeEngine {
             defendedZones: [...this.campaign.defendedZones],
             planetLastCollectAt: { ...this.campaign.planetLastCollectAt },
             visitedPlanets: [...(this.campaign.visitedPlanets ?? [])],
-            seenBossIntroPlanets: [...(this.campaign.seenBossIntroPlanets ?? [])]
+            seenBossIntros: [...(this.campaign.seenBossIntros ?? [])]
           }
         })
       );
@@ -1644,8 +1627,8 @@ export class LastBridgeEngine {
           visitedPlanets: Array.isArray(parsed.campaign.visitedPlanets)
             ? parsed.campaign.visitedPlanets
             : [],
-          seenBossIntroPlanets: Array.isArray(parsed.campaign.seenBossIntroPlanets)
-            ? parsed.campaign.seenBossIntroPlanets
+          seenBossIntros: Array.isArray(parsed.campaign.seenBossIntros)
+            ? parsed.campaign.seenBossIntros
             : []
         };
       }
@@ -1802,7 +1785,9 @@ export class LastBridgeEngine {
       this.weapon = adminWeapon;
       this.syncSquadWeapons();
       this.syncSquadFormation(true);
-      this.startBossDuel();
+      this.startBossDuel(
+        req.bossArchetype && req.bossArchetype !== 'auto' ? req.bossArchetype : undefined
+      );
       this.toastText = `🛠️ JEFE: ${planet.name.toUpperCase()} (NV.${zone.level})`;
       this.toastTimer = 2.1;
       this.emitHud();
@@ -1999,7 +1984,7 @@ export class LastBridgeEngine {
       planetLastCollectAt: {},
       seenIntroLanding: false,
       visitedPlanets: [],
-      seenBossIntroPlanets: []
+      seenBossIntros: []
     };
     this.saveMeta();
     this.saveCampaign();
@@ -2503,10 +2488,21 @@ export class LastBridgeEngine {
     );
   }
 
-  private startBossDuel(): void {
+  private startBossDuel(forcedArchetype?: BossArchetype): void {
     if (!this.assets || this.status !== 'playing') return;
     const city = this.getCurrentCity();
     const zone = this.getCurrentRegion();
+    const pid = this.getCurrentPlanet().id;
+    const globalCity = this.getGlobalCityNumber();
+    const planetIdx = this.campaign.selectedPlanetIndex;
+    const archetype =
+      forcedArchetype ??
+      getBossArchetypeForCity(
+        planetIdx,
+        zone.level,
+        this.campaign.selectedTerritoryIndex,
+        this.campaign.selectedCityIndex
+      );
 
     for (const b of this.bullets) this.scene.remove(b.group);
     for (const bar of this.barrels) this.scene.remove(bar.visual.group);
@@ -2518,47 +2514,30 @@ export class LastBridgeEngine {
     this.gates = [];
     this.enemies = [];
     this.traps = [];
-    this.bossBolts = [];
 
     this.squadGroup.visible = true;
     this.squadGroup.position.set(0, 0, PLAYER_Z);
     this.squadGroup.scale.setScalar(1);
 
-    const bossScale = 0.85 + zone.level * 0.05;
-    const rig = instantiateAnimatedRig(
-      this.assets.boss,
-      null,
-      'boss',
-      this.getCurrentPlanet().id
+    this.bossController.start(
+      pid,
+      archetype,
+      zone.level,
+      globalCity,
+      planetIdx,
+      city.name,
+      this.assets
     );
-    rig.root.add(createContactShadow(1.65));
-    rig.root.scale.setScalar(bossScale);
-    rig.root.rotation.y = Math.PI;
-    this.bossX = 0;
-    this.bossZ = -16.2;
-    rig.root.position.set(this.bossX, 0, this.bossZ);
-    this.scene.add(rig.root);
-    this.bossRig = rig;
 
-    const globalCity = this.getGlobalCityNumber();
-    const planetIdx = this.campaign.selectedPlanetIndex;
-    this.bossMaxHp = Math.round(
-      1150 + zone.level * 950 + globalCity * 620 + planetIdx * 1650
-    );
-    this.bossHp = this.bossMaxHp;
-    this.bossHitFlash = 0;
-    this.bossFireTimer = 0.55;
-
-    const pid = this.getCurrentPlanet().id;
-    const intro = getBossIntroInfo(pid, city.name, zone.level);
+    const intro = getBossArchetypeIntro(archetype, pid, city.name, zone.level);
     this.bossIntroName = intro.name;
     this.bossIntroSubtitle = intro.subtitle;
     this.bossIntroPlanetId = pid;
 
-    const seenBosses = this.campaign.seenBossIntroPlanets ?? [];
-    const showBossCard = !this.qaCampaign && !seenBosses.includes(pid);
+    const seenBosses = this.campaign.seenBossIntros ?? [];
+    const showBossCard = !this.qaCampaign && !seenBosses.includes(archetype);
     if (showBossCard) {
-      this.campaign.seenBossIntroPlanets = [...seenBosses, pid];
+      this.campaign.seenBossIntros = [...seenBosses, archetype];
       this.saveCampaign();
       this.bossIntroTimer = BOSS_INTRO_DURATION;
     } else {
@@ -2576,52 +2555,21 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
-  private fireBossWeapon(): void {
-    const zone = this.getCurrentRegion();
-    const shotCount = zone.level >= 5 ? 4 : zone.level >= 3 ? 3 : 2;
-    const speed = 15.5 + zone.level * 1.1;
-    const spreadStep = shotCount === 4 ? 0.22 : shotCount === 3 ? 0.24 : 0.22;
-
-    const enemyCol = this.getPlanetEnemyColor();
-    for (let i = 0; i < shotCount; i++) {
-      const spread = (i - (shotCount - 1) / 2) * spreadStep;
-      const aimDx = this.playerX - this.bossX;
-      const aimDz = PLAYER_Z - this.bossZ;
-      const baseAngle = Math.atan2(aimDx, Math.max(2, aimDz)) + spread;
-
-      const orbGroup = new THREE.Group();
-      const core = new THREE.Mesh(this.bossOrbGeo, this.getGlowMat(enemyCol, 1.0));
-      orbGroup.add(core);
-      orbGroup.position.set(this.bossX, 1.45, this.bossZ + 1.5);
-      this.scene.add(orbGroup);
-
-      this.bossBolts.push({
-        group: orbGroup,
-        x: this.bossX,
-        z: this.bossZ + 1.5,
-        vx: Math.sin(baseAngle) * speed,
-        vz: Math.cos(baseAngle) * speed,
-        blastRadius: 1.12,
-        life: 2.2
-      });
-    }
-    this.vfx.spawnMuzzleFlash(this.bossX, 1.6, this.bossZ + 1.5, enemyCol);
-    this.sound.playBossHit();
-  }
-
   private updateBossDuel(dt: number): void {
+    const state = this.bossController.getHudState();
     if (this.bossIntroTimer > 0) {
       this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
       const p = 1 - this.bossIntroTimer / BOSS_INTRO_DURATION;
-      // Smooth 3.0s sweeping heroic low-angle framing on the planet's first boss encounter
-      this.camera.position.set(1.75 - p * 2.35, 2.0 + p * 0.25, this.bossZ + 10.6 - p * 1.9);
-      this.camLookAt.set(0, 1.48, this.bossZ);
+      // Smooth 3.0s sweeping heroic low-angle framing on each archetype's first encounter
+      this.camera.position.set(
+        state.bossX + 1.75 - p * 2.35,
+        2.0 + p * 0.25,
+        state.bossZ + 10.6 - p * 1.9
+      );
+      this.camLookAt.set(state.bossX, 1.55, state.bossZ);
       this.camera.lookAt(this.camLookAt);
       this.camera.rotation.z = -0.055 + p * 0.03;
-      if (this.bossRig) {
-        this.bossRig.setMode('run');
-        this.bossRig.update(dt * 0.55);
-      }
+      this.bossController.update(dt, this.playerX, PLAYER_Z, this.animClock, true);
       if (this.bossIntroTimer <= 0) {
         this.camera.rotation.z = 0;
       }
@@ -2651,58 +2599,7 @@ export class LastBridgeEngine {
 
     this.fireWeapons(dt);
     this.updateBullets(dt);
-
-    if (this.bossRig) {
-      const zone = this.getCurrentRegion();
-      this.bossX = Math.sin(this.animClock * (1.25 + zone.level * 0.16)) * 2.05;
-      this.bossRig.root.position.set(this.bossX, 0, this.bossZ);
-      this.bossRig.setMode('run');
-      this.bossRig.update(dt);
-
-      const baseScale = 0.85 + zone.level * 0.05;
-      if (this.bossHitFlash > 0) {
-        this.bossHitFlash -= dt;
-        this.bossRig.root.scale.setScalar(baseScale * 1.06);
-      } else {
-        this.bossRig.root.scale.setScalar(baseScale);
-      }
-
-      this.bossFireTimer -= dt;
-      if (this.bossFireTimer <= 0) {
-        this.bossFireTimer = Math.max(0.88, 1.32 - zone.level * 0.085);
-        this.fireBossWeapon();
-      }
-    }
-
-    for (let i = this.bossBolts.length - 1; i >= 0; i--) {
-      const bb = this.bossBolts[i];
-      bb.life -= dt;
-      bb.x += bb.vx * dt;
-      bb.z += bb.vz * dt;
-      bb.group.position.set(bb.x, 1.15, bb.z);
-
-      let remove = bb.life <= 0 || bb.z > PLAYER_Z + 6;
-      if (!remove) {
-        const touched = this.findHitSoldiers((mx, mz) => Math.hypot(mx - bb.x, mz - bb.z) < 0.72);
-        if (touched.length > 0) {
-          remove = true;
-          if (this.isDevMode && this.telemetry.active) {
-            this.telemetry.bossHitsTaken += 1;
-          }
-          const blasted = this.findHitSoldiers(
-            (mx, mz) => Math.hypot(mx - bb.x, mz - bb.z) < bb.blastRadius
-          );
-          this.vfx.spawnImpactRing(bb.x, 1.05, bb.z, 0xef4444, 2.0);
-          this.vfx.spawnBurst(bb.x, 1.05, bb.z, 0xef4444, 12);
-          this.killSpecificSoldiers(blasted.length > 0 ? blasted : touched, 0xef4444);
-        }
-      }
-
-      if (remove) {
-        this.scene.remove(bb.group);
-        this.bossBolts.splice(i, 1);
-      }
-    }
+    this.bossController.update(dt, this.playerX, PLAYER_Z, this.animClock, false);
   }
 
   private startHorizonTransition(): void {
@@ -3478,24 +3375,7 @@ export class LastBridgeEngine {
     }
 
     if (this.status === 'boss') {
-      let bestX = this.playerX;
-      let bestScore = -1e9;
-      for (let cx = -3.6; cx <= 3.601; cx += 0.4) {
-        let score = 120 - Math.abs(cx - this.bossX) * 20 - Math.abs(cx - this.playerX) * 4;
-        for (const bb of this.bossBolts) {
-          if (bb.z > PLAYER_Z + 1.2 || bb.vz <= 0.1) continue;
-          const tHit = Math.max(0, (PLAYER_Z - bb.z) / bb.vz);
-          if (tHit > 1.25) continue;
-          const predX = bb.x + bb.vx * tHit;
-          if (Math.abs(cx - predX) < bb.blastRadius + 0.9) {
-            score -= 1000 * Math.max(0.2, 1 - tHit / 1.25);
-          }
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          bestX = cx;
-        }
-      }
+      const bestX = this.bossController.computeAutoplayTargetX(this.playerX, PLAYER_Z);
       const diff = bestX - this.targetX;
       const step = Math.min(Math.abs(diff), 9.8 * dt);
       this.targetX = this.clampX(this.targetX + Math.sign(diff) * step);
@@ -3660,7 +3540,8 @@ export class LastBridgeEngine {
         const dealt = 1 - this.bastionHp / Math.max(1, this.bastionMaxHp);
         salvageRatio = 0.6 + 0.4 * dealt;
       } else if (this.status === 'boss') {
-        const dealt = 1 - this.bossHp / Math.max(1, this.bossMaxHp);
+        const bs = this.bossController.getHudState();
+        const dealt = 1 - bs.hp / Math.max(1, bs.maxHp);
         salvageRatio = 0.65 + 0.35 * dealt;
       } else {
         salvageRatio = this.distanceTraveled / Math.max(1, this.levelDef.totalDistance);
@@ -3787,21 +3668,9 @@ export class LastBridgeEngine {
               }
             }
           }
-          if (this.status === 'boss' && !removeBullet && this.bossRig && this.bossHp > 0 && !b.hitIds.has(-999)) {
-            if (Math.abs(bx - this.bossX) < 2.15 && Math.abs(bz - this.bossZ) < 2.2) {
-              b.hitIds.add(-999);
+          if (this.status === 'boss' && !removeBullet) {
+            if (this.bossController.handleBulletHit(bx, bz, b.damage, b.hitIds)) {
               b.pierceLeft--;
-              this.bossHp = Math.max(0, this.bossHp - b.damage);
-              this.bossHitFlash = 0.08;
-              this.vfx.spawnImpactRing(bx, 1.4, this.bossZ + 0.8, 0xfacc15, 1.5);
-              this.sound.playBossHit();
-              if (this.bossHp <= 0) {
-                const deadBoss = this.bossRig;
-                this.bossRig = null;
-                this.vfx.spawnBurst(this.bossX, 1.8, this.bossZ, 0xfacc15, 28);
-                this.vfx.spawnTumble(deadBoss.root, 1.45);
-                this.triggerVictory();
-              }
               if (b.pierceLeft <= 0) {
                 removeBullet = true;
               }
@@ -4143,8 +4012,8 @@ export class LastBridgeEngine {
         squadCount: this.squadCount,
         weapon: this.weapon,
         progress: Number(progress.toFixed(3)),
-        bossHp: Math.max(0, Math.ceil(this.bossHp)),
-        bossMaxHp: Math.ceil(this.bossMaxHp),
+        bossHp: this.bossController.getHudState().hp,
+        bossMaxHp: this.bossController.getHudState().maxHp,
         bastionHp: Math.ceil(this.bastionHp),
         bastionMaxHp: Math.ceil(this.bastionMaxHp),
         vanguardHp: Math.ceil(this.vanguardHp),
@@ -4211,8 +4080,9 @@ export class LastBridgeEngine {
       squadCount: this.squadCount,
       weaponLabel: WEAPON_CONFIGS[this.weapon].label,
       progress,
-      bossHp: Math.max(0, Math.ceil(this.bossHp)),
-      bossMaxHp: Math.ceil(this.bossMaxHp),
+      bossHp: this.bossController.getHudState().hp,
+      bossMaxHp: this.bossController.getHudState().maxHp,
+      bossHudLabel: this.bossController.getHudState().label,
       energy: this.energy,
       maxEnergy: this.maxEnergy,
       vanguardHp:

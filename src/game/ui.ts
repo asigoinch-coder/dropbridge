@@ -28,6 +28,7 @@ import {
   TD_BUILD_CONFIGS,
   type AdminLaunchMode,
   type AdminLaunchRequest,
+  type BossArchetype,
   type HudSnapshot,
   type TdBuildKind,
   type UpgradeKey
@@ -119,6 +120,8 @@ export class GameUi {
   private adminModeSelect = document.getElementById('admin-mode') as HTMLSelectElement;
   private adminTdEntranceRow = document.getElementById('admin-td-entrance-row')!;
   private adminTdEntranceSelect = document.getElementById('admin-td-entrance') as HTMLSelectElement;
+  private adminBossTypeRow = document.getElementById('admin-boss-type-row')!;
+  private adminBossTypeSelect = document.getElementById('admin-boss-type') as HTMLSelectElement;
   private adminAutoLevelCheck = document.getElementById('admin-autolevel') as HTMLInputElement;
   private adminLevelPreview = document.getElementById('admin-level-preview')!;
   private adminLaunchBtn = document.getElementById('admin-launch-btn') as HTMLButtonElement;
@@ -457,6 +460,7 @@ export class GameUi {
       const cityIndex = Number(cStr) || 0;
       const mode = (this.adminModeSelect.value as AdminLaunchMode) || 'runner';
       const tdEntranceIndex = Number(this.adminTdEntranceSelect.value) || 0;
+      const bossArchetype = (this.adminBossTypeSelect.value as BossArchetype | 'auto') || 'auto';
       const autoLevel = this.adminAutoLevelCheck.checked;
 
       this.overlayAdmin.classList.add('hidden');
@@ -470,6 +474,7 @@ export class GameUi {
         cityIndex,
         mode,
         tdEntranceIndex,
+        bossArchetype,
         autoLevel
       });
     });
@@ -588,6 +593,7 @@ export class GameUi {
   private updateAdminPreview(): void {
     const mode = (this.adminModeSelect.value as AdminLaunchMode) || 'runner';
     this.adminTdEntranceRow.classList.toggle('hidden', mode !== 'capital_td');
+    this.adminBossTypeRow.classList.toggle('hidden', mode !== 'boss');
 
     if (!this.adminAutoLevelCheck.checked) {
       const m = this.lastSnapshot?.meta;
@@ -1140,7 +1146,7 @@ export class GameUi {
     this.spaceHud.classList.toggle('hidden', snapshot.status !== 'space_travel');
 
     if (inBoss) {
-      this.bossNameLabel.textContent = `🤖 JEFE: ${snapshot.cityName.toUpperCase()}`;
+      this.bossNameLabel.textContent = snapshot.bossHudLabel || `🤖 JEFE: ${snapshot.cityName.toUpperCase()}`;
       this.bossHpText.textContent = String(snapshot.bossHp);
       this.bossHpFill.style.width = `${Math.max(0, Math.min(100, (snapshot.bossHp / Math.max(1, snapshot.bossMaxHp)) * 100))}%`;
     }

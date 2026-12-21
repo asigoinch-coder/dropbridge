@@ -1,0 +1,1104 @@
+import * as THREE from 'three';
+import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './assets';
+import { SoundController } from './audio';
+import type { PlanetId } from './campaign';
+import { createContactShadow } from './meshes';
+import type { BossArchetype } from './types';
+import { VfxManager } from './vfx';
+
+export interface BossCallbacks {
+  onHitArea: (worldX: number, worldZ: number, radius: number, effectColor: number, toastPrefix?: string) => void;
+  onHitLane: (laneX: number, halfWidth: number, zMin: number, zMax: number, effectColor: number, toastPrefix?: string) => void;
+  onBossDefeated: () => void;
+  onToast: (msg: string) => void;
+  onTelemetryHit: () => void;
+}
+
+interface BiomeBossPalette {
+  primary: number;
+  glow: number;
+  hazard: number;
+  armor: number;
+  titleSuffix: string;
+}
+
+const BOSS_BIOME_PALETTE: Record<PlanetId, BiomeBossPalette> = {
+  valkar: {
+    primary: 0xef4444,
+    glow: 0xfacc15,
+    hazard: 0xff3b30,
+    armor: 0x27272a,
+    titleSuffix: 'ESCARLATA'
+  },
+  kryos: {
+    primary: 0x38bdf8,
+    glow: 0xe0f2fe,
+    hazard: 0x0ea5e9,
+    armor: 0x16324f,
+    titleSuffix: 'GLACIAL'
+  },
+  pyros: {
+    primary: 0xf97316,
+    glow: 0xfde047,
+    hazard: 0xff5500,
+    armor: 0x1c1412,
+    titleSuffix: 'ÍGNEO'
+  },
+  nexo: {
+    primary: 0xc026d3,
+    glow: 0x22d3ee,
+    hazard: 0xe879f9,
+    armor: 0x1e1b4b,
+    titleSuffix: 'CUÁNTICO'
+  }
+};
+
+export function getBossArchetypeIntro(
+  archetype: BossArchetype,
+  planetId: PlanetId,
+  cityName: string,
+  zoneLevel: number
+): { name: string; subtitle: string } {
+  const suffix = BOSS_BIOME_PALETTE[planetId].titleSuffix;
+  switch (archetype) {
+    case 'mortar':
+      return {
+        name: `ARTILLERO ${suffix}`,
+        subtitle: `MISILES ORBITALES · ¡ESQUIVA LOS IMPACTOS!`
+      };
+    case 'brawler':
+      return {
+        name: `DEMOLEDOR ${suffix}`,
+        subtitle: `PUÑOS RECTOS · ¡ROMPE SUS BRAZOS!`
+      };
+    case 'shielder':
+      return {
+        name: `BALUARTE ${suffix}`,
+        subtitle: `ESCUDO AEGIS · ¡ROMPE LAS BARRERAS!`
+      };
+    case 'sweeper':
+      return {
+        name: `RAYO PRISMA ${suffix}`,
+        subtitle: `LÁSER DE BARRIDO · ¡BUSCA COBERTURA!`
+      };
+    default:
+      return {
+        name: `CENTINELA ${suffix}`,
+        subtitle: `ASALTO PLASMA · ${cityName.toUpperCase()} NV.${zoneLevel}`
+      };
+  }
+}
+
+interface BossOrb {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  radius: number;
+  life: number;
+}
+
+interface MortarStrike {
+  rocket: THREE.Group;
+  reticle: THREE.Group;
+  fillDisc: THREE.Mesh;
+  startX: number;
+  startZ: number;
+  targetX: number;
+  targetZ: number;
+  elapsed: number;
+  duration: number;
+}
+
+interface BrawlerArm {
+  side: -1 | 1;
+  group: THREE.Group;
+  hpBarFill: THREE.Mesh;
+  laneWarn: THREE.Mesh;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  hitFlash: number;
+  baseOffsetX: number;
+  worldX: number;
+  state: 'idle' | 'windup' | 'punch' | 'recover';
+  stateTimer: number;
+  punchX: number;
+  punchZ: number;
+  didHit: boolean;
+}
+
+interface ShieldPanel {
+  mesh: THREE.Mesh;
+  angleOffset: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  hitFlash: number;
+  worldX: number;
+  worldZ: number;
+}
+
+export class BossEncounterController {
+  private readonly scene: THREE.Scene;
+  private readonly vfx: VfxManager;
+  private readonly sound: SoundController;
+  private readonly callbacks: BossCallbacks;
+
+  private worldGroup: THREE.Group | null = null;
+  private rig: AnimatedRig | null = null;
+  private torsoArmorRing: THREE.Mesh | null = null;
+  private emitterOrb: THREE.Mesh | null = null;
+  private laserBeam: THREE.Mesh | null = null;
+  private laserWarn: THREE.Mesh | null = null;
+
+  private orbs: BossOrb[] = [];
+  private mortars: MortarStrike[] = [];
+  private arms: BrawlerArm[] = [];
+  private shields: ShieldPanel[] = [];
+
+  private archetype: BossArchetype = 'striker';
+  private palette: BiomeBossPalette = BOSS_BIOME_PALETTE.valkar;
+  private zoneLevel = 1;
+  private cityName = '';
+  private baseScale = 0.9;
+
+  public bossX = 0;
+  public bossZ = -16.2;
+  public hp = 0;
+  public maxHp = 0;
+
+  private hitFlash = 0;
+  private attackTimer = 0.7;
+  private secondaryTimer = 1.6;
+  private staggerTimer = 0;
+  private deflectHintShown = false;
+  private shieldRechargeUsed = false;
+
+  // Sweeper laser state
+  private sweepState: 'idle' | 'charge' | 'sweep' = 'idle';
+  private sweepTimer = 0;
+  private sweepStartX = -3.4;
+  private sweepEndX = 2.0;
+  private sweepCurrentX = 0;
+  private sweepTickCd = 0;
+
+  constructor(
+    scene: THREE.Scene,
+    vfx: VfxManager,
+    sound: SoundController,
+    callbacks: BossCallbacks
+  ) {
+    this.scene = scene;
+    this.vfx = vfx;
+    this.sound = sound;
+    this.callbacks = callbacks;
+  }
+
+  public start(
+    planetId: PlanetId,
+    archetype: BossArchetype,
+    zoneLevel: number,
+    globalCity: number,
+    planetIdx: number,
+    cityName: string,
+    assets: LoadedAssets
+  ): void {
+    this.stop();
+
+    this.archetype = archetype;
+    this.palette = BOSS_BIOME_PALETTE[planetId];
+    this.zoneLevel = zoneLevel;
+    this.cityName = cityName;
+    this.baseScale = 0.85 + zoneLevel * 0.05;
+    this.bossX = 0;
+    this.bossZ = -16.2;
+    this.hitFlash = 0;
+    this.attackTimer = archetype === 'mortar' ? 0.5 : 0.75;
+    this.secondaryTimer = 1.45;
+    this.staggerTimer = 0;
+    this.deflectHintShown = false;
+    this.shieldRechargeUsed = false;
+    this.sweepState = 'idle';
+    this.sweepTimer = 0;
+    this.sweepTickCd = 0;
+
+    // Slight HP tuning per archetype so breakable parts feel rewarding, never sloggy
+    const rawHp = 1150 + zoneLevel * 950 + globalCity * 620 + planetIdx * 1650;
+    const hpMult =
+      archetype === 'brawler' ? 0.78 : archetype === 'shielder' ? 0.86 : 1.0;
+    this.maxHp = Math.round(rawHp * hpMult);
+    this.hp = this.maxHp;
+
+    const worldGroup = new THREE.Group();
+    this.worldGroup = worldGroup;
+
+    const rig = instantiateAnimatedRig(assets.boss, null, 'boss', planetId);
+    rig.root.userData.skipDispose = true;
+    rig.root.add(createContactShadow(1.65));
+    rig.root.scale.setScalar(this.baseScale);
+    rig.root.rotation.y = Math.PI;
+    rig.root.position.set(this.bossX, 0, this.bossZ);
+    worldGroup.add(rig.root);
+    this.rig = rig;
+
+    if (archetype === 'mortar') {
+      this.buildMortarPods(rig.modelWrapper);
+    } else if (archetype === 'brawler') {
+      this.buildBrawlerArms(worldGroup, rig.modelWrapper);
+    } else if (archetype === 'shielder') {
+      this.buildShieldPanels(worldGroup);
+    } else if (archetype === 'sweeper') {
+      this.buildSweeperCannon(worldGroup, rig.modelWrapper);
+    }
+
+    this.scene.add(worldGroup);
+  }
+
+  private buildMortarPods(attachTo: THREE.Group): void {
+    const podGroup = new THREE.Group();
+    podGroup.userData.disposableBossProp = true;
+    const armorMat = new THREE.MeshStandardMaterial({
+      color: this.palette.armor,
+      metalness: 0.78,
+      roughness: 0.34
+    });
+    const tubeMat = new THREE.MeshBasicMaterial({ color: this.palette.hazard });
+    for (const side of [-1, 1]) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 1.15), armorMat);
+      box.position.set(side * 1.45, 3.65, -0.15);
+      box.rotation.x = -0.32;
+      podGroup.add(box);
+      for (const tx of [-0.24, 0.24]) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 8), tubeMat);
+        ring.position.set(side * 1.45 + tx, 4.18, -0.32);
+        ring.rotation.x = -0.32;
+        podGroup.add(ring);
+      }
+    }
+    attachTo.add(podGroup);
+  }
+
+  private buildBrawlerArms(worldGroup: THREE.Group, attachTo: THREE.Group): void {
+    const armorMat = new THREE.MeshStandardMaterial({
+      color: this.palette.armor,
+      metalness: 0.78,
+      roughness: 0.3
+    });
+    const plateMat = new THREE.MeshStandardMaterial({
+      color: this.palette.primary,
+      emissive: this.palette.primary,
+      emissiveIntensity: 0.32,
+      metalness: 0.55,
+      roughness: 0.28
+    });
+    const glowMat = new THREE.MeshBasicMaterial({ color: this.palette.glow });
+
+    // Torso invulnerability ring while arms remain intact
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.15, 0.12, 8, 28),
+      new THREE.MeshBasicMaterial({ color: this.palette.glow, transparent: true, opacity: 0.72 })
+    );
+    ring.userData.disposableBossProp = true;
+    ring.position.set(0, 2.0, 0.2);
+    attachTo.add(ring);
+    this.torsoArmorRing = ring;
+
+    const armMaxHp = Math.round(this.maxHp * 0.44);
+    for (const side of [-1, 1] as Array<-1 | 1>) {
+      const armGroup = new THREE.Group();
+      const fist = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.4, 2.05), armorMat);
+      fist.position.set(0, 1.45, 0.35);
+      fist.castShadow = true;
+      const knuckle = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.72, 0.45), plateMat);
+      knuckle.position.set(0, 1.42, 1.32);
+      const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 1.5, 8), armorMat);
+      piston.rotation.x = Math.PI / 2;
+      piston.position.set(0, 1.45, -1.05);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), glowMat);
+      core.position.set(0, 2.25, 0.35);
+
+      // Overhead mini HP bar
+      const barBg = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5, 0.22),
+        new THREE.MeshBasicMaterial({ color: 0x090d16, side: THREE.DoubleSide })
+      );
+      barBg.position.set(0, 2.95, 0.5);
+      const barFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.42, 0.14),
+        new THREE.MeshBasicMaterial({ color: this.palette.glow, side: THREE.DoubleSide })
+      );
+      barFill.position.set(0, 2.95, 0.52);
+
+      armGroup.add(fist, knuckle, piston, core, barBg, barFill);
+      const offsetX = side * 2.55;
+      armGroup.position.set(this.bossX + offsetX, 0, this.bossZ + 1.0);
+      worldGroup.add(armGroup);
+
+      // Straight-lane punch danger corridor on the road
+      const laneWarn = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.05, 22),
+        new THREE.MeshBasicMaterial({
+          color: this.palette.hazard,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      laneWarn.rotation.x = -Math.PI / 2;
+      laneWarn.position.set(this.bossX + offsetX, 0.08, this.bossZ + 11.2);
+      worldGroup.add(laneWarn);
+
+      this.arms.push({
+        side,
+        group: armGroup,
+        hpBarFill: barFill,
+        laneWarn,
+        hp: armMaxHp,
+        maxHp: armMaxHp,
+        alive: true,
+        hitFlash: 0,
+        baseOffsetX: offsetX,
+        worldX: this.bossX + offsetX,
+        state: 'idle',
+        stateTimer: 0,
+        punchX: this.bossX + offsetX,
+        punchZ: this.bossZ + 1.0,
+        didHit: false
+      });
+    }
+  }
+
+  private buildShieldPanels(worldGroup: THREE.Group): void {
+    const count = this.zoneLevel >= 4 ? 4 : 3;
+    const panelHp = Math.round(this.maxHp * 0.24);
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: this.palette.glow,
+        emissive: this.palette.primary,
+        emissiveIntensity: 0.95,
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.15,
+        metalness: 0.5,
+        side: THREE.DoubleSide
+      });
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.95, 2.55, 0.22), mat);
+      const angle = ((i - (count - 1) / 2) * Math.PI) / (count + 0.6);
+      worldGroup.add(panel);
+      this.shields.push({
+        mesh: panel,
+        angleOffset: angle,
+        hp: panelHp,
+        maxHp: panelHp,
+        alive: true,
+        hitFlash: 0,
+        worldX: 0,
+        worldZ: this.bossZ + 2.8
+      });
+    }
+  }
+
+  private buildSweeperCannon(worldGroup: THREE.Group, attachTo: THREE.Group): void {
+    const emitterGroup = new THREE.Group();
+    emitterGroup.userData.disposableBossProp = true;
+    const mount = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.62, 1.1, 8),
+      new THREE.MeshStandardMaterial({ color: this.palette.armor, metalness: 0.82, roughness: 0.28 })
+    );
+    mount.position.set(0, 4.1, 0.15);
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 14, 12),
+      new THREE.MeshBasicMaterial({ color: this.palette.glow })
+    );
+    orb.position.set(0, 4.55, 0.4);
+    emitterGroup.add(mount, orb);
+    attachTo.add(emitterGroup);
+    this.emitterOrb = orb;
+
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.58, 25, 10),
+      new THREE.MeshBasicMaterial({
+        color: this.palette.primary,
+        transparent: true,
+        opacity: 0.88
+      })
+    );
+    beam.rotation.x = Math.PI / 2;
+    beam.visible = false;
+    worldGroup.add(beam);
+    this.laserBeam = beam;
+
+    const warn = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.48, 25),
+      new THREE.MeshBasicMaterial({
+        color: this.palette.hazard,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    warn.rotation.x = -Math.PI / 2;
+    warn.visible = false;
+    worldGroup.add(warn);
+    this.laserWarn = warn;
+  }
+
+  private spawnOrbFan(playerX: number, playerZ: number, count: number): void {
+    if (!this.worldGroup) return;
+    const speed = 15.0 + this.zoneLevel * 1.05;
+    const spreadStep = count >= 4 ? 0.22 : 0.24;
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) / 2) * spreadStep;
+      const aimDx = playerX - this.bossX;
+      const aimDz = playerZ - this.bossZ;
+      const baseAngle = Math.atan2(aimDx, Math.max(2, aimDz)) + spread;
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.35, 12, 10),
+        new THREE.MeshBasicMaterial({ color: this.palette.primary })
+      );
+      mesh.position.set(this.bossX, 1.4, this.bossZ + 1.5);
+      this.worldGroup.add(mesh);
+      this.orbs.push({
+        mesh,
+        x: this.bossX,
+        z: this.bossZ + 1.5,
+        vx: Math.sin(baseAngle) * speed,
+        vz: Math.cos(baseAngle) * speed,
+        radius: 1.08,
+        life: 2.3
+      });
+    }
+    this.vfx.spawnMuzzleFlash(this.bossX, 1.6, this.bossZ + 1.5, this.palette.primary);
+    this.sound.playBossHit();
+  }
+
+  private launchMortarBarrage(playerX: number, playerZ: number): void {
+    if (!this.worldGroup) return;
+    const count = this.zoneLevel >= 4 ? 4 : this.zoneLevel >= 2 ? 3 : 2;
+    const targets: number[] = [Math.max(-3.1, Math.min(3.1, playerX))];
+    const candidateLanes = [-3.0, -1.1, 1.1, 3.0];
+    for (const lane of candidateLanes) {
+      if (targets.length >= count) break;
+      if (targets.every((tx) => Math.abs(tx - lane) > 1.7)) {
+        targets.push(lane + (Math.random() - 0.5) * 0.45);
+      }
+    }
+
+    const armorMat = new THREE.MeshStandardMaterial({
+      color: this.palette.armor,
+      metalness: 0.72,
+      roughness: 0.34
+    });
+    const tipMat = new THREE.MeshBasicMaterial({ color: this.palette.hazard });
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+    targets.forEach((tx, idx) => {
+      const targetX = Math.max(-3.45, Math.min(3.45, tx));
+      const targetZ = playerZ + (idx % 2 === 0 ? 0.15 : -0.35);
+
+      const rocket = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.15, 8), armorMat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.48, 8), tipMat);
+      cone.position.y = 0.8;
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 6), flameMat);
+      flame.rotation.x = Math.PI;
+      flame.position.y = -0.85;
+      rocket.add(body, cone, flame);
+      const startX = this.bossX + (idx % 2 === 0 ? -1.4 : 1.4);
+      rocket.position.set(startX, 3.6, this.bossZ - 0.2);
+      this.worldGroup!.add(rocket);
+
+      // Ground impact reticle telegraph with growing fill disc
+      const reticle = new THREE.Group();
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(1.12, 1.38, 28),
+        new THREE.MeshBasicMaterial({
+          color: this.palette.hazard,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false
+        })
+      );
+      outer.rotation.x = -Math.PI / 2;
+      const fillDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(1.14, 24),
+        new THREE.MeshBasicMaterial({
+          color: this.palette.hazard,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false
+        })
+      );
+      fillDisc.rotation.x = -Math.PI / 2;
+      fillDisc.scale.setScalar(0.08);
+      reticle.add(outer, fillDisc);
+      reticle.position.set(targetX, 0.08, targetZ);
+      this.worldGroup!.add(reticle);
+
+      this.mortars.push({
+        rocket,
+        reticle,
+        fillDisc,
+        startX,
+        startZ: this.bossZ - 0.2,
+        targetX,
+        targetZ,
+        elapsed: -idx * 0.14,
+        duration: 1.28
+      });
+    });
+
+    this.vfx.spawnBurst(this.bossX, 3.9, this.bossZ, this.palette.glow, 14);
+    this.sound.playBarrelBreak();
+  }
+
+  public update(
+    dt: number,
+    playerX: number,
+    playerZ: number,
+    animClock: number,
+    isIntro: boolean
+  ): void {
+    if (!this.rig || !this.worldGroup) return;
+
+    this.rig.setMode('run');
+    this.rig.update(isIntro ? dt * 0.55 : dt);
+
+    if (this.hitFlash > 0) {
+      this.hitFlash -= dt;
+      this.rig.root.scale.setScalar(this.baseScale * 1.06);
+    } else {
+      this.rig.root.scale.setScalar(this.baseScale);
+    }
+
+    if (isIntro) {
+      this.updateShieldOrbit(animClock);
+      this.updateBrawlerArms(dt, true);
+      if (this.emitterOrb) {
+        this.emitterOrb.scale.setScalar(1 + Math.sin(animClock * 10) * 0.28);
+      }
+      return;
+    }
+
+    if (this.staggerTimer > 0) {
+      this.staggerTimer -= dt;
+      this.rig.root.rotation.z = Math.sin(animClock * 26) * 0.12;
+      return;
+    }
+    this.rig.root.rotation.z = 0;
+
+    // Lateral strafing (slower for heavy Mortar / Brawler)
+    const moveSpeed =
+      this.archetype === 'mortar'
+        ? 0.72 + this.zoneLevel * 0.08
+        : this.archetype === 'brawler'
+          ? 0.6 + this.zoneLevel * 0.08
+          : 1.15 + this.zoneLevel * 0.14;
+    const moveAmp = this.archetype === 'brawler' ? 1.15 : 2.05;
+    this.bossX = Math.sin(animClock * moveSpeed) * moveAmp;
+    this.rig.root.position.set(this.bossX, 0, this.bossZ);
+
+    // Archetype attack loops
+    if (this.archetype === 'striker') {
+      this.attackTimer -= dt;
+      if (this.attackTimer <= 0) {
+        this.attackTimer = Math.max(0.88, 1.32 - this.zoneLevel * 0.085);
+        this.spawnOrbFan(playerX, playerZ, this.zoneLevel >= 5 ? 4 : this.zoneLevel >= 3 ? 3 : 2);
+      }
+    } else if (this.archetype === 'mortar') {
+      this.attackTimer -= dt;
+      if (this.attackTimer <= 0) {
+        this.attackTimer = Math.max(1.85, 2.55 - this.zoneLevel * 0.12);
+        this.launchMortarBarrage(playerX, playerZ);
+      }
+      this.secondaryTimer -= dt;
+      if (this.secondaryTimer <= 0) {
+        this.secondaryTimer = 2.0;
+        this.spawnOrbFan(playerX, playerZ, 1);
+      }
+    } else if (this.archetype === 'brawler') {
+      this.updateBrawlerArms(dt, false);
+      const aliveArms = this.arms.filter((a) => a.alive);
+      if (this.torsoArmorRing) {
+        this.torsoArmorRing.visible = aliveArms.length > 0;
+        this.torsoArmorRing.rotation.z += dt * 1.4;
+      }
+      if (aliveArms.length > 0) {
+        const busy = aliveArms.some((a) => a.state !== 'idle');
+        if (!busy) {
+          this.attackTimer -= dt;
+          if (this.attackTimer <= 0) {
+            // Prefer the arm closer to playerX
+            aliveArms.sort((a, b) => Math.abs(a.worldX - playerX) - Math.abs(b.worldX - playerX));
+            const chosen = aliveArms[0];
+            chosen.state = 'windup';
+            chosen.stateTimer = 0.92;
+            chosen.punchX = Math.max(-3.3, Math.min(3.3, chosen.worldX));
+            chosen.punchZ = this.bossZ + 1.0;
+            chosen.didHit = false;
+            this.attackTimer = Math.max(0.85, 1.35 - this.zoneLevel * 0.08);
+            this.sound.playBossHit();
+          }
+        }
+      } else {
+        // Core exposed desperation fire
+        this.secondaryTimer -= dt;
+        if (this.secondaryTimer <= 0) {
+          this.secondaryTimer = Math.max(0.82, 1.15 - this.zoneLevel * 0.06);
+          this.spawnOrbFan(playerX, playerZ, 2);
+        }
+      }
+    } else if (this.archetype === 'shielder') {
+      this.updateShieldOrbit(animClock);
+      this.attackTimer -= dt;
+      if (this.attackTimer <= 0) {
+        this.attackTimer = Math.max(0.95, 1.42 - this.zoneLevel * 0.08);
+        this.spawnOrbFan(playerX, playerZ, this.zoneLevel >= 3 ? 3 : 2);
+      }
+    } else if (this.archetype === 'sweeper') {
+      this.updateSweeperLaser(dt, playerZ, animClock);
+      if (this.sweepState === 'idle') {
+        this.secondaryTimer -= dt;
+        if (this.secondaryTimer <= 0) {
+          this.secondaryTimer = 1.65;
+          this.spawnOrbFan(playerX, playerZ, 2);
+        }
+      }
+    }
+
+    this.updateOrbs(dt, playerZ);
+    this.updateMortars(dt);
+  }
+
+  private updateBrawlerArms(dt: number, isIntro: boolean): void {
+    for (const arm of this.arms) {
+      if (!arm.alive) continue;
+      const ratio = Math.max(0, arm.hp / Math.max(1, arm.maxHp));
+      arm.hpBarFill.scale.x = Math.max(0.01, ratio);
+      arm.hpBarFill.position.x = -(1 - ratio) * 0.71;
+
+      if (arm.hitFlash > 0) {
+        arm.hitFlash -= dt;
+        arm.group.scale.setScalar(1.08);
+      } else {
+        arm.group.scale.setScalar(1);
+      }
+
+      if (isIntro || arm.state === 'idle') {
+        arm.worldX = this.bossX + arm.baseOffsetX;
+        arm.punchZ = this.bossZ + 1.0 + Math.sin(performance.now() * 0.006 + arm.side) * 0.25;
+        arm.group.position.set(arm.worldX, 0, arm.punchZ);
+        (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = 0;
+        continue;
+      }
+
+      arm.stateTimer -= dt;
+      if (arm.state === 'windup') {
+        arm.worldX = arm.punchX;
+        arm.punchZ = this.bossZ - 0.8;
+        arm.group.position.set(arm.worldX, 0.12, arm.punchZ);
+        arm.laneWarn.position.set(arm.punchX, 0.08, this.bossZ + 11.2);
+        const pulse = 0.22 + Math.abs(Math.sin(arm.stateTimer * 18)) * 0.34;
+        (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = pulse;
+        if (arm.stateTimer <= 0) {
+          arm.state = 'punch';
+          arm.stateTimer = 0.36;
+          this.sound.playBarrelBreak();
+        }
+      } else if (arm.state === 'punch') {
+        arm.punchZ = Math.min(5.2, arm.punchZ + dt * 58);
+        arm.group.position.set(arm.punchX, 0, arm.punchZ);
+        (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = 0.52;
+        if (!arm.didHit && arm.punchZ >= 1.2) {
+          arm.didHit = true;
+          this.vfx.spawnImpactRing(arm.punchX, 1.0, 2.6, this.palette.hazard, 2.6);
+          this.callbacks.onHitLane(arm.punchX, 1.05, 1.4, 4.0, this.palette.hazard, '👊 ¡IMPACTO!');
+        }
+        if (arm.stateTimer <= 0) {
+          arm.state = 'recover';
+          arm.stateTimer = 0.52;
+        }
+      } else {
+        // 'recover': retract back to boss shoulder
+        const targetZ = this.bossZ + 1.0;
+        arm.punchZ += (targetZ - arm.punchZ) * Math.min(1, dt * 7);
+        arm.group.position.set(arm.punchX, 0, arm.punchZ);
+        (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = 0;
+        if (arm.stateTimer <= 0) {
+          arm.state = 'idle';
+        }
+      }
+    }
+  }
+
+  private updateShieldOrbit(animClock: number): void {
+    for (const s of this.shields) {
+      if (!s.alive) continue;
+      const sway = Math.sin(animClock * 1.15) * 0.24;
+      const a = s.angleOffset + sway;
+      const rad = 2.95;
+      s.worldX = this.bossX + Math.sin(a) * rad;
+      s.worldZ = this.bossZ + Math.cos(a) * rad;
+      s.mesh.position.set(s.worldX, 1.65, s.worldZ);
+      s.mesh.rotation.y = a;
+      if (s.hitFlash > 0) {
+        s.hitFlash -= 0.016;
+        s.mesh.scale.setScalar(1.06);
+      } else {
+        const hpRatio = Math.max(0.35, s.hp / Math.max(1, s.maxHp));
+        s.mesh.scale.set(1, hpRatio * 0.6 + 0.4, 1);
+        (s.mesh.material as THREE.MeshStandardMaterial).opacity = 0.35 + hpRatio * 0.45;
+      }
+    }
+  }
+
+  private updateSweeperLaser(dt: number, playerZ: number, animClock: number): void {
+    if (!this.laserBeam || !this.laserWarn || !this.emitterOrb) return;
+    const muzzleZ = this.bossZ + 0.4;
+    const muzzleY = 4.2;
+
+    if (this.sweepState === 'idle') {
+      this.laserBeam.visible = false;
+      this.laserWarn.visible = false;
+      this.emitterOrb.scale.setScalar(0.85 + Math.sin(animClock * 6) * 0.1);
+      this.attackTimer -= dt;
+      if (this.attackTimer <= 0) {
+        this.sweepState = 'charge';
+        this.sweepTimer = 0.95;
+        const fromLeft = Math.random() < 0.5;
+        // Sweeps ~65% of the road so the far opposite edge is always a clear safe zone
+        this.sweepStartX = fromLeft ? -3.65 : 3.65;
+        this.sweepEndX = fromLeft ? 1.55 : -1.55;
+        this.sweepCurrentX = this.sweepStartX;
+        this.sound.playBossHit();
+      }
+      return;
+    }
+
+    if (this.sweepState === 'charge') {
+      this.sweepTimer -= dt;
+      this.emitterOrb.scale.setScalar(1.25 + (1 - Math.max(0, this.sweepTimer) / 0.95) * 0.95);
+      this.laserBeam.visible = false;
+      this.laserWarn.visible = true;
+      this.laserWarn.position.set(this.sweepStartX, 0.1, (this.bossZ + playerZ + 4) * 0.5);
+      (this.laserWarn.material as THREE.MeshBasicMaterial).opacity =
+        0.35 + Math.abs(Math.sin(animClock * 24)) * 0.55;
+      if (this.sweepTimer <= 0) {
+        this.sweepState = 'sweep';
+        this.sweepTimer = 1.35;
+        this.sweepTickCd = 0;
+        this.sound.playBarrelBreak();
+      }
+      return;
+    }
+
+    // Active sweeping beam
+    this.sweepTimer -= dt;
+    const p = 1 - Math.max(0, this.sweepTimer) / 1.35;
+    this.sweepCurrentX = THREE.MathUtils.lerp(this.sweepStartX, this.sweepEndX, p);
+    this.laserWarn.visible = false;
+    this.laserBeam.visible = true;
+    const targetZ = playerZ + 3.5;
+    const midX = (this.bossX + this.sweepCurrentX) * 0.5;
+    const midY = (muzzleY + 0.95) * 0.5;
+    const midZ = (muzzleZ + targetZ) * 0.5;
+    this.laserBeam.position.set(midX, midY, midZ);
+    this.laserBeam.lookAt(this.sweepCurrentX, 0.95, targetZ);
+    this.laserBeam.rotateX(Math.PI / 2);
+
+    this.sweepTickCd -= dt;
+    if (this.sweepTickCd <= 0) {
+      this.sweepTickCd = 0.2;
+      this.callbacks.onHitLane(this.sweepCurrentX, 0.85, playerZ - 1.1, playerZ + 1.1, this.palette.primary, '⚡ ¡LÁSER!');
+    }
+    this.vfx.spawnImpactRing(this.sweepCurrentX, 0.45, playerZ, this.palette.glow, 1.3);
+
+    if (this.sweepTimer <= 0) {
+      this.sweepState = 'idle';
+      this.laserBeam.visible = false;
+      this.attackTimer = Math.max(1.45, 2.05 - this.zoneLevel * 0.1);
+    }
+  }
+
+  private updateOrbs(dt: number, playerZ: number): void {
+    for (let i = this.orbs.length - 1; i >= 0; i--) {
+      const orb = this.orbs[i];
+      orb.life -= dt;
+      orb.x += orb.vx * dt;
+      orb.z += orb.vz * dt;
+      orb.mesh.position.set(orb.x, 1.15, orb.z);
+      let remove = orb.life <= 0 || orb.z > playerZ + 6;
+      if (!remove && Math.abs(orb.z - playerZ) < 0.95) {
+        this.callbacks.onHitArea(orb.x, orb.z, orb.radius, this.palette.primary);
+        if (Math.abs(orb.z - playerZ) < 0.72) {
+          this.callbacks.onTelemetryHit();
+        }
+        remove = true;
+      }
+      if (remove) {
+        this.worldGroup?.remove(orb.mesh);
+        orb.mesh.geometry.dispose();
+        (orb.mesh.material as THREE.Material).dispose();
+        this.orbs.splice(i, 1);
+      }
+    }
+  }
+
+  private updateMortars(dt: number): void {
+    for (let i = this.mortars.length - 1; i >= 0; i--) {
+      const m = this.mortars[i];
+      m.elapsed += dt;
+      const t = m.elapsed / m.duration;
+      if (t < 0) {
+        m.rocket.visible = false;
+        m.reticle.visible = true;
+        continue;
+      }
+      m.rocket.visible = true;
+      const ct = Math.min(1, t);
+      const x = THREE.MathUtils.lerp(m.startX, m.targetX, ct);
+      const z = THREE.MathUtils.lerp(m.startZ, m.targetZ, ct);
+      // High ballistic arc shooting straight up into the sky and plunging onto the reticle
+      const y = 3.6 * (1 - ct) + Math.sin(ct * Math.PI) * 16.5;
+      m.rocket.position.set(x, y, z);
+      const pitch = Math.atan2(Math.cos(ct * Math.PI) * 16.5, 18);
+      m.rocket.rotation.x = ct < 0.5 ? 0.15 - pitch * 0.45 : Math.PI - 0.18;
+      m.fillDisc.scale.setScalar(0.08 + ct * 0.92);
+
+      if (t >= 1) {
+        this.vfx.spawnImpactRing(m.targetX, 0.45, m.targetZ, this.palette.hazard, 3.0);
+        this.vfx.spawnBurst(m.targetX, 0.8, m.targetZ, this.palette.glow, 18);
+        this.sound.playBarrelBreak();
+        this.callbacks.onHitArea(m.targetX, m.targetZ, 1.38, this.palette.hazard, '🚀 ¡IMPACTO!');
+        this.callbacks.onTelemetryHit();
+        this.worldGroup?.remove(m.rocket, m.reticle);
+        this.mortars.splice(i, 1);
+      }
+    }
+  }
+
+  public handleBulletHit(
+    bx: number,
+    bz: number,
+    damage: number,
+    hitIds: Set<number>
+  ): boolean {
+    if (!this.rig || this.hp <= 0) return false;
+
+    // 1. Shielder orbiting holographic barriers intercept bullets first
+    if (this.archetype === 'shielder') {
+      for (let i = 0; i < this.shields.length; i++) {
+        const s = this.shields[i];
+        if (!s.alive || hitIds.has(-200 - i)) continue;
+        if (Math.abs(bz - s.worldZ) < 0.95 && Math.abs(bx - s.worldX) < 1.12) {
+          hitIds.add(-200 - i);
+          s.hp -= damage;
+          s.hitFlash = 0.08;
+          this.vfx.spawnImpactRing(bx, 1.5, s.worldZ + 0.2, this.palette.glow, 1.25);
+          this.sound.playBarrelHit();
+          if (s.hp <= 0) {
+            s.alive = false;
+            s.mesh.visible = false;
+            this.vfx.spawnBurst(s.worldX, 1.6, s.worldZ, this.palette.glow, 18);
+            this.vfx.spawnImpactRing(s.worldX, 1.5, s.worldZ, this.palette.primary, 2.5);
+            this.callbacks.onToast('💥 ¡ESCUDO DESTRUIDO!');
+            this.sound.playBarrelBreak();
+          }
+          return true;
+        }
+      }
+    }
+
+    // 2. Brawler destructible arms must be broken before core takes damage
+    if (this.archetype === 'brawler') {
+      for (let i = 0; i < this.arms.length; i++) {
+        const arm = this.arms[i];
+        if (!arm.alive || hitIds.has(-300 - i)) continue;
+        if (Math.abs(bx - arm.worldX) < 1.28 && Math.abs(bz - arm.punchZ) < 1.95) {
+          hitIds.add(-300 - i);
+          arm.hp -= damage;
+          arm.hitFlash = 0.08;
+          this.vfx.spawnImpactRing(bx, 1.45, arm.punchZ + 0.6, this.palette.glow, 1.35);
+          this.sound.playBossHit();
+          if (arm.hp <= 0) {
+            arm.alive = false;
+            arm.group.visible = false;
+            (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = 0;
+            this.vfx.spawnBurst(arm.worldX, 1.4, arm.punchZ, this.palette.hazard, 22);
+            this.vfx.spawnImpactRing(arm.worldX, 1.4, arm.punchZ, this.palette.glow, 3.0);
+            this.sound.playBarrelBreak();
+            if (this.arms.every((a) => !a.alive)) {
+              this.staggerTimer = 0.75;
+              this.callbacks.onToast('⚡ ¡NÚCLEO EXPUESTO!');
+            } else {
+              this.callbacks.onToast('💥 ¡BRAZO DESTRUIDO!');
+            }
+          }
+          return true;
+        }
+      }
+
+      if (this.arms.some((a) => a.alive) && !hitIds.has(-999)) {
+        if (Math.abs(bx - this.bossX) < 1.7 && Math.abs(bz - this.bossZ) < 2.1) {
+          hitIds.add(-999);
+          this.vfx.spawnImpactRing(bx, 1.5, this.bossZ + 1.0, 0x94a3b8, 1.15);
+          this.sound.playBarrelHit();
+          if (!this.deflectHintShown) {
+            this.deflectHintShown = true;
+            this.callbacks.onToast('🛡️ ¡ROMPE LOS BRAZOS PRIMERO!');
+          }
+          return true;
+        }
+      }
+    }
+
+    // 3. Core boss hit
+    if (!hitIds.has(-999) && Math.abs(bx - this.bossX) < 2.15 && Math.abs(bz - this.bossZ) < 2.2) {
+      hitIds.add(-999);
+      this.hp = Math.max(0, this.hp - damage);
+      this.hitFlash = 0.08;
+      this.vfx.spawnImpactRing(bx, 1.4, this.bossZ + 0.8, 0xfacc15, 1.5);
+      this.sound.playBossHit();
+
+      // One-time Lv3+ Shielder recharge below 50% HP
+      if (
+        this.archetype === 'shielder' &&
+        this.zoneLevel >= 3 &&
+        !this.shieldRechargeUsed &&
+        this.hp > 0 &&
+        this.hp <= this.maxHp * 0.5 &&
+        this.shields.every((s) => !s.alive)
+      ) {
+        this.shieldRechargeUsed = true;
+        for (let i = 0; i < Math.min(2, this.shields.length); i++) {
+          const s = this.shields[i];
+          s.alive = true;
+          s.hp = Math.round(s.maxHp * 0.6);
+          s.mesh.visible = true;
+        }
+        this.callbacks.onToast('🔄 ¡ESCUDOS RECARGADOS!');
+        this.sound.playUpgrade();
+      }
+
+      if (this.hp <= 0) {
+        const deadBoss = this.rig;
+        this.rig = null;
+        this.vfx.spawnBurst(this.bossX, 1.8, this.bossZ, 0xfacc15, 28);
+        this.vfx.spawnTumble(deadBoss.root, 1.45);
+        this.callbacks.onBossDefeated();
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  public computeAutoplayTargetX(playerX: number, playerZ: number): number {
+    // Prefer aiming at an alive Brawler arm or exposed boss X
+    let aimX = this.bossX;
+    if (this.archetype === 'brawler') {
+      const aliveArm = this.arms.find((a) => a.alive);
+      if (aliveArm) aimX = aliveArm.worldX;
+    }
+    let bestX = playerX;
+    let bestScore = -1e9;
+    for (let cx = -3.6; cx <= 3.601; cx += 0.4) {
+      let score = 120 - Math.abs(cx - aimX) * 20 - Math.abs(cx - playerX) * 4;
+      for (const orb of this.orbs) {
+        if (orb.z > playerZ + 1.2 || orb.vz <= 0.1) continue;
+        const tHit = Math.max(0, (playerZ - orb.z) / orb.vz);
+        if (tHit > 1.25) continue;
+        const predX = orb.x + orb.vx * tHit;
+        if (Math.abs(cx - predX) < orb.radius + 0.9) {
+          score -= 1000 * Math.max(0.2, 1 - tHit / 1.25);
+        }
+      }
+      for (const m of this.mortars) {
+        if (Math.abs(cx - m.targetX) < 1.85) {
+          score -= 1400;
+        }
+      }
+      for (const arm of this.arms) {
+        if (arm.alive && arm.state !== 'idle' && Math.abs(cx - arm.punchX) < 1.6) {
+          score -= 1500;
+        }
+      }
+      if (this.sweepState !== 'idle') {
+        const threatX = this.sweepState === 'charge' ? this.sweepStartX : this.sweepCurrentX;
+        if (Math.abs(cx - threatX) < 1.55) {
+          score -= 1600;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = cx;
+      }
+    }
+    return bestX;
+  }
+
+  public getHudState(): {
+    hp: number;
+    maxHp: number;
+    label: string;
+    bossX: number;
+    bossZ: number;
+  } {
+    let suffix = '';
+    if (this.archetype === 'brawler') {
+      const left = this.arms.filter((a) => a.alive).length;
+      suffix = left > 0 ? ` · BRAZOS ${left}/${this.arms.length}` : ' · ¡EXPUESTO!';
+    } else if (this.archetype === 'shielder') {
+      const left = this.shields.filter((s) => s.alive).length;
+      suffix = ` · ESCUDOS ${left}/${this.shields.length}`;
+    } else if (this.archetype === 'mortar') {
+      suffix = ' · ARTILLERO';
+    } else if (this.archetype === 'sweeper') {
+      suffix = ' · LÁSER';
+    }
+    return {
+      hp: Math.max(0, Math.ceil(this.hp)),
+      maxHp: Math.ceil(this.maxHp),
+      label: `🤖 ${this.cityName.toUpperCase()}${suffix}`,
+      bossX: this.bossX,
+      bossZ: this.bossZ
+    };
+  }
+
+  public stop(): void {
+    if (this.worldGroup) {
+      const disposeRec = (obj: THREE.Object3D): void => {
+        if (obj.userData?.skipDispose && !obj.userData?.disposableBossProp) {
+          for (const child of obj.children) {
+            if (child.userData?.disposableBossProp) disposeRec(child);
+          }
+          return;
+        }
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material.dispose();
+        }
+        for (const child of obj.children) disposeRec(child);
+      };
+      disposeRec(this.worldGroup);
+      this.scene.remove(this.worldGroup);
+      this.worldGroup = null;
+    }
+    this.rig = null;
+    this.torsoArmorRing = null;
+    this.emitterOrb = null;
+    this.laserBeam = null;
+    this.laserWarn = null;
+    this.orbs = [];
+    this.mortars = [];
+    this.arms = [];
+    this.shields = [];
+  }
+}
