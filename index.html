@@ -576,6 +576,9 @@
                   <option value="defense">🛡️ Defensa de Zona (Carretera)</option>
                   <option value="capital_td">👑 Defensa Capital (Torres TD)</option>
                   <option value="space_travel">🚀 Viaje Espacial (Minijuego Nave)</option>
+                  <option value="landing_wilderness">🎬 Cinemática: Llegada (Yermo)</option>
+                  <option value="landing_camp">🎬 Cinemática: Aterrizaje (Campo Militar)</option>
+                  <option value="landing_capital">🎬 Cinemática: Aterrizaje (Capital)</option>
                 </select>
               </label>
 
@@ -663,6 +666,29 @@
             <button id="passive-collect-btn" type="button" class="secondary-btn">
               💰 RECOGER (+0 $)
             </button>
+          </div>
+        </div>
+
+        <div id="overlay-landing" class="landing-overlay hidden" role="button" tabindex="0" aria-label="Saltar cinemática de aterrizaje">
+          <div class="landing-bar landing-bar-top"></div>
+          <div class="landing-copy">
+            <span id="landing-stage-tag" class="landing-stage-tag">DESCENSO ORBITAL</span>
+            <h2 id="landing-planet-title" class="landing-planet-title">VALKAR-IV</h2>
+            <p id="landing-subtitle" class="landing-subtitle">Desembarco en territorio hostil</p>
+          </div>
+          <div class="landing-bar landing-bar-bottom">
+            <span class="landing-skip-hint">Toca para saltar ›</span>
+          </div>
+        </div>
+
+        <div id="boss-intro-card" class="boss-intro-card hidden" data-planet="valkar" aria-hidden="true">
+          <div class="boss-intro-stripes"></div>
+          <div class="boss-intro-ribbon boss-intro-ribbon-top"></div>
+          <div class="boss-intro-ribbon boss-intro-ribbon-bottom"></div>
+          <div class="boss-intro-stamp">⚠ AMENAZA DETECTADA</div>
+          <div class="boss-intro-content">
+            <div id="boss-intro-name" class="boss-intro-name">TITÁN ESCARLATA</div>
+            <div id="boss-intro-subtitle" class="boss-intro-subtitle">JEFE DE PUESTO ALFA · NV.1</div>
           </div>
         </div>
       </div>

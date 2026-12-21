@@ -1,3 +1,5 @@
+import type { LandingStage } from './types';
+
 export type PlanetId = 'valkar' | 'kryos' | 'pyros' | 'nexo';
 
 export interface PlanetBiome {
@@ -203,6 +205,16 @@ export function getPlanetConqueredZonesCount(
   conqueredCities: string[]
 ): number {
   return planet.regions.filter((z) => isZoneConquered(z, conqueredCities)).length;
+}
+
+export function getPlanetLandingStage(
+  planet: PlanetDef,
+  conqueredCities: string[],
+  defendedZones: string[]
+): LandingStage {
+  if (isPlanetConquered(planet, conqueredCities, defendedZones)) return 'capital';
+  if (getPlanetConqueredZonesCount(planet, conqueredCities) >= 1) return 'camp';
+  return 'wilderness';
 }
 
 const PASSIVE_ZONE_LEVEL_WEIGHT: Record<1 | 2 | 3 | 4 | 5, number> = {

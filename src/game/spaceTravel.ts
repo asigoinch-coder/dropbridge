@@ -36,6 +36,99 @@ export interface SpaceCallbacks {
   onToast: (msg: string) => void;
 }
 
+export interface DropshipRig {
+  group: THREE.Group;
+  thrusterFlames: THREE.Mesh[];
+  landingGear: THREE.Group;
+}
+
+export function createVanguardDropship(withLandingGear = false): DropshipRig {
+  const ship = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: 0x2563eb,
+    metalness: 0.68,
+    roughness: 0.28
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    metalness: 0.78,
+    roughness: 0.28
+  });
+  const darkArmorMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    metalness: 0.8,
+    roughness: 0.34
+  });
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.7,
+    metalness: 0.9,
+    roughness: 0.12
+  });
+
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.75, 6), hullMat);
+  body.rotation.x = -Math.PI / 2;
+  const cowling = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.45, 0.7), darkArmorMat);
+  cowling.position.set(0, 0.02, 0.85);
+  const finL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.58, 0.72), hullMat);
+  finL.position.set(-0.58, 0.35, 0.72);
+  finL.rotation.z = 0.24;
+  const finR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.58, 0.72), hullMat);
+  finR.position.set(0.58, 0.35, 0.72);
+  finR.rotation.z = -0.24;
+  const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 1.05), trimMat);
+  wingL.position.set(-0.95, -0.06, 0.35);
+  wingL.rotation.y = 0.32;
+  const wingR = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 1.05), trimMat);
+  wingR.position.set(0.95, -0.06, 0.35);
+  wingR.rotation.y = -0.32;
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), canopyMat);
+  canopy.scale.set(0.75, 0.62, 1.65);
+  canopy.position.set(0, 0.34, -0.15);
+
+  const thrusterFlames: THREE.Mesh[] = [];
+  const nozzleRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  for (const tx of [-0.52, 0.52]) {
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 1.05, 8), darkArmorMat);
+    pod.rotation.x = Math.PI / 2;
+    pod.position.set(tx, -0.04, 0.78);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.045, 6, 14), nozzleRingMat);
+    ring.position.set(tx, -0.04, 1.28);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.19, 1.05, 8),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    flame.rotation.x = Math.PI / 2;
+    flame.position.set(tx, -0.04, 1.78);
+    ship.add(pod, ring, flame);
+    thrusterFlames.push(flame);
+  }
+
+  const landingGear = new THREE.Group();
+  landingGear.visible = withLandingGear;
+  if (withLandingGear) {
+    const strutGeo = new THREE.CylinderGeometry(0.05, 0.065, 0.48, 6);
+    const padGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.07, 8);
+    const gearCoords: Array<[number, number, number, number]> = [
+      [0, -0.72, 0, 0],
+      [-0.6, 0.48, 0.16, -0.1],
+      [0.6, 0.48, -0.16, -0.1]
+    ];
+    for (const [gx, gz, rz, rx] of gearCoords) {
+      const strut = new THREE.Mesh(strutGeo, darkArmorMat);
+      strut.position.set(gx, -0.34, gz);
+      strut.rotation.set(rx, 0, rz);
+      const pad = new THREE.Mesh(padGeo, trimMat);
+      pad.position.set(gx * 1.08, -0.56, gz);
+      landingGear.add(strut, pad);
+    }
+  }
+
+  ship.add(body, cowling, finL, finR, wingL, wingR, canopy, landingGear);
+  return { group: ship, thrusterFlames, landingGear };
+}
+
 export class SpaceTravelController {
   private readonly scene: THREE.Scene;
   private readonly vfx: VfxManager;
@@ -189,72 +282,11 @@ export class SpaceTravelController {
     this.planetMesh = pGroup;
 
     // 3D Vanguard Dropship Starfighter
-    const ship = new THREE.Group();
-    ship.position.set(0, 0.7, 5.4);
-    const hullMat = new THREE.MeshStandardMaterial({
-      color: 0x2563eb,
-      metalness: 0.68,
-      roughness: 0.28
-    });
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: 0x94a3b8,
-      metalness: 0.78,
-      roughness: 0.28
-    });
-    const darkArmorMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      metalness: 0.8,
-      roughness: 0.34
-    });
-    const canopyMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.7,
-      metalness: 0.9,
-      roughness: 0.12
-    });
-
-    const body = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.75, 6), hullMat);
-    body.rotation.x = -Math.PI / 2;
-    const cowling = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.45, 0.7), darkArmorMat);
-    cowling.position.set(0, 0.02, 0.85);
-    const finL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.58, 0.72), hullMat);
-    finL.position.set(-0.58, 0.35, 0.72);
-    finL.rotation.z = 0.24;
-    const finR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.58, 0.72), hullMat);
-    finR.position.set(0.58, 0.35, 0.72);
-    finR.rotation.z = -0.24;
-    const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 1.05), trimMat);
-    wingL.position.set(-0.95, -0.06, 0.35);
-    wingL.rotation.y = 0.32;
-    const wingR = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 1.05), trimMat);
-    wingR.position.set(0.95, -0.06, 0.35);
-    wingR.rotation.y = -0.32;
-    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), canopyMat);
-    canopy.scale.set(0.75, 0.62, 1.65);
-    canopy.position.set(0, 0.34, -0.15);
-
-    this.thrusterFlames = [];
-    const nozzleRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    for (const tx of [-0.52, 0.52]) {
-      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 1.05, 8), darkArmorMat);
-      pod.rotation.x = Math.PI / 2;
-      pod.position.set(tx, -0.04, 0.78);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.045, 6, 14), nozzleRingMat);
-      ring.position.set(tx, -0.04, 1.28);
-      const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.19, 1.05, 8),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-      );
-      flame.rotation.x = Math.PI / 2;
-      flame.position.set(tx, -0.04, 1.78);
-      ship.add(pod, ring, flame);
-      this.thrusterFlames.push(flame);
-    }
-
-    ship.add(body, cowling, finL, finR, wingL, wingR, canopy);
-    group.add(ship);
-    this.shipGroup = ship;
+    const rig = createVanguardDropship(false);
+    rig.group.position.set(0, 0.7, 5.4);
+    this.thrusterFlames = rig.thrusterFlames;
+    group.add(rig.group);
+    this.shipGroup = rig.group;
 
     this.scene.add(group);
     this.root = group;

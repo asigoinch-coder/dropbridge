@@ -113,7 +113,7 @@ export function createContactShadow(radius: number): THREE.Mesh {
 export interface EnvironmentRig {
   group: THREE.Group;
   applyBiome: (biome: PlanetBiome) => void;
-  setMode: (mode: 'runner' | 'siege' | 'defense' | 'td' | 'space', isCitadel?: boolean) => void;
+  setMode: (mode: 'runner' | 'siege' | 'defense' | 'td' | 'space' | 'landing', isCitadel?: boolean) => void;
   dispose: () => void;
   updateScroll: (distanceDelta: number) => void;
   updateAmbient: (dt: number) => void;
@@ -790,7 +790,7 @@ export function createEnvironment(
   scene.fog = new THREE.Fog(0xe6be8a, 42, 94);
 
   let activeBiome: PlanetBiome | null = null;
-  let activeMode: 'runner' | 'siege' | 'defense' | 'td' | 'space' = 'runner';
+  let activeMode: 'runner' | 'siege' | 'defense' | 'td' | 'space' | 'landing' = 'runner';
   let activeIsCitadel = false;
   let activeFloorTex = sandTex;
   let activeRoadTex = asphaltTex;
@@ -946,7 +946,7 @@ export function createEnvironment(
       return;
     }
 
-    if (activeMode === 'runner') {
+    if (activeMode === 'runner' || activeMode === 'landing') {
       scene.background = new THREE.Color(fogCol);
       scene.fog =
         planetId === 'kryos'
@@ -1018,7 +1018,7 @@ export function createEnvironment(
       applyPlanetMaterials(biome.id);
       syncAtmosphere();
     },
-    setMode(mode: 'runner' | 'siege' | 'defense' | 'td' | 'space', isCitadel = false) {
+    setMode(mode: 'runner' | 'siege' | 'defense' | 'td' | 'space' | 'landing', isCitadel = false) {
       activeMode = mode;
       activeIsCitadel = isCitadel;
       sand.visible = mode !== 'space' && mode !== 'td';

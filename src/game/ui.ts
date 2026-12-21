@@ -60,6 +60,7 @@ export interface UiHandlers {
   onAdminSimulatePassiveHour: () => void;
   onAdminRestoreBackup: () => void;
   onCollectPassiveCoins: (multiplier: 1 | 3) => void;
+  onSkipLanding: () => void;
 }
 
 export class GameUi {
@@ -136,6 +137,14 @@ export class GameUi {
   private passiveAmountVal = document.getElementById('passive-amount-val')!;
   private passiveCollectBtn = document.getElementById('passive-collect-btn') as HTMLButtonElement;
   private passiveCollectX3Btn = document.getElementById('passive-collect-x3-btn') as HTMLButtonElement;
+  private overlayLanding = document.getElementById('overlay-landing')!;
+  private landingStageTag = document.getElementById('landing-stage-tag')!;
+  private landingPlanetTitle = document.getElementById('landing-planet-title')!;
+  private landingSubtitle = document.getElementById('landing-subtitle')!;
+  private bossIntroCard = document.getElementById('boss-intro-card')!;
+  private bossIntroName = document.getElementById('boss-intro-name')!;
+  private bossIntroSubtitle = document.getElementById('boss-intro-subtitle')!;
+  private lastBossIntroActive = false;
   private resetBtn = document.getElementById('reset-btn') as HTMLButtonElement;
   private damageFlash = document.getElementById('damage-flash')!;
 
@@ -409,6 +418,7 @@ export class GameUi {
       });
     }
     this.tdSkipPrepBtn.addEventListener('click', handlers.onSkipTdPrep);
+    this.overlayLanding.addEventListener('click', handlers.onSkipLanding);
 
     // Populate Admin Mode planet dropdown & wire events
     this.adminPlanetSelect.innerHTML = '';
@@ -977,6 +987,7 @@ export class GameUi {
       this.galaxyTargetPlanetIdx = Math.min(CAMPAIGN_PLANETS.length - 1, snapshot.planetIndex + 1);
     }
     const inMenu = snapshot.status === 'menu';
+    const inLanding = snapshot.status === 'landing';
     const inBoss = snapshot.status === 'boss';
     const inSiege = snapshot.status === 'siege';
     const inCapitalTd =
@@ -998,13 +1009,42 @@ export class GameUi {
     const inTactical = snapshot.status === 'siege' || snapshot.status === 'defense';
 
     this.stageEl.classList.toggle('in-menu', inMenu);
+    this.stageEl.classList.toggle('in-landing', inLanding);
+    this.stageEl.classList.toggle('in-boss-intro', snapshot.bossIntroActive);
     this.stageEl.classList.toggle('in-siege', inSiege);
     this.stageEl.classList.toggle('in-defense', inDefense);
     this.stageEl.classList.toggle('in-td', snapshot.status === 'capital_td');
     this.stageEl.classList.toggle('is-citadel', !inMenu && (snapshot.isCitadel || inDefense));
 
     this.mapScreen.classList.toggle('hidden', !inMenu);
-    this.hudEl.classList.toggle('hidden', inMenu);
+    this.hudEl.classList.toggle('hidden', inMenu || inLanding);
+    this.overlayLanding.classList.toggle('hidden', !inLanding);
+    if (inLanding) {
+      const stageMeta =
+        snapshot.landingStage === 'capital'
+          ? { tag: '👑 ESPACIOPUERTO CAPITAL', sub: 'Planeta bajo tu mando · Aterrizaje imperial' }
+          : snapshot.landingStage === 'camp'
+            ? { tag: '⛺ CAMPO MILITAR', sub: 'Campamento táctico desplegado · Sector asegurado' }
+            : { tag: '🚀 DESCENSO ORBITAL', sub: 'Territorio desconocido · Sin instalaciones' };
+      this.overlayLanding.dataset.stage = snapshot.landingStage;
+      this.landingStageTag.textContent = stageMeta.tag;
+      this.landingPlanetTitle.textContent = snapshot.planetName.toUpperCase();
+      this.landingSubtitle.textContent = stageMeta.sub;
+    }
+    if (snapshot.bossIntroActive) {
+      this.bossIntroCard.dataset.planet = snapshot.bossIntroPlanetId;
+      this.bossIntroName.textContent = snapshot.bossIntroName;
+      this.bossIntroSubtitle.textContent = snapshot.bossIntroSubtitle;
+      if (!this.lastBossIntroActive) {
+        this.bossIntroCard.classList.remove('hidden', 'play');
+        void this.bossIntroCard.offsetWidth;
+        this.bossIntroCard.classList.add('play');
+      }
+    } else if (this.lastBossIntroActive || !this.bossIntroCard.classList.contains('hidden')) {
+      this.bossIntroCard.classList.add('hidden');
+      this.bossIntroCard.classList.remove('play');
+    }
+    this.lastBossIntroActive = snapshot.bossIntroActive;
     if (!inMenu) {
       this.globeView.setVisible(false);
       this.zoneMapView.setVisible(false);

@@ -1684,3 +1684,314 @@ body,
 .hidden {
   display: none !important;
 }
+
+/* --- Planet Landing Cinematic Overlay --- */
+.landing-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.landing-bar {
+  width: 100%;
+  background: linear-gradient(180deg, rgba(2, 6, 23, 0.94) 0%, rgba(2, 6, 23, 0.65) 100%);
+  animation: landingBarIn 0.35s ease-out both;
+}
+
+.landing-bar-top {
+  height: 54px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.landing-bar-bottom {
+  height: 62px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+  background: linear-gradient(0deg, rgba(2, 6, 23, 0.94) 0%, rgba(2, 6, 23, 0.68) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 18px;
+}
+
+.landing-copy {
+  margin-top: auto;
+  margin-bottom: 18px;
+  padding: 0 20px;
+  text-align: left;
+  animation: landingTextIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.landing-stage-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(245, 158, 11, 0.72);
+  color: #fde68a;
+  margin-bottom: 6px;
+}
+
+#game-stage.in-landing #hud,
+#game-stage.in-landing #toast-banner,
+#game-stage.in-landing #mute-btn,
+#game-stage.in-landing #ingame-admin-btn,
+#game-stage.in-boss-intro #hud,
+#game-stage.in-boss-intro #toast-banner,
+#game-stage.in-boss-intro #mute-btn,
+#game-stage.in-boss-intro #ingame-admin-btn {
+  display: none !important;
+}
+
+.landing-overlay[data-stage='camp'] .landing-stage-tag {
+  border-color: rgba(74, 222, 128, 0.85);
+  background: rgba(20, 48, 30, 0.88);
+  color: #bbf7d0;
+}
+
+.landing-overlay[data-stage='capital'] .landing-stage-tag {
+  border-color: rgba(250, 204, 21, 0.92);
+  background: rgba(113, 63, 18, 0.78);
+  color: #fef08a;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.35);
+}
+
+.landing-planet-title {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.82);
+}
+
+.landing-subtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+.landing-skip-hint {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgba(226, 232, 240, 0.78);
+}
+
+@keyframes landingBarIn {
+  from {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes landingTextIn {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* --- Boss Presentation Card (xXx style, 1.0s) --- */
+.boss-intro-card {
+  --boss-accent: #ef4444;
+  --boss-accent-2: #facc15;
+  position: absolute;
+  inset: 0;
+  z-index: 31;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: 16%;
+  background: radial-gradient(
+    ellipse 64% 48% at 50% 44%,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.14) 55%,
+    rgba(2, 6, 23, 0.88) 100%
+  );
+}
+
+.boss-intro-card[data-planet='kryos'] {
+  --boss-accent: #0ea5e9;
+  --boss-accent-2: #e0f2fe;
+}
+
+.boss-intro-card[data-planet='pyros'] {
+  --boss-accent: #f97316;
+  --boss-accent-2: #fde047;
+}
+
+.boss-intro-card[data-planet='nexo'] {
+  --boss-accent: #c026d3;
+  --boss-accent-2: #22d3ee;
+}
+
+.boss-intro-stripes {
+  position: absolute;
+  inset: -40%;
+  background: repeating-linear-gradient(
+    -24deg,
+    transparent 0 26px,
+    color-mix(in srgb, var(--boss-accent) 26%, transparent) 26px 40px,
+    transparent 40px 66px
+  );
+  -webkit-mask-image: radial-gradient(ellipse 46% 36% at 50% 44%, transparent 32%, black 88%);
+  mask-image: radial-gradient(ellipse 46% 36% at 50% 44%, transparent 32%, black 88%);
+  opacity: 0.92;
+}
+
+.boss-intro-ribbon {
+  position: absolute;
+  left: -12%;
+  width: 124%;
+  transform: rotate(-7deg);
+  pointer-events: none;
+}
+
+.boss-intro-ribbon-top {
+  top: 10%;
+  height: 18px;
+  background: linear-gradient(90deg, transparent, var(--boss-accent), var(--boss-accent-2), transparent);
+  box-shadow: 0 0 24px var(--boss-accent);
+}
+
+.boss-intro-ribbon-bottom {
+  bottom: 12%;
+  height: 92px;
+  background: linear-gradient(90deg, rgba(2, 6, 23, 0.94) 0%, color-mix(in srgb, var(--boss-accent) 42%, rgba(2, 6, 23, 0.9)) 50%, rgba(2, 6, 23, 0.94) 100%);
+  border-top: 3px solid var(--boss-accent-2);
+  border-bottom: 3px solid var(--boss-accent);
+}
+
+.boss-intro-stamp {
+  position: absolute;
+  top: 13%;
+  left: 16px;
+  transform: rotate(-7deg);
+  background: var(--boss-accent);
+  color: #020617;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  padding: 4px 10px;
+  box-shadow: 4px 4px 0 #020617;
+}
+
+.boss-intro-content {
+  position: relative;
+  z-index: 2;
+  padding: 0 18px;
+  transform: rotate(-7deg) skewX(-6deg);
+  text-align: center;
+}
+
+.boss-intro-name {
+  font-size: 38px;
+  line-height: 0.96;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+  text-transform: uppercase;
+  text-shadow:
+    -3px 2px 0 var(--boss-accent),
+    3px -2px 0 var(--boss-accent-2),
+    0 10px 24px rgba(0, 0, 0, 0.95);
+}
+
+.boss-intro-subtitle {
+  margin-top: 8px;
+  display: inline-block;
+  padding: 3px 10px;
+  background: rgba(2, 6, 23, 0.88);
+  border-left: 3px solid var(--boss-accent-2);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--boss-accent-2);
+}
+
+.boss-intro-card.play {
+  animation: bossCardLife 1.0s ease-out both;
+}
+
+.boss-intro-card.play .boss-intro-stripes {
+  animation: bossStripeSlide 1.0s linear both;
+}
+
+.boss-intro-card.play .boss-intro-ribbon-top {
+  animation: bossRibbonL 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.boss-intro-card.play .boss-intro-ribbon-bottom {
+  animation: bossRibbonR 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.boss-intro-card.play .boss-intro-name {
+  animation: bossNameSlam 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.boss-intro-card.play .boss-intro-stamp {
+  animation: bossStampPop 0.32s ease-out 0.08s both;
+}
+
+@keyframes bossCardLife {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes bossStripeSlide {
+  from { transform: translateX(-48px); }
+  to { transform: translateX(48px); }
+}
+
+@keyframes bossRibbonL {
+  from { transform: translateX(-110%) rotate(-7deg); }
+  to { transform: translateX(0) rotate(-7deg); }
+}
+
+@keyframes bossRibbonR {
+  from { transform: translateX(110%) rotate(-7deg); }
+  to { transform: translateX(0) rotate(-7deg); }
+}
+
+@keyframes bossNameSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.75) translateX(-18px);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.95) translateX(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateX(0);
+  }
+}
+
+@keyframes bossStampPop {
+  0% { opacity: 0; transform: rotate(-7deg) scale(1.6); }
+  100% { opacity: 1; transform: rotate(-7deg) scale(1); }
+}

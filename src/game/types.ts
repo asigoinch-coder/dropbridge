@@ -91,6 +91,7 @@ export interface LevelDefinition {
 
 export type GameStatus =
   | 'menu'
+  | 'landing'
   | 'playing'
   | 'boss'
   | 'transition'
@@ -100,6 +101,8 @@ export type GameStatus =
   | 'space_travel'
   | 'victory'
   | 'gameover';
+
+export type LandingStage = 'wilderness' | 'camp' | 'capital';
 
 export type TdBuildKind = 'barricade' | 'gatling' | 'cryo' | 'mortar';
 
@@ -150,7 +153,10 @@ export type AdminLaunchMode =
   | 'siege'
   | 'defense'
   | 'capital_td'
-  | 'space_travel';
+  | 'space_travel'
+  | 'landing_wilderness'
+  | 'landing_camp'
+  | 'landing_capital';
 
 export interface AdminLaunchRequest {
   planetIndex: number;
@@ -246,6 +252,11 @@ export interface HudSnapshot {
   passiveElapsedSec: number;
   passivePopupNonce: number;
   planetPendingCoins: number[];
+  landingStage: LandingStage;
+  bossIntroActive: boolean;
+  bossIntroName: string;
+  bossIntroSubtitle: string;
+  bossIntroPlanetId: PlanetId;
 }
 
 export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
