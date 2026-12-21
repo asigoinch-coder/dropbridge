@@ -1952,9 +1952,7 @@ export class LastBridgeEngine {
 
   public skipPlanetLanding(): void {
     if (this.status === 'intro_comic') {
-      if (this.introComicTimer >= 0.4) {
-        this.finishIntroComic();
-      }
+      this.finishIntroComic();
     } else if (this.status === 'landing') {
       this.planetLanding.skip();
     } else if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && this.transitionTimer >= 0.45) {

@@ -1,3 +1,7 @@
+import comicPanel1 from '../assets/intro/panel_1.jpg';
+import comicPanel2 from '../assets/intro/panel_2.jpg';
+import comicPanel3 from '../assets/intro/panel_3.jpg';
+import comicPanel4 from '../assets/intro/panel_4.jpg';
 import {
   CAMPAIGN_PLANETS,
   getLowerLevelZonesProgress,
@@ -426,7 +430,11 @@ export class GameUi {
     }
     this.tdSkipPrepBtn.addEventListener('click', handlers.onSkipTdPrep);
     this.overlayLanding.addEventListener('click', handlers.onSkipLanding);
-    this.overlayIntroComic.addEventListener('click', handlers.onSkipLanding);
+    const comicPanels = [comicPanel1, comicPanel2, comicPanel3, comicPanel4];
+    for (const img of Array.from(this.overlayIntroComic.querySelectorAll<HTMLImageElement>('[data-comic-img]'))) {
+      const idx = Number(img.dataset.comicImg);
+      if (comicPanels[idx]) img.src = comicPanels[idx];
+    }
     this.introComicSkipBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       handlers.onSkipLanding();
