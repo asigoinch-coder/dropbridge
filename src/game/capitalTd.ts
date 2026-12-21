@@ -1024,6 +1024,14 @@ export class CapitalTowerDefenseController {
   public kills = 0;
   public entranceIndex = 0;
   public entranceName = CITY_ENTRANCES[0].name;
+  public introActive = false;
+
+  private introElapsed = 0;
+  private readonly introDuration = 4.6;
+  private introHordeGroup: THREE.Group | null = null;
+  private introUnits: Array<{ rig: AnimatedRig; speed: number }> = [];
+  private introFlareTimer = 0;
+  private introDrumPlayed = false;
 
   private waveQueue: WaveQueueItem[] = [];
   private spawnTimer = 0;
@@ -1044,7 +1052,8 @@ export class CapitalTowerDefenseController {
     zoneLevel: number,
     meta: MetaUpgrades,
     assets: LoadedAssets,
-    startEntranceIdx?: number
+    startEntranceIdx?: number,
+    playWarIntro = false
   ): void {
     this.stop();
     this.planet = planet;
@@ -1069,7 +1078,79 @@ export class CapitalTowerDefenseController {
 
     this.buildArena(planet, CITY_ENTRANCES[this.entranceIndex]);
     this.queueWave(1, CITY_ENTRANCES[this.entranceIndex]);
+
+    if (playWarIntro) {
+      this.buildWarIntroHorde(planet);
+      this.introActive = true;
+      this.introElapsed = 0;
+      this.introFlareTimer = 0.2;
+      this.introDrumPlayed = false;
+      this.sound.playWarTrumpet(true);
+    }
+
     this.callbacks.onToast(`🚪 ¡DEFIENDE ${this.entranceName.toUpperCase()} — ${planet.name.toUpperCase()}!`);
+    this.callbacks.onHudDirty();
+  }
+
+  private buildWarIntroHorde(planet: PlanetDef): void {
+    if (!this.root || !this.assets) return;
+    const horde = new THREE.Group();
+    horde.userData.skipDispose = true;
+    this.introUnits = [];
+
+    // 4 towering mechs leading 14 invading droids marching south from the horizon
+    const mechSpots: Array<[number, number]> = [
+      [-6.5, -24.5],
+      [-2.1, -22.2],
+      [2.2, -23.0],
+      [6.8, -25.2]
+    ];
+    for (const [mx, mz] of mechSpots) {
+      const rig = instantiateAnimatedRig(this.assets.boss, null, 'boss', planet.id);
+      rig.root.add(createContactShadow(1.3));
+      rig.root.scale.setScalar(0.72);
+      rig.root.rotation.y = Math.PI;
+      rig.root.position.set(mx, 0, mz);
+      rig.setMode('run');
+      horde.add(rig.root);
+      this.introUnits.push({ rig, speed: 1.9 + Math.random() * 0.45 });
+    }
+
+    for (let i = 0; i < 14; i++) {
+      const row = Math.floor(i / 5);
+      const col = i % 5;
+      const dx = (col - 2) * 4.4 + (row % 2 === 0 ? -0.9 : 0.9);
+      const dz = -19.5 - row * 3.8 - Math.random() * 1.6;
+      const rig = instantiateAnimatedRig(this.assets.droid, null, 'enemy', planet.id);
+      rig.root.add(createContactShadow(0.45));
+      rig.root.scale.setScalar(1.08);
+      rig.root.rotation.y = Math.PI;
+      rig.root.position.set(dx, 0, dz);
+      rig.setMode('run');
+      horde.add(rig.root);
+      this.introUnits.push({ rig, speed: 2.3 + Math.random() * 0.65 });
+    }
+
+    this.root.add(horde);
+    this.introHordeGroup = horde;
+  }
+
+  public skipIntro(camera?: THREE.PerspectiveCamera): void {
+    if (!this.introActive) return;
+    this.finishIntro(camera);
+  }
+
+  private finishIntro(camera?: THREE.PerspectiveCamera): void {
+    this.introActive = false;
+    if (this.introHordeGroup && this.root) {
+      this.root.remove(this.introHordeGroup);
+    }
+    this.introHordeGroup = null;
+    this.introUnits = [];
+    if (camera) {
+      camera.position.set(0, 35.5, 11.5);
+      camera.lookAt(0, 0, -0.5);
+    }
     this.callbacks.onHudDirty();
   }
 
@@ -1097,7 +1178,7 @@ export class CapitalTowerDefenseController {
       floorMat.emissiveMap = floorTex.emissiveMap;
       floorMat.emissiveIntensity = 0.85;
     }
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(54, 54), floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(76, 76), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     group.add(floor);
@@ -1564,7 +1645,7 @@ export class CapitalTowerDefenseController {
     this.callbacks.onHudDirty();
   }
 
-  public update(dt: number, isAutoplay: boolean): void {
+  public update(dt: number, isAutoplay: boolean, camera?: THREE.PerspectiveCamera): void {
     if (!this.active || !this.root) return;
     this.gateVisual?.update(dt);
     this.decorTime += dt;
@@ -1576,6 +1657,63 @@ export class CapitalTowerDefenseController {
         const s = 0.9 + Math.sin(this.decorTime * 3.1 + item.phase) * 0.12;
         item.obj.scale.set(s, 1, s);
       }
+    }
+
+    if (this.introActive) {
+      this.introElapsed += dt;
+      for (const u of this.introUnits) {
+        u.rig.update(dt * 1.15);
+        u.rig.root.position.z += u.speed * dt;
+      }
+      this.introFlareTimer -= dt;
+      if (this.introFlareTimer <= 0) {
+        this.introFlareTimer = 0.55;
+        const fx = (Math.random() - 0.5) * 20;
+        const fz = -20 - Math.random() * 10;
+        this.vfx.spawnBurst(fx, 4.5, fz, this.planet?.biome.accentColor ?? 0xef4444, 14);
+        this.vfx.spawnImpactRing(fx, 3.8, fz, 0xef4444, 4.2);
+      }
+      if (!this.introDrumPlayed && this.introElapsed >= 1.6) {
+        this.introDrumPlayed = true;
+        this.sound.playBarrelBreak();
+      }
+
+      if (camera) {
+        const t = this.introElapsed;
+        if (t < 1.8) {
+          const p = Math.min(1, t / 1.8);
+          const ease = p * p * (3 - 2 * p);
+          camera.position.set(
+            THREE.MathUtils.lerp(-4.5, 3.5, ease),
+            THREE.MathUtils.lerp(4.8, 5.4, ease),
+            THREE.MathUtils.lerp(-9.5, -8.5, ease)
+          );
+          camera.lookAt(0, 2.2, -25);
+        } else if (t < 3.3) {
+          const p = Math.min(1, (t - 1.8) / 1.5);
+          const ease = p * p * (3 - 2 * p);
+          camera.position.set(
+            THREE.MathUtils.lerp(3.5, 0, ease),
+            THREE.MathUtils.lerp(5.4, 15.0, ease),
+            THREE.MathUtils.lerp(-8.5, 5.5, ease)
+          );
+          camera.lookAt(0, THREE.MathUtils.lerp(2.2, 1.5, ease), THREE.MathUtils.lerp(-25, -5.0, ease));
+        } else {
+          const p = Math.min(1, (t - 3.3) / 1.3);
+          const ease = p * p * (3 - 2 * p);
+          camera.position.set(
+            0,
+            THREE.MathUtils.lerp(15.0, 35.5, ease),
+            THREE.MathUtils.lerp(5.5, 11.5, ease)
+          );
+          camera.lookAt(0, THREE.MathUtils.lerp(1.5, 0, ease), THREE.MathUtils.lerp(-5.0, -0.5, ease));
+        }
+      }
+
+      if (this.introElapsed >= this.introDuration) {
+        this.finishIntro(camera);
+      }
+      return;
     }
 
     const prevScrap = Math.floor(this.scrap);
@@ -1989,6 +2127,9 @@ export class CapitalTowerDefenseController {
 
   public stop(): void {
     this.active = false;
+    this.introActive = false;
+    this.introHordeGroup = null;
+    this.introUnits = [];
     if (this.root) {
       this.scene.remove(this.root);
       this.root = null;

@@ -106,6 +106,20 @@ export type LandingStage = 'wilderness' | 'camp' | 'capital';
 export type LandingPhase = 'approach' | 'descent' | 'disembark';
 export type BossArchetype = 'striker' | 'mortar' | 'brawler' | 'shielder' | 'sweeper';
 
+export interface CinematicBanner {
+  stage:
+    | 'wilderness'
+    | 'camp'
+    | 'capital'
+    | 'siege_city'
+    | 'siege_capital'
+    | 'defense_alert'
+    | 'capital_war';
+  tag: string;
+  title: string;
+  subtitle: string;
+}
+
 export type TdBuildKind = 'barricade' | 'gatling' | 'cryo' | 'mortar';
 
 export interface TdBuildConfig {
@@ -260,6 +274,7 @@ export interface HudSnapshot {
   landingPhase: LandingPhase;
   cinematicVeilOpacity: number;
   cinematicVeilPlanetId: PlanetId;
+  cinematicBanner: CinematicBanner | null;
   bossIntroActive: boolean;
   bossIntroName: string;
   bossIntroSubtitle: string;

@@ -1015,8 +1015,10 @@ export class GameUi {
       (snapshot.status === 'gameover' && snapshot.lastOutcomeKind === 'space_loss');
     const inTactical = snapshot.status === 'siege' || snapshot.status === 'defense';
 
+    const inCinematic = snapshot.cinematicBanner !== null;
     this.stageEl.classList.toggle('in-menu', inMenu);
     this.stageEl.classList.toggle('in-landing', inLanding);
+    this.stageEl.classList.toggle('in-cinematic', inCinematic);
     this.stageEl.classList.toggle('in-boss-intro', snapshot.bossIntroActive);
     this.stageEl.classList.toggle('in-siege', inSiege);
     this.stageEl.classList.toggle('in-defense', inDefense);
@@ -1024,25 +1026,19 @@ export class GameUi {
     this.stageEl.classList.toggle('is-citadel', !inMenu && (snapshot.isCitadel || inDefense));
 
     this.mapScreen.classList.toggle('hidden', !inMenu);
-    this.hudEl.classList.toggle('hidden', inMenu || inLanding);
+    this.hudEl.classList.toggle('hidden', inMenu || inCinematic);
     this.cinematicVeil.dataset.planet = snapshot.cinematicVeilPlanetId;
     this.cinematicVeil.style.opacity =
       snapshot.cinematicVeilOpacity > 0.005
         ? snapshot.cinematicVeilOpacity.toFixed(3)
         : '0';
-    this.overlayLanding.classList.toggle('hidden', !inLanding);
-    if (inLanding) {
-      const stageMeta =
-        snapshot.landingStage === 'capital'
-          ? { tag: '👑 ESPACIOPUERTO CAPITAL', sub: 'Aproximación a la capital' }
-          : snapshot.landingStage === 'camp'
-            ? { tag: '⛺ CAMPO MILITAR', sub: 'Descendiendo a base táctica' }
-            : { tag: '🚀 DESEMBARCO INICIAL', sub: 'Entrando en territorio hostil' };
-      this.overlayLanding.dataset.stage = snapshot.landingStage;
+    this.overlayLanding.classList.toggle('hidden', !inCinematic);
+    if (snapshot.cinematicBanner) {
+      this.overlayLanding.dataset.stage = snapshot.cinematicBanner.stage;
       this.overlayLanding.dataset.phase = snapshot.landingPhase;
-      this.landingStageTag.textContent = stageMeta.tag;
-      this.landingPlanetTitle.textContent = snapshot.planetName.toUpperCase();
-      this.landingSubtitle.textContent = stageMeta.sub;
+      this.landingStageTag.textContent = snapshot.cinematicBanner.tag;
+      this.landingPlanetTitle.textContent = snapshot.cinematicBanner.title;
+      this.landingSubtitle.textContent = snapshot.cinematicBanner.subtitle;
     }
     if (snapshot.bossIntroActive) {
       this.bossIntroCard.dataset.planet = snapshot.bossIntroPlanetId;

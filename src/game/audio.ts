@@ -126,4 +126,55 @@ export class SoundController {
       setTimeout(() => this.tone(freq, freq * 0.9, 0.2, 'sawtooth', 0.075), idx * 115);
     });
   }
+
+  public playWarTrumpet(epic = false): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const playBrassNote = (freq: number, startDelay: number, duration: number, vol: number): void => {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime + startDelay;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.setValueAtTime(2.6, now);
+      filter.frequency.setValueAtTime(850, now);
+      filter.frequency.exponentialRampToValueAtTime(2300, now + 0.14);
+      filter.frequency.exponentialRampToValueAtTime(1250, now + duration);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.06);
+      gain.gain.setValueAtTime(vol * 0.85, now + Math.max(0.08, duration - 0.16));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      const saw = this.ctx.createOscillator();
+      saw.type = 'sawtooth';
+      saw.frequency.setValueAtTime(freq, now);
+      const tri = this.ctx.createOscillator();
+      tri.type = 'triangle';
+      tri.frequency.setValueAtTime(freq * 1.004, now);
+
+      saw.connect(filter);
+      tri.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      saw.start(now);
+      tri.start(now);
+      saw.stop(now + duration + 0.02);
+      tri.stop(now + duration + 0.02);
+    };
+
+    if (epic) {
+      // Deeper imperial 4-note brass fanfare (Capital Assault & Final TD War)
+      playBrassNote(196, 0, 0.52, 0.065);
+      playBrassNote(293.66, 0, 0.42, 0.08);
+      playBrassNote(349.23, 0.34, 0.36, 0.082);
+      playBrassNote(440, 0.64, 0.38, 0.088);
+      playBrassNote(587.33, 0.96, 0.62, 0.095);
+    } else {
+      // Urgent 3-note counterattack war horn
+      playBrassNote(293.66, 0, 0.32, 0.08);
+      playBrassNote(349.23, 0.28, 0.3, 0.085);
+      playBrassNote(440, 0.54, 0.52, 0.09);
+    }
+  }
 }

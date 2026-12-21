@@ -1743,11 +1743,75 @@ body,
 #game-stage.in-landing #toast-banner,
 #game-stage.in-landing #mute-btn,
 #game-stage.in-landing #ingame-admin-btn,
+#game-stage.in-cinematic #hud,
+#game-stage.in-cinematic #toast-banner,
+#game-stage.in-cinematic #mute-btn,
+#game-stage.in-cinematic #ingame-admin-btn,
+#game-stage.in-cinematic #siege-bar,
+#game-stage.in-cinematic #td-bar,
 #game-stage.in-boss-intro #hud,
 #game-stage.in-boss-intro #toast-banner,
 #game-stage.in-boss-intro #mute-btn,
 #game-stage.in-boss-intro #ingame-admin-btn {
   display: none !important;
+}
+
+.landing-overlay[data-stage='siege_city'] .landing-stage-tag {
+  border-color: rgba(249, 115, 22, 0.9);
+  background: rgba(124, 45, 18, 0.88);
+  color: #ffedd5;
+}
+
+.landing-overlay[data-stage='siege_capital'] .landing-stage-tag {
+  border-color: rgba(250, 204, 21, 0.96);
+  background: rgba(113, 63, 18, 0.92);
+  color: #fef08a;
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.45);
+}
+
+.landing-overlay[data-stage='siege_capital'] .landing-planet-title {
+  font-size: 35px;
+  color: #fef08a;
+  text-shadow: 0 4px 22px rgba(180, 83, 9, 0.85), 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+.landing-overlay[data-stage='defense_alert'] {
+  animation: defenseAlertPulse 0.95s ease-in-out infinite alternate;
+}
+
+.landing-overlay[data-stage='defense_alert'] .landing-stage-tag {
+  border-color: rgba(248, 113, 113, 0.96);
+  background: rgba(153, 27, 27, 0.92);
+  color: #fee2e2;
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.55);
+}
+
+.landing-overlay[data-stage='defense_alert'] .landing-planet-title {
+  font-size: 29px;
+  color: #fecaca;
+  text-shadow: 0 4px 20px rgba(185, 28, 28, 0.95), 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+.landing-overlay[data-stage='capital_war'] .landing-stage-tag {
+  border-color: rgba(250, 204, 21, 0.95);
+  background: linear-gradient(90deg, rgba(153, 27, 27, 0.92), rgba(113, 63, 18, 0.92));
+  color: #fef08a;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.45);
+}
+
+.landing-overlay[data-stage='capital_war'] .landing-planet-title {
+  font-size: 30px;
+  color: #fef08a;
+  text-shadow: 0 4px 22px rgba(185, 28, 28, 0.85), 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+@keyframes defenseAlertPulse {
+  from {
+    box-shadow: inset 0 0 0 rgba(239, 68, 68, 0);
+  }
+  to {
+    box-shadow: inset 0 0 88px rgba(220, 38, 38, 0.42);
+  }
 }
 
 .landing-overlay[data-stage='camp'] .landing-stage-tag {

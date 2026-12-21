@@ -68,6 +68,7 @@ import {
   type AdminLaunchRequest,
   type BarrelReward,
   type BossArchetype,
+  type CinematicBanner,
   type GameStatus,
   type GateOp,
   type HudSnapshot,
@@ -429,6 +430,10 @@ export class LastBridgeEngine {
 
   private transitionStage: 'exit_horizon' | 'to_siege_cam' = 'exit_horizon';
   private transitionTimer = 0;
+  private siegeTransitionIsCapital = false;
+  private siegeTransitionDuration = 2.4;
+  private siegeFlareCount = 0;
+  private defenseIntroTimer = 0;
   private siegeArrivalQueue: Array<{
     unit: SiegeUnitEntity;
     startZ: number;
@@ -975,6 +980,7 @@ export class LastBridgeEngine {
     for (const e of this.enemies) this.scene.remove(e.rig.root);
     for (const tr of this.traps) this.scene.remove(tr.visual.group);
     this.bossController.stop();
+    this.defenseIntroTimer = 0;
     for (const u of this.siegeUnits) this.scene.remove(u.rig.root);
     for (const sb of this.siegeBolts) this.scene.remove(sb.group);
     if (this.bastionVisual) {
@@ -1383,9 +1389,9 @@ export class LastBridgeEngine {
       this.camLookAt.copy(TD_CAM_LOOK);
       this.camera.lookAt(this.camLookAt);
       this.lastOutcomeKind = 'city';
-      this.capitalTd.start(planet, targetZone.level, this.meta, this.assets);
+      this.capitalTd.start(planet, targetZone.level, this.meta, this.assets, undefined, !this.qaCampaign);
       this.status = 'capital_td';
-      this.sound.playUpgrade();
+      if (this.qaCampaign) this.sound.playUpgrade();
       this.emitHud();
       return;
     }
@@ -1424,11 +1430,12 @@ export class LastBridgeEngine {
     this.spawnSiegeEnemy('droid', -1.7, DEFENSE_SPAWN_Z);
     this.spawnSiegeEnemy(targetZone.level >= 3 ? 'mech' : 'droid', 1.7, DEFENSE_SPAWN_Z - 2.2);
 
-    this.toastText = `🛡️ ¡DEFIENDE ${targetZone.name.toUpperCase()}!`;
+    this.toastText = `🎺 ¡EL ENEMIGO NOS ATACA EN ${targetZone.name.toUpperCase()}!`;
     this.toastTimer = 2.4;
+    this.defenseIntroTimer = this.qaCampaign ? 0 : 2.3;
     this.status = 'defense';
     this.resetTelemetry('defense');
-    this.sound.playUpgrade();
+    this.sound.playWarTrumpet(false);
     this.emitHud();
   }
 
@@ -1824,9 +1831,9 @@ export class LastBridgeEngine {
       this.score = 0;
       this.lastOutcomeKind = 'city';
       const entIdx = Math.max(0, Math.min(3, req.tdEntranceIndex));
-      this.capitalTd.start(planet, zone.level, this.meta, this.assets, entIdx);
+      this.capitalTd.start(planet, zone.level, this.meta, this.assets, entIdx, !this.qaCampaign);
       this.status = 'capital_td';
-      this.sound.playUpgrade();
+      if (this.qaCampaign) this.sound.playUpgrade();
       this.emitHud();
       return;
     }
@@ -1899,6 +1906,16 @@ export class LastBridgeEngine {
   public skipPlanetLanding(): void {
     if (this.status === 'landing') {
       this.planetLanding.skip();
+    } else if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && this.transitionTimer >= 0.45) {
+      this.transitionTimer = this.siegeTransitionDuration;
+    } else if (this.status === 'defense' && this.defenseIntroTimer > 0 && this.defenseIntroTimer < 1.9) {
+      this.defenseIntroTimer = 0;
+      this.camera.position.copy(DEFENSE_CAM_POS);
+      this.camLookAt.copy(DEFENSE_CAM_LOOK);
+      this.camera.lookAt(this.camLookAt);
+      this.emitHud();
+    } else if (this.status === 'capital_td' && this.capitalTd.introActive) {
+      this.capitalTd.skipIntro(this.camera);
     }
   }
 
@@ -2635,8 +2652,19 @@ export class LastBridgeEngine {
     this.squadGroup.position.set(0, 0, PLAYER_Z);
     this.squadGroup.scale.setScalar(1);
 
+    const isCap = isPlanetCapitalCity(
+      this.getCurrentRegion(),
+      this.campaign.selectedTerritoryIndex,
+      city
+    );
+    this.siegeTransitionIsCapital = isCap;
+    this.siegeTransitionDuration = this.qaCampaign ? 0.05 : isCap ? 4.0 : 2.4;
+    this.siegeFlareCount = 0;
     this.transitionStage = 'to_siege_cam';
     this.transitionTimer = 0;
+    if (!this.qaCampaign) {
+      this.sound.playWarTrumpet(isCap);
+    }
 
     this.env.setMode('siege', city.isCitadel);
 
@@ -2869,13 +2897,65 @@ export class LastBridgeEngine {
       return;
     }
 
-    // Stage 2: Smoothly transition camera to Siege perspective while troops arrive from below
-    const dur = 1.35;
+    // Stage 2: City Assault (2.4s) or grand Capital Assault (4.0s) sweeping reveal + arriving vanguard
+    const dur = this.siegeTransitionDuration;
     const rawT = Math.min(1, this.transitionTimer / dur);
     const ease = rawT * rawT * (3 - 2 * rawT);
 
-    this.camera.position.lerpVectors(RUNNER_CAM_POS, SIEGE_CAM_POS, ease);
-    this.camLookAt.lerpVectors(RUNNER_CAM_LOOK, SIEGE_CAM_LOOK, ease);
+    if (this.siegeTransitionIsCapital && !this.qaCampaign) {
+      if (this.siegeFlareCount === 0 && this.transitionTimer >= 0.55) {
+        this.siegeFlareCount = 1;
+        this.vfx.spawnBurst(-3.6, 5.8, BASTION_Z, 0xfacc15, 18);
+        this.vfx.spawnImpactRing(-3.6, 5.8, BASTION_Z, 0xef4444, 4.5);
+      } else if (this.siegeFlareCount === 1 && this.transitionTimer >= 1.55) {
+        this.siegeFlareCount = 2;
+        this.vfx.spawnBurst(3.6, 5.8, BASTION_Z, 0xef4444, 18);
+        this.vfx.spawnImpactRing(3.6, 5.8, BASTION_Z, 0xfacc15, 4.5);
+      }
+      if (rawT < 0.52) {
+        const p1 = rawT / 0.52;
+        const e1 = p1 * p1 * (3 - 2 * p1);
+        this.camera.position.set(
+          THREE.MathUtils.lerp(-6.0, 6.0, e1),
+          THREE.MathUtils.lerp(4.4, 6.2, e1),
+          THREE.MathUtils.lerp(BASTION_Z + 13.5, BASTION_Z + 12.0, e1)
+        );
+        this.camLookAt.set(0, 5.2, BASTION_Z);
+      } else if (rawT < 0.78) {
+        const p2 = (rawT - 0.52) / 0.26;
+        const e2 = p2 * p2 * (3 - 2 * p2);
+        this.camera.position.set(
+          THREE.MathUtils.lerp(6.0, 0, e2),
+          THREE.MathUtils.lerp(6.2, 14.5, e2),
+          THREE.MathUtils.lerp(BASTION_Z + 12.0, 4.0, e2)
+        );
+        this.camLookAt.set(0, THREE.MathUtils.lerp(5.2, 2.8, e2), BASTION_Z + 3.0);
+      } else {
+        const p3 = (rawT - 0.78) / 0.22;
+        const e3 = p3 * p3 * (3 - 2 * p3);
+        this.camera.position.lerpVectors(new THREE.Vector3(0, 14.5, 4.0), SIEGE_CAM_POS, e3);
+        this.camLookAt.lerpVectors(new THREE.Vector3(0, 2.8, BASTION_Z + 3.0), SIEGE_CAM_LOOK, e3);
+      }
+    } else if (!this.qaCampaign) {
+      if (rawT < 0.58) {
+        const p1 = rawT / 0.58;
+        const e1 = p1 * p1 * (3 - 2 * p1);
+        this.camera.position.set(
+          THREE.MathUtils.lerp(3.8, -2.4, e1),
+          THREE.MathUtils.lerp(3.6, 5.4, e1),
+          THREE.MathUtils.lerp(BASTION_Z + 11.5, BASTION_Z + 15.5, e1)
+        );
+        this.camLookAt.set(0, 3.1, BASTION_Z);
+      } else {
+        const p2 = (rawT - 0.58) / 0.42;
+        const e2 = p2 * p2 * (3 - 2 * p2);
+        this.camera.position.lerpVectors(new THREE.Vector3(-2.4, 5.4, BASTION_Z + 15.5), SIEGE_CAM_POS, e2);
+        this.camLookAt.lerpVectors(new THREE.Vector3(0, 3.1, BASTION_Z), SIEGE_CAM_LOOK, e2);
+      }
+    } else {
+      this.camera.position.lerpVectors(RUNNER_CAM_POS, SIEGE_CAM_POS, ease);
+      this.camLookAt.lerpVectors(RUNNER_CAM_LOOK, SIEGE_CAM_LOOK, ease);
+    }
     this.camera.lookAt(this.camLookAt);
     this.bastionVisual?.update(dt);
 
@@ -3489,8 +3569,10 @@ export class LastBridgeEngine {
       this.campaign.conqueredCities.push(city.id);
     }
     const isNowComplete = isZoneConquered(zone, this.campaign.conqueredCities);
+    let triggeredCounterattack = false;
     if (!wasZoneComplete && isNowComplete && !this.campaign.defendedZones.includes(zone.id)) {
       this.campaign.underAttackZoneId = zone.id;
+      triggeredCounterattack = true;
     }
     this.syncPassiveTimers();
     this.saveCampaign();
@@ -3500,7 +3582,12 @@ export class LastBridgeEngine {
     this.score += clearBonus;
     const baseCoins = this.getCityClearBaseCoins();
     this.addCoins(city.isCitadel ? Math.round(baseCoins * 1.35) : baseCoins);
-    this.sound.playVictory();
+    if (triggeredCounterattack) {
+      this.sound.playWarTrumpet(false);
+      this.showToast(`🎺 ¡EL ENEMIGO NOS ATACA EN ${zone.name.toUpperCase()}!`);
+    } else {
+      this.sound.playVictory();
+    }
     this.flushTelemetry('victory');
     this.emitHud();
   }
@@ -3986,6 +4073,70 @@ export class LastBridgeEngine {
     }
   }
 
+  private getCinematicBanner(
+    planet: PlanetDef,
+    region: RegionDef,
+    city: CityDef
+  ): CinematicBanner | null {
+    if (this.status === 'landing') {
+      if (this.activeLandingStage === 'capital') {
+        return {
+          stage: 'capital',
+          tag: '👑 ESPACIOPUERTO CAPITAL',
+          title: planet.name.toUpperCase(),
+          subtitle: 'Aproximación a la capital'
+        };
+      }
+      if (this.activeLandingStage === 'camp') {
+        return {
+          stage: 'camp',
+          tag: '⛺ CAMPO MILITAR',
+          title: planet.name.toUpperCase(),
+          subtitle: 'Descendiendo a base táctica'
+        };
+      }
+      return {
+        stage: 'wilderness',
+        tag: '🚀 DESEMBARCO INICIAL',
+        title: planet.name.toUpperCase(),
+        subtitle: 'Entrando en territorio hostil'
+      };
+    }
+    if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && !this.qaCampaign) {
+      if (this.siegeTransitionIsCapital) {
+        return {
+          stage: 'siege_capital',
+          tag: '👑 ASALTO A LA CAPITAL',
+          title: city.name.toUpperCase(),
+          subtitle: `OBJETIVO DECISIVO · CONQUISTA ${planet.name.toUpperCase()}`
+        };
+      }
+      return {
+        stage: 'siege_city',
+        tag: '⚔️ ASALTO A LA CIUDAD',
+        title: city.name.toUpperCase(),
+        subtitle: 'Destruye la fortaleza enemiga y toma el sector'
+      };
+    }
+    if (this.status === 'defense' && this.defenseIntroTimer > 0) {
+      return {
+        stage: 'defense_alert',
+        tag: '🎺 ¡CONTRAATAQUE ENEMIGO!',
+        title: '¡EL ENEMIGO NOS ATACA!',
+        subtitle: `Defiende ${region.name.toUpperCase()} — ¡Resiste el asalto!`
+      };
+    }
+    if (this.status === 'capital_td' && this.capitalTd.introActive) {
+      return {
+        stage: 'capital_war',
+        tag: `👑 GUERRA FINAL POR ${planet.name.toUpperCase()}`,
+        title: '¡GUERRA POR LA CAPITAL!',
+        subtitle: 'El enemigo avanza desde el horizonte — ¡Defiende las puertas!'
+      };
+    }
+    return null;
+  }
+
   private emitHud(): void {
     const planet = this.getCurrentPlanet();
     const region = this.getCurrentRegion();
@@ -4107,6 +4258,7 @@ export class LastBridgeEngine {
       landingPhase: this.activeLandingPhase,
       cinematicVeilOpacity: this.cinematicVeilOpacity,
       cinematicVeilPlanetId: this.cinematicVeilPlanetId,
+      cinematicBanner: this.getCinematicBanner(planet, region, city),
       bossIntroActive: this.status === 'boss' && this.bossIntroTimer > 0,
       bossIntroName: this.bossIntroName,
       bossIntroSubtitle: this.bossIntroSubtitle,
@@ -4394,6 +4546,22 @@ export class LastBridgeEngine {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0) this.toastText = null;
       }
+    } else if (this.status === 'defense' && this.defenseIntroTimer > 0) {
+      this.defenseIntroTimer = Math.max(0, this.defenseIntroTimer - dt);
+      const p = 1 - this.defenseIntroTimer / 2.3;
+      const ease = p * p * (3 - 2 * p);
+      this.camera.position.lerpVectors(new THREE.Vector3(0, 4.6, -2.5), DEFENSE_CAM_POS, ease);
+      this.camLookAt.lerpVectors(new THREE.Vector3(0, 1.4, DEFENSE_SPAWN_Z + 4), DEFENSE_CAM_LOOK, ease);
+      this.camera.lookAt(this.camLookAt);
+      this.defenseFortressVisual?.update(dt);
+      for (const u of this.siegeUnits) {
+        u.rig.update(dt);
+        if (u.side === 'enemy') {
+          u.z += 2.6 * dt;
+          u.rig.root.position.set(u.x, 0, u.z);
+        }
+      }
+      this.vfx.update(dt);
     } else if (this.status === 'siege' || this.status === 'defense') {
       this.updateSiege(dt);
       this.vfx.update(dt);
@@ -4403,7 +4571,7 @@ export class LastBridgeEngine {
         if (this.toastTimer <= 0) this.toastText = null;
       }
     } else if (this.status === 'capital_td') {
-      this.capitalTd.update(dt, this.previewAutoplay);
+      this.capitalTd.update(dt, this.previewAutoplay, this.camera);
       this.vfx.update(dt);
 
       if (this.toastTimer > 0) {
