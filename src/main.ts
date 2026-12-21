@@ -29,7 +29,9 @@ const ui = new GameUi({
   onAdminLaunch: (req) => engine.adminLaunch(req),
   onAdminUnlockAll: () => engine.adminUnlockAllMaps(),
   onAdminGrantCoins: () => engine.adminGrantCoins(),
-  onAdminRestoreBackup: () => engine.adminRestoreBackup()
+  onAdminSimulatePassiveHour: () => engine.adminSimulatePassiveHour(),
+  onAdminRestoreBackup: () => engine.adminRestoreBackup(),
+  onCollectPassiveCoins: (multiplier) => engine.collectCurrentPlanetPassive(multiplier)
 });
 
 engine = new LastBridgeEngine(

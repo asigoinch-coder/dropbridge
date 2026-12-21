@@ -171,6 +171,8 @@ export interface MetaUpgrades {
   fireRateLevel: number;
 }
 
+export const PASSIVE_VAULT_MAX_SEC = 3600;
+
 export interface HudSnapshot {
   status: GameStatus;
   assetsReady: boolean;
@@ -239,6 +241,11 @@ export interface HudSnapshot {
   muted: boolean;
   toast: string | null;
   hasAdminBackup: boolean;
+  passiveHourlyRate: number;
+  passivePendingCoins: number;
+  passiveElapsedSec: number;
+  passivePopupNonce: number;
+  planetPendingCoins: number[];
 }
 
 export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
@@ -248,7 +255,7 @@ export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
       : key === 'damage'
         ? meta.damageLevel
         : meta.fireRateLevel;
-  return Math.round(55 + lvl * 45 + Math.pow(lvl, 1.95) * 12);
+  return Math.round(90 + lvl * 75 + Math.pow(lvl, 2.02) * 19);
 }
 
 export function getAdCoinsReward(meta: MetaUpgrades): number {

@@ -205,6 +205,28 @@ export function getPlanetConqueredZonesCount(
   return planet.regions.filter((z) => isZoneConquered(z, conqueredCities)).length;
 }
 
+const PASSIVE_ZONE_LEVEL_WEIGHT: Record<1 | 2 | 3 | 4 | 5, number> = {
+  1: 1.0,
+  2: 2.1,
+  3: 3.6,
+  4: 5.8,
+  5: 9.5
+};
+
+export function getPlanetPassiveHourlyRate(
+  planet: PlanetDef,
+  conqueredCities: string[]
+): number {
+  const planetMult = 1 + (planet.order - 1) * 0.85;
+  let total = 0;
+  for (const zone of planet.regions) {
+    if (isZoneConquered(zone, conqueredCities)) {
+      total += Math.round(90 * PASSIVE_ZONE_LEVEL_WEIGHT[zone.level] * planetMult);
+    }
+  }
+  return total;
+}
+
 export const ZONE_TIER_STYLES: Record<
   1 | 2 | 3 | 4 | 5,
   {

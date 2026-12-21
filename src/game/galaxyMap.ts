@@ -37,6 +37,7 @@ export class GalaxyMapView {
   private defendedZones: string[] = [];
   private previewPlanet: PlanetId | null = null;
   private previewGalaxy = false;
+  private planetPendingCoins: number[] = [];
   private nodePositions: Array<{ x: number; y: number; r: number }> = [];
 
   private readonly onSelectPlanetNode: (planetIdx: number) => void;
@@ -111,7 +112,8 @@ export class GalaxyMapView {
     conqueredCities: string[],
     defendedZones: string[],
     previewPlanet: PlanetId | null,
-    previewGalaxy: boolean
+    previewGalaxy: boolean,
+    planetPendingCoins: number[] = []
   ): void {
     this.activePlanetIdx = activePlanetIdx;
     this.targetPlanetIdx = targetPlanetIdx;
@@ -119,6 +121,7 @@ export class GalaxyMapView {
     this.defendedZones = defendedZones;
     this.previewPlanet = previewPlanet;
     this.previewGalaxy = previewGalaxy;
+    this.planetPendingCoins = planetPendingCoins;
   }
 
   private isNodeUnlocked(idx: number): boolean {
@@ -317,6 +320,24 @@ export class GalaxyMapView {
       ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = owned ? '#fde047' : isCurrent ? '#7dd3fc' : unlocked ? '#86efac' : '#64748b';
       ctx.fillText(subLabel, n.x, labelY + 6.5);
+
+      const pending = this.planetPendingCoins[n.idx] ?? 0;
+      if (unlocked && pending > 0) {
+        const badgeText = `🏦 +${pending} 🪙`;
+        ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+        const bw = ctx.measureText(badgeText).width + 12;
+        const bh = 18;
+        const by = Math.max(16, n.y - n.r - 18);
+        ctx.fillStyle = 'rgba(113, 63, 18, 0.94)';
+        ctx.beginPath();
+        ctx.roundRect(n.x - bw / 2, by - bh / 2, bw, bh, 9);
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = '#facc15';
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(badgeText, n.x, by + 0.5);
+      }
     }
   }
 

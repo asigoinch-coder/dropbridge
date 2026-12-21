@@ -24,6 +24,7 @@ import {
   getEffectiveFireRateMult,
   getEffectiveStartSquad,
   getUpgradeCost,
+  PASSIVE_VAULT_MAX_SEC,
   TD_BUILD_CONFIGS,
   type AdminLaunchMode,
   type AdminLaunchRequest,
@@ -56,7 +57,9 @@ export interface UiHandlers {
   onAdminLaunch: (req: AdminLaunchRequest) => void;
   onAdminUnlockAll: () => void;
   onAdminGrantCoins: () => void;
+  onAdminSimulatePassiveHour: () => void;
   onAdminRestoreBackup: () => void;
+  onCollectPassiveCoins: (multiplier: 1 | 3) => void;
 }
 
 export class GameUi {
@@ -120,8 +123,19 @@ export class GameUi {
   private adminLaunchBtn = document.getElementById('admin-launch-btn') as HTMLButtonElement;
   private adminUnlockAllBtn = document.getElementById('admin-unlock-all-btn') as HTMLButtonElement;
   private adminCoinsBtn = document.getElementById('admin-coins-btn') as HTMLButtonElement;
+  private adminSimHourBtn = document.getElementById('admin-sim-hour-btn') as HTMLButtonElement;
   private adminRestoreBtn = document.getElementById('admin-restore-btn') as HTMLButtonElement;
   private adminReturnMapBtn = document.getElementById('admin-return-map-btn') as HTMLButtonElement;
+  private passiveVaultBtn = document.getElementById('passive-vault-btn') as HTMLButtonElement;
+  private overlayPassive = document.getElementById('overlay-passive')!;
+  private passivePlanetTitle = document.getElementById('passive-planet-title')!;
+  private passiveCloseBtn = document.getElementById('passive-close-btn') as HTMLButtonElement;
+  private passiveRateDesc = document.getElementById('passive-rate-desc')!;
+  private passiveTimeFill = document.getElementById('passive-time-fill')!;
+  private passiveTimeLabel = document.getElementById('passive-time-label')!;
+  private passiveAmountVal = document.getElementById('passive-amount-val')!;
+  private passiveCollectBtn = document.getElementById('passive-collect-btn') as HTMLButtonElement;
+  private passiveCollectX3Btn = document.getElementById('passive-collect-x3-btn') as HTMLButtonElement;
   private resetBtn = document.getElementById('reset-btn') as HTMLButtonElement;
   private damageFlash = document.getElementById('damage-flash')!;
 
@@ -194,6 +208,7 @@ export class GameUi {
   private resetArmed = false;
   private adTimerId = 0;
   private lastMapSignature = '';
+  private lastPassivePopupNonce = 0;
   private handlers: UiHandlers;
 
   constructor(handlers: UiHandlers) {
@@ -454,6 +469,33 @@ export class GameUi {
     });
     this.adminCoinsBtn.addEventListener('click', () => {
       this.handlers.onAdminGrantCoins();
+    });
+    this.adminSimHourBtn.addEventListener('click', () => {
+      this.overlayAdmin.classList.add('hidden');
+      this.handlers.onAdminSetPaused(false);
+      this.handlers.onAdminSimulatePassiveHour();
+    });
+    this.passiveVaultBtn.addEventListener('click', () => {
+      if (this.lastSnapshot) this.syncPassiveModal(this.lastSnapshot);
+      this.overlayPassive.classList.remove('hidden');
+    });
+    this.passiveCloseBtn.addEventListener('click', () => {
+      this.overlayPassive.classList.add('hidden');
+    });
+    this.overlayPassive.addEventListener('click', (e) => {
+      if (e.target === this.overlayPassive) this.overlayPassive.classList.add('hidden');
+    });
+    this.passiveCollectBtn.addEventListener('click', () => {
+      this.overlayPassive.classList.add('hidden');
+      this.handlers.onCollectPassiveCoins(1);
+    });
+    this.passiveCollectX3Btn.addEventListener('click', () => {
+      const pending = this.lastSnapshot?.passivePendingCoins ?? 0;
+      if (pending <= 0) return;
+      this.overlayPassive.classList.add('hidden');
+      this.showRewardedAd(`Tributo ×3: +${pending * 3} monedas`, () => {
+        this.handlers.onCollectPassiveCoins(3);
+      });
     });
     this.adminRestoreBtn.addEventListener('click', () => {
       this.overlayAdmin.classList.add('hidden');
@@ -743,7 +785,8 @@ export class GameUi {
       snapshot.conqueredCities,
       snapshot.defendedZones,
       snapshot.previewPlanet,
-      snapshot.previewGalaxy
+      snapshot.previewGalaxy,
+      snapshot.planetPendingCoins
     );
 
     const sig = `${this.mapLevel}:${this.galaxyTargetPlanetIdx}:${snapshot.planetIndex}:${snapshot.regionIndex}:${snapshot.territoryIndex}:${snapshot.cityIndex}:${snapshot.conqueredCities.join(',')}:${snapshot.defendedZones.join(',')}:${snapshot.underAttackZoneId ?? ''}`;
@@ -885,9 +928,49 @@ export class GameUi {
     this.mapCityBrief.textContent = snapshot.cityBriefing;
   }
 
+  private syncPassiveModal(snapshot: HudSnapshot): void {
+    const planet = CAMPAIGN_PLANETS[snapshot.planetIndex] ?? CAMPAIGN_PLANETS[0];
+    const doneZones = getPlanetConqueredZonesCount(planet, snapshot.conqueredCities);
+    const pct = Math.min(100, (snapshot.passiveElapsedSec / PASSIVE_VAULT_MAX_SEC) * 100);
+    const mins = Math.floor(snapshot.passiveElapsedSec / 60);
+    const pending = snapshot.passivePendingCoins;
+
+    this.passivePlanetTitle.textContent = planet.name.toUpperCase();
+    this.passiveRateDesc.textContent = `${doneZones}/${planet.regions.length} zonas conquistadas · +${snapshot.passiveHourlyRate} 🪙/h`;
+    this.passiveTimeFill.style.width = `${pct.toFixed(1)}%`;
+    this.passiveTimeLabel.textContent = `Acumulado: ${mins}m / 60m (máx. 1h)`;
+    this.passiveAmountVal.textContent = `🪙 ${pending}`;
+    this.passiveCollectBtn.textContent = `🪙 RECOGER (+${pending} 🪙)`;
+    this.passiveCollectBtn.disabled = pending <= 0;
+    this.passiveCollectX3Btn.textContent = `📺 VER VÍDEO ×3 (+${pending * 3} 🪙)`;
+    this.passiveCollectX3Btn.disabled = pending <= 0;
+  }
+
   public render(snapshot: HudSnapshot): void {
     this.lastSnapshot = snapshot;
     this.adminRestoreBtn.disabled = !snapshot.hasAdminBackup;
+    if (snapshot.status === 'menu' && snapshot.passiveHourlyRate > 0) {
+      const mins = Math.floor(snapshot.passiveElapsedSec / 60);
+      this.passiveVaultBtn.classList.remove('hidden');
+      this.passiveVaultBtn.textContent =
+        snapshot.passivePendingCoins > 0
+          ? `🏦 +${snapshot.passivePendingCoins} 🪙 · ${mins}m`
+          : `🏦 +${snapshot.passiveHourlyRate}/h · ${mins}m`;
+    } else {
+      this.passiveVaultBtn.classList.add('hidden');
+    }
+    if (!this.overlayPassive.classList.contains('hidden')) {
+      this.syncPassiveModal(snapshot);
+    }
+    if (
+      snapshot.status === 'menu' &&
+      snapshot.passivePendingCoins > 0 &&
+      snapshot.passivePopupNonce > this.lastPassivePopupNonce
+    ) {
+      this.lastPassivePopupNonce = snapshot.passivePopupNonce;
+      this.syncPassiveModal(snapshot);
+      this.overlayPassive.classList.remove('hidden');
+    }
     if (snapshot.previewGalaxy && !this.appliedPreviewGalaxy) {
       this.appliedPreviewGalaxy = true;
       this.mapLevel = 'galaxy';

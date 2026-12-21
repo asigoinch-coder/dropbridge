@@ -12,6 +12,7 @@ import {
 import { SoundController } from './audio';
 import {
   CAMPAIGN_PLANETS,
+  getPlanetPassiveHourlyRate,
   getZoneCapitalCity,
   isDistrictUnlocked,
   isPlanetCapitalCity,
@@ -56,6 +57,7 @@ import {
   getEffectiveFireRateMult,
   getEffectiveStartSquad,
   getUpgradeCost,
+  PASSIVE_VAULT_MAX_SEC,
   WEAPON_CONFIGS,
   type AdminLaunchRequest,
   type BarrelReward,
@@ -210,6 +212,7 @@ interface CampaignSave {
   selectedRegionIndex: number;
   selectedTerritoryIndex: number;
   selectedCityIndex: number;
+  planetLastCollectAt: Partial<Record<PlanetId, number>>;
 }
 
 function loadMeta(): MetaUpgrades {
@@ -251,7 +254,11 @@ function loadCampaign(): CampaignSave {
         ),
         selectedRegionIndex: Math.max(0, Math.min(11, Number(parsed.selectedRegionIndex) || 0)),
         selectedTerritoryIndex: Math.max(0, Math.min(5, Number(parsed.selectedTerritoryIndex) || 0)),
-        selectedCityIndex: Math.max(0, Math.min(2, Number(parsed.selectedCityIndex) || 0))
+        selectedCityIndex: Math.max(0, Math.min(2, Number(parsed.selectedCityIndex) || 0)),
+        planetLastCollectAt:
+          parsed.planetLastCollectAt && typeof parsed.planetLastCollectAt === 'object'
+            ? { ...parsed.planetLastCollectAt }
+            : {}
       };
     }
   } catch {
@@ -264,7 +271,8 @@ function loadCampaign(): CampaignSave {
     selectedPlanetIndex: 0,
     selectedRegionIndex: 0,
     selectedTerritoryIndex: 0,
-    selectedCityIndex: 0
+    selectedCityIndex: 0,
+    planetLastCollectAt: {}
   };
 }
 
@@ -454,6 +462,8 @@ export class LastBridgeEngine {
   private rafId = 0;
   private lastFrameTime = 0;
   private adminPaused = false;
+  private passivePopupNonce = 0;
+  private passiveTickTimer = 0;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private onDamageFlash: () => void;
 
@@ -494,7 +504,8 @@ export class LastBridgeEngine {
         selectedPlanetIndex: 0,
         selectedRegionIndex: 0,
         selectedTerritoryIndex: 0,
-        selectedCityIndex: 0
+        selectedCityIndex: 0,
+        planetLastCollectAt: {}
       };
     }
     const rawPreview = params.get('previewPlanet');
@@ -519,6 +530,14 @@ export class LastBridgeEngine {
       }
     }
     this.ensureValidSelection();
+    this.syncPassiveTimers();
+    if (
+      !this.isPreviewMode() &&
+      !this.qaCampaign &&
+      this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0
+    ) {
+      this.passivePopupNonce += 1;
+    }
     this.levelDef = getZoneRunnerLevel(
       this.getGlobalCityNumber(),
       this.getCurrentCity(),
@@ -1407,6 +1426,72 @@ export class LastBridgeEngine {
     }
   }
 
+  private syncPassiveTimers(now = Date.now()): boolean {
+    let dirty = false;
+    for (const p of CAMPAIGN_PLANETS) {
+      const rate = getPlanetPassiveHourlyRate(p, this.campaign.conqueredCities);
+      if (rate > 0 && !this.campaign.planetLastCollectAt[p.id]) {
+        this.campaign.planetLastCollectAt[p.id] = now;
+        dirty = true;
+      }
+    }
+    if (dirty) this.saveCampaign();
+    return dirty;
+  }
+
+  private getPlanetPassiveState(
+    planetIdx: number,
+    now = Date.now()
+  ): { hourlyRate: number; elapsedSec: number; pending: number } {
+    const planet = CAMPAIGN_PLANETS[planetIdx];
+    if (!planet) return { hourlyRate: 0, elapsedSec: 0, pending: 0 };
+    const hourlyRate = getPlanetPassiveHourlyRate(planet, this.campaign.conqueredCities);
+    if (hourlyRate <= 0) return { hourlyRate: 0, elapsedSec: 0, pending: 0 };
+    const lastAt = this.campaign.planetLastCollectAt[planet.id] ?? now;
+    const elapsedSec = Math.max(0, Math.min(PASSIVE_VAULT_MAX_SEC, (now - lastAt) / 1000));
+    const pending = Math.floor((hourlyRate * elapsedSec) / PASSIVE_VAULT_MAX_SEC);
+    return { hourlyRate, elapsedSec, pending };
+  }
+
+  public collectCurrentPlanetPassive(multiplier: 1 | 3): number {
+    const planet = this.getCurrentPlanet();
+    const state = this.getPlanetPassiveState(this.campaign.selectedPlanetIndex);
+    if (state.pending <= 0) return 0;
+    const total = state.pending * multiplier;
+    this.campaign.planetLastCollectAt[planet.id] = Date.now();
+    this.saveCampaign();
+    this.sound.unlock();
+    this.addCoins(total);
+    this.sound.playUpgrade();
+    this.showToast(
+      multiplier === 3
+        ? `📺 ¡TRIBUTO ×3! +${total} 🪙`
+        : `🏦 +${total} 🪙 RECOGIDAS (${planet.name.toUpperCase()})`
+    );
+    this.emitHud();
+    return total;
+  }
+
+  public adminSimulatePassiveHour(): void {
+    this.ensureAdminBackup();
+    const past = Date.now() - PASSIVE_VAULT_MAX_SEC * 1000;
+    let updated = false;
+    for (const p of CAMPAIGN_PLANETS) {
+      if (getPlanetPassiveHourlyRate(p, this.campaign.conqueredCities) > 0) {
+        this.campaign.planetLastCollectAt[p.id] = past;
+        updated = true;
+      }
+    }
+    this.saveCampaign();
+    if (updated && this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0) {
+      this.passivePopupNonce += 1;
+      this.showToast('⏱️ +1h acumulada en bóvedas planetarias');
+    } else if (!updated) {
+      this.showToast('⚠️ Conquista al menos 1 zona para generar monedas');
+    }
+    this.emitHud();
+  }
+
   private ensureAdminBackup(): void {
     try {
       if (localStorage.getItem(STORAGE_ADMIN_BACKUP_KEY)) return;
@@ -1417,7 +1502,8 @@ export class LastBridgeEngine {
           campaign: {
             ...this.campaign,
             conqueredCities: [...this.campaign.conqueredCities],
-            defendedZones: [...this.campaign.defendedZones]
+            defendedZones: [...this.campaign.defendedZones],
+            planetLastCollectAt: { ...this.campaign.planetLastCollectAt }
           }
         })
       );
@@ -1454,7 +1540,12 @@ export class LastBridgeEngine {
           selectedPlanetIndex: Number(parsed.campaign.selectedPlanetIndex) || 0,
           selectedRegionIndex: Number(parsed.campaign.selectedRegionIndex) || 0,
           selectedTerritoryIndex: Number(parsed.campaign.selectedTerritoryIndex) || 0,
-          selectedCityIndex: Number(parsed.campaign.selectedCityIndex) || 0
+          selectedCityIndex: Number(parsed.campaign.selectedCityIndex) || 0,
+          planetLastCollectAt:
+            parsed.campaign.planetLastCollectAt &&
+            typeof parsed.campaign.planetLastCollectAt === 'object'
+              ? { ...parsed.campaign.planetLastCollectAt }
+              : {}
         };
       }
       localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
@@ -1502,6 +1593,7 @@ export class LastBridgeEngine {
     this.campaign.conqueredCities = Array.from(allCities);
     this.campaign.defendedZones = Array.from(allZones);
     this.campaign.underAttackZoneId = null;
+    this.syncPassiveTimers();
     this.saveCampaign();
     this.adminPaused = false;
     if (this.status !== 'menu') {
@@ -1666,6 +1758,12 @@ export class LastBridgeEngine {
     this.status = 'menu';
     if (wasVictory && this.lastOutcomeKind !== 'space_win') {
       this.advanceToNextTarget(allowPlanetAdvance);
+    } else if (
+      wasVictory &&
+      this.lastOutcomeKind === 'space_win' &&
+      this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0
+    ) {
+      this.passivePopupNonce += 1;
     }
     this.env.applyBiome(this.getCurrentPlanet().biome);
     this.emitHud();
@@ -1692,7 +1790,8 @@ export class LastBridgeEngine {
       selectedPlanetIndex: 0,
       selectedRegionIndex: 0,
       selectedTerritoryIndex: 0,
-      selectedCityIndex: 0
+      selectedCityIndex: 0,
+      planetLastCollectAt: {}
     };
     this.saveMeta();
     this.saveCampaign();
@@ -3265,6 +3364,7 @@ export class LastBridgeEngine {
     if (!wasZoneComplete && isNowComplete && !this.campaign.defendedZones.includes(zone.id)) {
       this.campaign.underAttackZoneId = zone.id;
     }
+    this.syncPassiveTimers();
     this.saveCampaign();
 
     const globalLvl = this.getGlobalCityNumber();
@@ -3812,6 +3912,12 @@ export class LastBridgeEngine {
       };
     }
 
+    const passiveNow = Date.now();
+    const curPassive = this.getPlanetPassiveState(this.campaign.selectedPlanetIndex, passiveNow);
+    const planetPendingCoins = CAMPAIGN_PLANETS.map(
+      (_, idx) => this.getPlanetPassiveState(idx, passiveNow).pending
+    );
+
     this.onHudUpdate({
       status: this.status,
       assetsReady: this.assetsReady,
@@ -3874,7 +3980,12 @@ export class LastBridgeEngine {
       meta: { ...this.meta },
       muted: this.sound.isMuted(),
       toast: this.toastText,
-      hasAdminBackup: this.hasAdminBackup()
+      hasAdminBackup: this.hasAdminBackup(),
+      passiveHourlyRate: curPassive.hourlyRate,
+      passivePendingCoins: curPassive.pending,
+      passiveElapsedSec: curPassive.elapsedSec,
+      passivePopupNonce: this.passivePopupNonce,
+      planetPendingCoins
     });
   }
 
@@ -4248,7 +4359,15 @@ export class LastBridgeEngine {
     this.rafId = requestAnimationFrame(this.loop);
 
     if (this.status === 'menu') {
+      const menuDt = Math.min(0.1, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
+      if (this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).hourlyRate > 0) {
+        this.passiveTickTimer += menuDt;
+        if (this.passiveTickTimer >= 1.0) {
+          this.passiveTickTimer = 0;
+          this.emitHud();
+        }
+      }
       return;
     }
 

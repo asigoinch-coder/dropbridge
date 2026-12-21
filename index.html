@@ -302,6 +302,9 @@
               <button type="button" class="ad-coins-btn" data-ad-coins>
                 📺 +120 🪙 Ver anuncio por monedas
               </button>
+              <button id="passive-vault-btn" type="button" class="passive-vault-btn hidden">
+                🏦 +0 🪙 · 0m
+              </button>
             </div>
 
             <div class="upgrade-grid" data-upgrade-strip="menu">
@@ -603,6 +606,9 @@
               <button id="admin-coins-btn" type="button" class="admin-quick-btn">
                 🪙 +10.000
               </button>
+              <button id="admin-sim-hour-btn" type="button" class="admin-quick-btn">
+                ⏱️ +1h Bóveda
+              </button>
               <button id="admin-restore-btn" type="button" class="admin-quick-btn restore" disabled>
                 ↩️ Restaurar
               </button>
@@ -610,6 +616,41 @@
 
             <button id="admin-return-map-btn" type="button" class="secondary-btn hidden">
               🗺️ Volver al Mapa
+            </button>
+          </div>
+        </div>
+
+        <div id="overlay-passive" class="overlay passive-overlay hidden" role="dialog" aria-modal="true" aria-label="Tributo Planetario">
+          <div class="overlay-card passive-card">
+            <div class="admin-header">
+              <div class="admin-header-titles">
+                <div class="badge-tag passive-tag">🏦 TRIBUTO PLANETARIO</div>
+                <h2 id="passive-planet-title" class="admin-title">VALKAR-IV</h2>
+              </div>
+              <button id="passive-close-btn" type="button" class="admin-close-btn" aria-label="Cerrar bóveda">
+                ✕
+              </button>
+            </div>
+
+            <p id="passive-rate-desc" class="passive-rate-desc">0/12 zonas conquistadas · +0 🪙/h</p>
+
+            <div class="passive-time-wrap">
+              <div class="passive-time-track">
+                <div id="passive-time-fill" class="passive-time-fill"></div>
+              </div>
+              <span id="passive-time-label" class="passive-time-label">Acumulado: 0m / 60m (máx. 1h)</span>
+            </div>
+
+            <div class="passive-amount-box">
+              <span class="passive-amount-caption">MONEDAS DISPONIBLES</span>
+              <strong id="passive-amount-val" class="passive-amount-val">🪙 0</strong>
+            </div>
+
+            <button id="passive-collect-x3-btn" type="button" class="primary-btn passive-x3-btn">
+              📺 VER VÍDEO ×3 (+0 🪙)
+            </button>
+            <button id="passive-collect-btn" type="button" class="secondary-btn">
+              🪙 RECOGER (+0 🪙)
             </button>
           </div>
         </div>
