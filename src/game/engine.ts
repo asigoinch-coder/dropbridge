@@ -545,7 +545,11 @@ export class LastBridgeEngine {
         selectedRegionIndex: 0,
         selectedTerritoryIndex: 0,
         selectedCityIndex: 0,
-        planetLastCollectAt: {}
+        planetLastCollectAt: {},
+        seenIntroComic: true,
+        seenIntroLanding: true,
+        visitedPlanets: ['valkar'],
+        seenBossIntros: []
       };
     }
     const rawPreview = params.get('previewPlanet');
@@ -2620,7 +2624,9 @@ export class LastBridgeEngine {
     }
     this.showToast(`🤖 ¡${intro.name}!`);
     this.sound.playBossHit();
-    this.emitHud();
+    if (!this.qaCampaign) {
+      this.emitHud();
+    }
   }
 
   private updateBossDuel(dt: number): void {
@@ -2729,7 +2735,7 @@ export class LastBridgeEngine {
 
     this.bastionMaxHp = city.bastionHp;
     this.bastionHp = city.bastionHp;
-    this.vanguardMaxHp = 500 + this.meta.startSquadLevel * 28 + this.getGlobalCityNumber() * 10;
+    this.vanguardMaxHp = 490 + this.meta.startSquadLevel * 32 + this.getGlobalCityNumber() * 11;
     this.vanguardHp = this.vanguardMaxHp;
     const vanguardCount = Math.min(4, Math.max(1, Math.ceil(this.squadCount * 0.085)));
     this.energy = Math.min(6.6, 2.0 + Math.max(0, this.squadCount - 5) * 0.08);
@@ -2866,7 +2872,7 @@ export class LastBridgeEngine {
       z,
       hp,
       maxHp: hp,
-      damage: Math.round((isMech ? 18 : 8.5) * dmgScale),
+      damage: Math.round((isMech ? 17 : 8.5) * dmgScale),
       range: isMech ? 8.6 : 6.6,
       speed: isMech ? 1.65 : 2.55,
       fireInterval: isMech ? 0.72 : 0.56,
@@ -3139,8 +3145,8 @@ export class LastBridgeEngine {
       this.siegeEnemyTimer -= dt;
       if (this.siegeEnemyTimer <= 0) {
         this.siegeEnemyTimer = isDefense
-          ? Math.max(1.45, city.enemySpawnInterval * 0.76)
-          : Math.max(1.55, city.enemySpawnInterval * 0.84);
+          ? Math.max(1.42, city.enemySpawnInterval * 0.77)
+          : Math.max(1.52, city.enemySpawnInterval * 0.85);
         this.siegeWaveCounter++;
         const nearDefenseClimax = isDefense && this.defenseSpawned >= this.defenseEnemiesTotal - 5;
         const spawnMech =
@@ -4415,7 +4421,11 @@ export class LastBridgeEngine {
         this.qaStats.consecutiveLosses = 3;
       }
       this.qaMatchGameSec = 0;
-      this.startCity();
+      if (this.lastOutcomeKind === 'space_loss') {
+        this.startSpaceTravel(this.pendingSpaceTargetIdx);
+      } else {
+        this.startCity();
+      }
       return;
     }
 
@@ -4451,6 +4461,11 @@ export class LastBridgeEngine {
           upgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel],
           coins: this.meta.coins
         });
+        if (planetIdx + 1 < CAMPAIGN_PLANETS.length) {
+          this.qaMatchGameSec = 0;
+          this.startSpaceTravel(planetIdx + 1);
+          return;
+        }
       }
     }
 

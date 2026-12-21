@@ -225,8 +225,8 @@ export class BossEncounterController {
     this.sweepTimer = 0;
     this.sweepTickCd = 0;
 
-    // Slight HP tuning per archetype so breakable parts feel rewarding, never sloggy
-    const rawHp = 1150 + zoneLevel * 950 + globalCity * 620 + planetIdx * 1650;
+    // Smooth progressive HP curve: firmer Z1 opener, gentler per-zoneLevel spike for Lv3+
+    const rawHp = 1550 + zoneLevel * 820 + globalCity * 580 + planetIdx * 1550;
     const hpMult =
       archetype === 'brawler' ? 0.78 : archetype === 'shielder' ? 0.86 : 1.0;
     this.maxHp = Math.round(rawHp * hpMult);
@@ -324,9 +324,9 @@ export class BossEncounterController {
       fist.castShadow = true;
       const knuckle = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.72, 0.45), plateMat);
       knuckle.position.set(0, 1.42, 1.32);
-      const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 1.5, 8), armorMat);
+      const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 2.0, 8), armorMat);
       piston.rotation.x = Math.PI / 2;
-      piston.position.set(0, 1.45, -1.05);
+      piston.position.set(0, 1.45, -1.25);
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), glowMat);
       core.position.set(0, 2.25, 0.35);
 
@@ -385,18 +385,33 @@ export class BossEncounterController {
   private buildShieldPanels(worldGroup: THREE.Group): void {
     const count = this.zoneLevel >= 4 ? 4 : 3;
     const panelHp = Math.round(this.maxHp * 0.24);
+    const frameMat = new THREE.MeshBasicMaterial({
+      color: this.palette.glow,
+      transparent: true,
+      opacity: 0.9
+    });
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshStandardMaterial({
-        color: this.palette.glow,
+        color: this.palette.primary,
         emissive: this.palette.primary,
-        emissiveIntensity: 0.95,
+        emissiveIntensity: 0.36,
         transparent: true,
-        opacity: 0.72,
-        roughness: 0.15,
-        metalness: 0.5,
+        opacity: 0.42,
+        roughness: 0.12,
+        metalness: 0.35,
         side: THREE.DoubleSide
       });
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.95, 2.55, 0.22), mat);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.92, 2.48, 0.14), mat);
+      // Crisp glowing holographic Aegis border frame so the Mech reads cleanly through the barrier
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.1, 0.18), frameMat);
+      topBar.position.y = 1.24;
+      const botBar = topBar.clone();
+      botBar.position.y = -1.24;
+      const sideBarL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.54, 0.18), frameMat);
+      sideBarL.position.x = -0.96;
+      const sideBarR = sideBarL.clone();
+      sideBarR.position.x = 0.96;
+      panel.add(topBar, botBar, sideBarL, sideBarR);
       const angle = ((i - (count - 1) / 2) * Math.PI) / (count + 0.6);
       worldGroup.add(panel);
       this.shields.push({
@@ -416,16 +431,21 @@ export class BossEncounterController {
     const emitterGroup = new THREE.Group();
     emitterGroup.userData.disposableBossProp = true;
     const mount = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.62, 1.1, 8),
+      new THREE.CylinderGeometry(0.32, 0.46, 0.85, 8),
       new THREE.MeshStandardMaterial({ color: this.palette.armor, metalness: 0.82, roughness: 0.28 })
     );
-    mount.position.set(0, 4.1, 0.15);
+    mount.position.set(0, 4.18, 0.25);
     const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.45, 14, 12),
+      new THREE.SphereGeometry(0.28, 14, 12),
       new THREE.MeshBasicMaterial({ color: this.palette.glow })
     );
-    orb.position.set(0, 4.55, 0.4);
-    emitterGroup.add(mount, orb);
+    orb.position.set(0, 4.68, 0.36);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.4, 0.045, 8, 24),
+      new THREE.MeshBasicMaterial({ color: this.palette.primary })
+    );
+    ring.position.set(0, 4.68, 0.36);
+    emitterGroup.add(mount, orb, ring);
     attachTo.add(emitterGroup);
     this.emitterOrb = orb;
 
@@ -795,7 +815,7 @@ export class BossEncounterController {
       } else {
         const hpRatio = Math.max(0.35, s.hp / Math.max(1, s.maxHp));
         s.mesh.scale.set(1, hpRatio * 0.6 + 0.4, 1);
-        (s.mesh.material as THREE.MeshStandardMaterial).opacity = 0.35 + hpRatio * 0.45;
+        (s.mesh.material as THREE.MeshStandardMaterial).opacity = 0.22 + hpRatio * 0.28;
       }
     }
   }
@@ -825,7 +845,7 @@ export class BossEncounterController {
 
     if (this.sweepState === 'charge') {
       this.sweepTimer -= dt;
-      this.emitterOrb.scale.setScalar(1.25 + (1 - Math.max(0, this.sweepTimer) / 0.95) * 0.95);
+      this.emitterOrb.scale.setScalar(0.9 + (1 - Math.max(0, this.sweepTimer) / 0.95) * 0.55);
       this.laserBeam.visible = false;
       this.laserWarn.visible = true;
       this.laserWarn.position.set(this.sweepStartX, 0.1, (this.bossZ + playerZ + 4) * 0.5);
@@ -844,6 +864,7 @@ export class BossEncounterController {
     this.sweepTimer -= dt;
     const p = 1 - Math.max(0, this.sweepTimer) / 1.35;
     this.sweepCurrentX = THREE.MathUtils.lerp(this.sweepStartX, this.sweepEndX, p);
+    this.emitterOrb.scale.setScalar(1.08 + Math.sin(animClock * 28) * 0.1);
     this.laserWarn.visible = false;
     this.laserBeam.visible = true;
     const targetZ = playerZ + 3.5;
@@ -1150,6 +1171,8 @@ export class BossEncounterController {
       this.worldGroup = null;
     }
     this.rig = null;
+    this.hp = 0;
+    this.maxHp = 0;
     this.torsoArmorRing = null;
     this.emitterOrb = null;
     this.laserBeam = null;
