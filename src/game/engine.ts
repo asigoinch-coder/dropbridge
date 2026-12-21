@@ -1338,7 +1338,7 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
-  private advanceToNextTarget(): void {
+  private advanceToNextTarget(allowPlanetAdvance = false): void {
     const territory = this.getCurrentTerritory();
     const region = this.getCurrentRegion();
     const planet = this.getCurrentPlanet();
@@ -1363,6 +1363,7 @@ export class LastBridgeEngine {
           this.campaign.selectedRegionIndex = nextRegIdx;
           this.autoPickTerritoryAndCity();
         } else if (
+          allowPlanetAdvance &&
           this.campaign.selectedPlanetIndex + 1 < CAMPAIGN_PLANETS.length &&
           this.isPlanetUnlocked(this.campaign.selectedPlanetIndex + 1)
         ) {
@@ -1657,14 +1658,14 @@ export class LastBridgeEngine {
     }
   }
 
-  public returnToMap(): void {
+  public returnToMap(allowPlanetAdvance = false): void {
     this.adminPaused = false;
     const wasVictory = this.status === 'victory';
     this.clearEntities();
     this.env.setMode('runner');
     this.status = 'menu';
     if (wasVictory && this.lastOutcomeKind !== 'space_win') {
-      this.advanceToNextTarget();
+      this.advanceToNextTarget(allowPlanetAdvance);
     }
     this.env.applyBiome(this.getCurrentPlanet().biome);
     this.emitHud();
@@ -4035,7 +4036,7 @@ export class LastBridgeEngine {
     }
 
     this.qaMatchGameSec = 0;
-    this.returnToMap();
+    this.returnToMap(true);
     this.startCity();
   }
 
