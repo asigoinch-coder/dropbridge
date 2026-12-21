@@ -282,8 +282,19 @@ body,
   letter-spacing: 0.03em;
   pointer-events: none;
   z-index: 25;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+#game-stage.in-menu .toast-banner {
+  top: 148px;
+}
+
+#game-stage.in-menu:has(#toast-banner:not(.hidden)) .globe-hint {
+  opacity: 0;
 }
 
 .mute-btn {
@@ -660,6 +671,7 @@ body,
   color: #bae6fd;
   pointer-events: none;
   white-space: nowrap;
+  transition: opacity 0.16s ease;
 }
 
 .map-drawer {
