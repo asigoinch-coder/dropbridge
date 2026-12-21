@@ -138,6 +138,7 @@ export class GameUi {
   private passiveCollectBtn = document.getElementById('passive-collect-btn') as HTMLButtonElement;
   private passiveCollectX3Btn = document.getElementById('passive-collect-x3-btn') as HTMLButtonElement;
   private overlayLanding = document.getElementById('overlay-landing')!;
+  private cinematicVeil = document.getElementById('cinematic-veil')!;
   private landingStageTag = document.getElementById('landing-stage-tag')!;
   private landingPlanetTitle = document.getElementById('landing-planet-title')!;
   private landingSubtitle = document.getElementById('landing-subtitle')!;
@@ -1018,18 +1019,19 @@ export class GameUi {
 
     this.mapScreen.classList.toggle('hidden', !inMenu);
     this.hudEl.classList.toggle('hidden', inMenu || inLanding);
+    this.cinematicVeil.dataset.planet = snapshot.cinematicVeilPlanetId;
+    this.cinematicVeil.style.opacity =
+      snapshot.cinematicVeilOpacity > 0.005
+        ? snapshot.cinematicVeilOpacity.toFixed(3)
+        : '0';
     this.overlayLanding.classList.toggle('hidden', !inLanding);
     if (inLanding) {
       const stageMeta =
-        snapshot.landingPhase === 'approach'
-          ? { tag: '🌌 APROXIMACIÓN ORBITAL', sub: 'Entrando en órbita planetaria...' }
-          : snapshot.landingPhase === 'disembark'
-            ? { tag: '⚡ DESPLIEGUE DE ESCUADRÓN', sub: '¡Tropas en tierra — iniciando avance!' }
-            : snapshot.landingStage === 'capital'
-              ? { tag: '👑 ESPACIOPUERTO CAPITAL', sub: 'Planeta bajo tu mando · Aterrizaje imperial' }
-              : snapshot.landingStage === 'camp'
-                ? { tag: '⛺ CAMPO MILITAR', sub: 'Campamento táctico desplegado · Sector asegurado' }
-                : { tag: '🚀 DESCENSO ORBITAL', sub: 'Territorio desconocido · Sin instalaciones' };
+        snapshot.landingStage === 'capital'
+          ? { tag: '👑 ESPACIOPUERTO CAPITAL', sub: 'Aproximación a la capital' }
+          : snapshot.landingStage === 'camp'
+            ? { tag: '⛺ CAMPO MILITAR', sub: 'Descendiendo a base táctica' }
+            : { tag: '🚀 DESEMBARCO INICIAL', sub: 'Entrando en territorio hostil' };
       this.overlayLanding.dataset.stage = snapshot.landingStage;
       this.overlayLanding.dataset.phase = snapshot.landingPhase;
       this.landingStageTag.textContent = stageMeta.tag;

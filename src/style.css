@@ -1756,34 +1756,46 @@ body,
   color: #bbf7d0;
 }
 
-.landing-overlay[data-phase='approach'] .landing-stage-tag {
-  border-color: rgba(125, 211, 252, 0.9);
-  background: rgba(12, 74, 110, 0.82);
-  color: #e0f2fe;
-}
-
-.landing-overlay[data-phase='disembark'] .landing-stage-tag {
-  border-color: rgba(56, 189, 248, 0.95);
-  background: rgba(29, 78, 216, 0.86);
-  color: #ffffff;
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.42);
-}
-
-.landing-flash {
+.cinematic-veil {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 50%, rgba(224, 242, 254, 0.92), rgba(56, 189, 248, 0.45));
-  opacity: 0;
+  z-index: 34;
   pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 45%,
+    #f6d5a4 0%,
+    #d49b63 52%,
+    #6b3d1e 100%
+  );
+  will-change: opacity;
 }
 
-.landing-overlay[data-phase='descent'] .landing-flash {
-  animation: landingEntryFlash 0.35s ease-out both;
+.cinematic-veil[data-planet='kryos'] {
+  background: radial-gradient(
+    circle at 50% 45%,
+    #f0f9ff 0%,
+    #7dd3fc 52%,
+    #0c4a6e 100%
+  );
 }
 
-@keyframes landingEntryFlash {
-  0% { opacity: 0.72; }
-  100% { opacity: 0; }
+.cinematic-veil[data-planet='pyros'] {
+  background: radial-gradient(
+    circle at 50% 45%,
+    #fed7aa 0%,
+    #ea580c 52%,
+    #450a0a 100%
+  );
+}
+
+.cinematic-veil[data-planet='nexo'] {
+  background: radial-gradient(
+    circle at 50% 45%,
+    #e0f2fe 0%,
+    #9333ea 52%,
+    #0f172a 100%
+  );
 }
 
 .landing-overlay[data-stage='capital'] .landing-stage-tag {
@@ -1961,33 +1973,33 @@ body,
 }
 
 .boss-intro-card.play {
-  animation: bossCardLife 1.0s ease-out both;
+  animation: bossCardLife 3.0s ease-out both;
 }
 
 .boss-intro-card.play .boss-intro-stripes {
-  animation: bossStripeSlide 1.0s linear both;
+  animation: bossStripeSlide 3.0s linear both;
 }
 
 .boss-intro-card.play .boss-intro-ribbon-top {
-  animation: bossRibbonL 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bossRibbonL 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .boss-intro-card.play .boss-intro-ribbon-bottom {
-  animation: bossRibbonR 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bossRibbonR 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .boss-intro-card.play .boss-intro-name {
-  animation: bossNameSlam 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bossNameSlam 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .boss-intro-card.play .boss-intro-stamp {
-  animation: bossStampPop 0.32s ease-out 0.08s both;
+  animation: bossStampPop 0.42s ease-out 0.1s both;
 }
 
 @keyframes bossCardLife {
   0% { opacity: 0; }
-  10% { opacity: 1; }
-  82% { opacity: 1; }
+  7% { opacity: 1; }
+  88% { opacity: 1; }
   100% { opacity: 0; }
 }
 

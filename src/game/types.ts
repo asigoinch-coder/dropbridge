@@ -255,6 +255,8 @@ export interface HudSnapshot {
   planetPendingCoins: number[];
   landingStage: LandingStage;
   landingPhase: LandingPhase;
+  cinematicVeilOpacity: number;
+  cinematicVeilPlanetId: PlanetId;
   bossIntroActive: boolean;
   bossIntroName: string;
   bossIntroSubtitle: string;

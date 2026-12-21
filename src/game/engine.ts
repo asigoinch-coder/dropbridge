@@ -98,6 +98,7 @@ const DEFENSE_CAM_POS = new THREE.Vector3(0, 11.2, 18.2);
 const DEFENSE_CAM_LOOK = new THREE.Vector3(0, 1.2, -9.0);
 const TD_CAM_POS = new THREE.Vector3(0, 35.5, 11.5);
 const TD_CAM_LOOK = new THREE.Vector3(0, 0, -0.5);
+const BOSS_INTRO_DURATION = 3.0;
 const SPACE_CAM_POS = new THREE.Vector3(0, 6.4, 24.5);
 const SPACE_CAM_LOOK = new THREE.Vector3(0, 0.8, -14.0);
 
@@ -219,6 +220,7 @@ interface CampaignSave {
   planetLastCollectAt: Partial<Record<PlanetId, number>>;
   seenIntroLanding?: boolean;
   visitedPlanets?: PlanetId[];
+  seenBossIntroPlanets?: PlanetId[];
 }
 
 const BOSS_INTRO_NAMES: Record<PlanetId, string[]> = {
@@ -301,7 +303,10 @@ function loadCampaign(): CampaignSave {
                   )
                 )
               )
-            ).map((p) => p.id)
+            ).map((p) => p.id),
+        seenBossIntroPlanets: Array.isArray(parsed.seenBossIntroPlanets)
+          ? parsed.seenBossIntroPlanets.filter((x): x is PlanetId => typeof x === 'string')
+          : []
       };
     }
   } catch {
@@ -317,7 +322,8 @@ function loadCampaign(): CampaignSave {
     selectedCityIndex: 0,
     planetLastCollectAt: {},
     seenIntroLanding: false,
-    visitedPlanets: []
+    visitedPlanets: [],
+    seenBossIntroPlanets: []
   };
 }
 
@@ -350,6 +356,8 @@ export class LastBridgeEngine {
   private readonly planetLanding: PlanetLandingController;
   private activeLandingStage: LandingStage = 'wilderness';
   private activeLandingPhase: LandingPhase = 'approach';
+  private cinematicVeilOpacity = 0;
+  private cinematicVeilPlanetId: PlanetId = 'valkar';
   private pendingLandingAutoLaunchRunner = false;
   private pendingLandingOrigin: 'boot' | 'travel' | 'admin' = 'boot';
   private pendingLandingBonusCoins = 0;
@@ -1588,7 +1596,8 @@ export class LastBridgeEngine {
             conqueredCities: [...this.campaign.conqueredCities],
             defendedZones: [...this.campaign.defendedZones],
             planetLastCollectAt: { ...this.campaign.planetLastCollectAt },
-            visitedPlanets: [...(this.campaign.visitedPlanets ?? [])]
+            visitedPlanets: [...(this.campaign.visitedPlanets ?? [])],
+            seenBossIntroPlanets: [...(this.campaign.seenBossIntroPlanets ?? [])]
           }
         })
       );
@@ -1634,6 +1643,9 @@ export class LastBridgeEngine {
           seenIntroLanding: Boolean(parsed.campaign.seenIntroLanding),
           visitedPlanets: Array.isArray(parsed.campaign.visitedPlanets)
             ? parsed.campaign.visitedPlanets
+            : [],
+          seenBossIntroPlanets: Array.isArray(parsed.campaign.seenBossIntroPlanets)
+            ? parsed.campaign.seenBossIntroPlanets
             : []
         };
       }
@@ -1876,6 +1888,8 @@ export class LastBridgeEngine {
     this.campaign.selectedPlanetIndex = safeIdx;
     this.activeLandingStage = stage;
     this.activeLandingPhase = 'approach';
+    this.cinematicVeilPlanetId = planet.id;
+    this.cinematicVeilOpacity = 0;
     this.pendingLandingAutoLaunchRunner = stage === 'wilderness';
     this.pendingLandingOrigin = origin;
     this.pendingLandingBonusCoins = bonusCoins;
@@ -1911,6 +1925,8 @@ export class LastBridgeEngine {
     const autoLaunchRunner = this.pendingLandingAutoLaunchRunner;
     this.pendingLandingBonusCoins = 0;
     this.pendingLandingAutoLaunchRunner = false;
+    this.cinematicVeilPlanetId = planet.id;
+    this.cinematicVeilOpacity = Math.max(autoLaunchRunner ? 0.85 : 0.55, this.planetLanding.veilOpacity);
 
     this.planetLanding.stop();
     if (autoLaunchRunner) {
@@ -1982,7 +1998,8 @@ export class LastBridgeEngine {
       selectedCityIndex: 0,
       planetLastCollectAt: {},
       seenIntroLanding: false,
-      visitedPlanets: []
+      visitedPlanets: [],
+      seenBossIntroPlanets: []
     };
     this.saveMeta();
     this.saveCampaign();
@@ -2532,11 +2549,21 @@ export class LastBridgeEngine {
     this.bossHitFlash = 0;
     this.bossFireTimer = 0.55;
 
-    const intro = getBossIntroInfo(this.getCurrentPlanet().id, city.name, zone.level);
+    const pid = this.getCurrentPlanet().id;
+    const intro = getBossIntroInfo(pid, city.name, zone.level);
     this.bossIntroName = intro.name;
     this.bossIntroSubtitle = intro.subtitle;
-    this.bossIntroPlanetId = this.getCurrentPlanet().id;
-    this.bossIntroTimer = this.qaCampaign ? 0 : 1.0;
+    this.bossIntroPlanetId = pid;
+
+    const seenBosses = this.campaign.seenBossIntroPlanets ?? [];
+    const showBossCard = !this.qaCampaign && !seenBosses.includes(pid);
+    if (showBossCard) {
+      this.campaign.seenBossIntroPlanets = [...seenBosses, pid];
+      this.saveCampaign();
+      this.bossIntroTimer = BOSS_INTRO_DURATION;
+    } else {
+      this.bossIntroTimer = 0;
+    }
 
     this.status = 'boss';
     if (this.isDevMode && this.telemetry.active) {
@@ -2585,12 +2612,12 @@ export class LastBridgeEngine {
   private updateBossDuel(dt: number): void {
     if (this.bossIntroTimer > 0) {
       this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
-      const p = 1 - this.bossIntroTimer;
-      // Dramatic low-angle heroic framing of the full upper-body boss during the 1s xXx card
-      this.camera.position.set(1.55 - p * 0.45, 2.05 + p * 0.1, this.bossZ + 10.2 - p * 1.15);
-      this.camLookAt.set(0, 1.45, this.bossZ);
+      const p = 1 - this.bossIntroTimer / BOSS_INTRO_DURATION;
+      // Smooth 3.0s sweeping heroic low-angle framing on the planet's first boss encounter
+      this.camera.position.set(1.75 - p * 2.35, 2.0 + p * 0.25, this.bossZ + 10.6 - p * 1.9);
+      this.camLookAt.set(0, 1.48, this.bossZ);
       this.camera.lookAt(this.camLookAt);
-      this.camera.rotation.z = -0.055;
+      this.camera.rotation.z = -0.055 + p * 0.03;
       if (this.bossRig) {
         this.bossRig.setMode('run');
         this.bossRig.update(dt * 0.55);
@@ -4208,6 +4235,8 @@ export class LastBridgeEngine {
       planetPendingCoins,
       landingStage: this.activeLandingStage,
       landingPhase: this.activeLandingPhase,
+      cinematicVeilOpacity: this.cinematicVeilOpacity,
+      cinematicVeilPlanetId: this.cinematicVeilPlanetId,
       bossIntroActive: this.status === 'boss' && this.bossIntroTimer > 0,
       bossIntroName: this.bossIntroName,
       bossIntroSubtitle: this.bossIntroSubtitle,
@@ -4514,6 +4543,7 @@ export class LastBridgeEngine {
     } else if (this.status === 'landing') {
       this.env.updateAmbient(dt);
       this.planetLanding.update(dt, this.camera);
+      this.cinematicVeilOpacity = this.planetLanding.veilOpacity;
       this.vfx.update(dt);
     } else if (this.status === 'space_travel') {
       const keyDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
@@ -4591,18 +4621,27 @@ export class LastBridgeEngine {
     if (this.status === 'menu') {
       const menuDt = Math.min(0.1, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
+      let dirty = false;
+      if (this.cinematicVeilOpacity > 0) {
+        this.cinematicVeilOpacity = Math.max(0, this.cinematicVeilOpacity - menuDt * 2.2);
+        dirty = true;
+      }
       if (this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).hourlyRate > 0) {
         this.passiveTickTimer += menuDt;
         if (this.passiveTickTimer >= 1.0) {
           this.passiveTickTimer = 0;
-          this.emitHud();
+          dirty = true;
         }
       }
+      if (dirty) this.emitHud();
       return;
     }
 
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
+    if (this.status !== 'landing' && this.cinematicVeilOpacity > 0) {
+      this.cinematicVeilOpacity = Math.max(0, this.cinematicVeilOpacity - dt * 2.4);
+    }
     if (!this.adminPaused) {
       this.stepSimulation(dt);
     }
