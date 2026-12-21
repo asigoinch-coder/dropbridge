@@ -91,6 +91,7 @@ export interface LevelDefinition {
 
 export type GameStatus =
   | 'menu'
+  | 'intro_comic'
   | 'landing'
   | 'playing'
   | 'boss'
@@ -172,7 +173,8 @@ export type AdminLaunchMode =
   | 'space_travel'
   | 'landing_wilderness'
   | 'landing_camp'
-  | 'landing_capital';
+  | 'landing_capital'
+  | 'intro_comic';
 
 export interface AdminLaunchRequest {
   planetIndex: number;
@@ -279,6 +281,8 @@ export interface HudSnapshot {
   bossIntroName: string;
   bossIntroSubtitle: string;
   bossIntroPlanetId: PlanetId;
+  introComicActive: boolean;
+  introComicProgress: number;
 }
 
 export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {

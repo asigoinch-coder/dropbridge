@@ -142,6 +142,9 @@ export class GameUi {
   private passiveCollectX3Btn = document.getElementById('passive-collect-x3-btn') as HTMLButtonElement;
   private overlayLanding = document.getElementById('overlay-landing')!;
   private cinematicVeil = document.getElementById('cinematic-veil')!;
+  private overlayIntroComic = document.getElementById('overlay-intro-comic')!;
+  private introComicSkipBtn = document.getElementById('intro-comic-skip') as HTMLButtonElement;
+  private comicDots = Array.from(document.querySelectorAll<HTMLElement>('.comic-dot'));
   private landingStageTag = document.getElementById('landing-stage-tag')!;
   private landingPlanetTitle = document.getElementById('landing-planet-title')!;
   private landingSubtitle = document.getElementById('landing-subtitle')!;
@@ -423,6 +426,11 @@ export class GameUi {
     }
     this.tdSkipPrepBtn.addEventListener('click', handlers.onSkipTdPrep);
     this.overlayLanding.addEventListener('click', handlers.onSkipLanding);
+    this.overlayIntroComic.addEventListener('click', handlers.onSkipLanding);
+    this.introComicSkipBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handlers.onSkipLanding();
+    });
 
     // Populate Admin Mode planet dropdown & wire events
     this.adminPlanetSelect.innerHTML = '';
@@ -1017,6 +1025,7 @@ export class GameUi {
 
     const inCinematic = snapshot.cinematicBanner !== null;
     this.stageEl.classList.toggle('in-menu', inMenu);
+    this.stageEl.classList.toggle('in-comic', snapshot.introComicActive);
     this.stageEl.classList.toggle('in-landing', inLanding);
     this.stageEl.classList.toggle('in-cinematic', inCinematic);
     this.stageEl.classList.toggle('in-boss-intro', snapshot.bossIntroActive);
@@ -1026,7 +1035,17 @@ export class GameUi {
     this.stageEl.classList.toggle('is-citadel', !inMenu && (snapshot.isCitadel || inDefense));
 
     this.mapScreen.classList.toggle('hidden', !inMenu);
-    this.hudEl.classList.toggle('hidden', inMenu || inCinematic);
+    this.hudEl.classList.toggle('hidden', inMenu || inCinematic || snapshot.introComicActive);
+    this.overlayIntroComic.classList.toggle('hidden', !snapshot.introComicActive);
+    if (snapshot.introComicActive) {
+      const p = snapshot.introComicProgress;
+      const step = p < 0.245 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3;
+      this.overlayIntroComic.dataset.step = String(step);
+      this.comicDots.forEach((dot, idx) => {
+        dot.classList.toggle('active', idx === step);
+        dot.classList.toggle('done', idx < step);
+      });
+    }
     this.cinematicVeil.dataset.planet = snapshot.cinematicVeilPlanetId;
     this.cinematicVeil.style.opacity =
       snapshot.cinematicVeilOpacity > 0.005

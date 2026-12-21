@@ -215,6 +215,7 @@ interface CampaignSave {
   selectedTerritoryIndex: number;
   selectedCityIndex: number;
   planetLastCollectAt: Partial<Record<PlanetId, number>>;
+  seenIntroComic?: boolean;
   seenIntroLanding?: boolean;
   visitedPlanets?: PlanetId[];
   seenBossIntros?: BossArchetype[];
@@ -264,6 +265,7 @@ function loadCampaign(): CampaignSave {
           parsed.planetLastCollectAt && typeof parsed.planetLastCollectAt === 'object'
             ? { ...parsed.planetLastCollectAt }
             : {},
+        seenIntroComic: Boolean(parsed.seenIntroComic),
         seenIntroLanding: Boolean(parsed.seenIntroLanding),
         visitedPlanets: Array.isArray(parsed.visitedPlanets)
           ? parsed.visitedPlanets.filter((x): x is PlanetId => typeof x === 'string')
@@ -328,6 +330,10 @@ export class LastBridgeEngine {
   private readonly capitalTd: CapitalTowerDefenseController;
   private readonly spaceTravel: SpaceTravelController;
   private readonly planetLanding: PlanetLandingController;
+  private introComicTimer = 0;
+  private readonly introComicDuration = 12.8;
+  private introComicOrigin: 'boot' | 'admin' = 'boot';
+  private introComicCue = 0;
   private activeLandingStage: LandingStage = 'wilderness';
   private activeLandingPhase: LandingPhase = 'approach';
   private cinematicVeilOpacity = 0;
@@ -721,6 +727,15 @@ export class LastBridgeEngine {
       } else if (this.previewSpace) {
         const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewSpace));
         this.startSpaceTravel(pIdx);
+      } else if (
+        !this.campaign.seenIntroComic &&
+        !this.qaCampaign &&
+        !this.previewPlanet &&
+        !this.previewGalaxy
+      ) {
+        this.campaign.seenIntroComic = true;
+        this.saveCampaign();
+        this.startIntroComic('boot');
       } else if (
         !this.campaign.seenIntroLanding &&
         !this.qaCampaign &&
@@ -1630,6 +1645,7 @@ export class LastBridgeEngine {
             typeof parsed.campaign.planetLastCollectAt === 'object'
               ? { ...parsed.campaign.planetLastCollectAt }
               : {},
+          seenIntroComic: Boolean(parsed.campaign.seenIntroComic),
           seenIntroLanding: Boolean(parsed.campaign.seenIntroLanding),
           visitedPlanets: Array.isArray(parsed.campaign.visitedPlanets)
             ? parsed.campaign.visitedPlanets
@@ -1843,6 +1859,11 @@ export class LastBridgeEngine {
       return;
     }
 
+    if (req.mode === 'intro_comic') {
+      this.startIntroComic('admin');
+      return;
+    }
+
     if (
       req.mode === 'landing_wilderness' ||
       req.mode === 'landing_camp' ||
@@ -1903,8 +1924,38 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
+  public startIntroComic(origin: 'boot' | 'admin'): void {
+    this.clearEntities();
+    this.squadGroup.visible = false;
+    this.status = 'intro_comic';
+    this.introComicOrigin = origin;
+    this.introComicTimer = 0;
+    this.introComicCue = 0;
+    this.toastText = null;
+    this.toastTimer = 0;
+    this.cinematicVeilOpacity = 0;
+    this.emitHud();
+  }
+
+  private finishIntroComic(): void {
+    if (this.status !== 'intro_comic') return;
+    if (this.introComicOrigin === 'boot' && !this.campaign.seenIntroLanding) {
+      this.campaign.seenIntroLanding = true;
+      this.saveCampaign();
+      this.startPlanetLanding(this.campaign.selectedPlanetIndex, 'boot');
+      return;
+    }
+    this.env.setMode('runner');
+    this.status = 'menu';
+    this.emitHud();
+  }
+
   public skipPlanetLanding(): void {
-    if (this.status === 'landing') {
+    if (this.status === 'intro_comic') {
+      if (this.introComicTimer >= 0.4) {
+        this.finishIntroComic();
+      }
+    } else if (this.status === 'landing') {
       this.planetLanding.skip();
     } else if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && this.transitionTimer >= 0.45) {
       this.transitionTimer = this.siegeTransitionDuration;
@@ -1999,6 +2050,7 @@ export class LastBridgeEngine {
       selectedTerritoryIndex: 0,
       selectedCityIndex: 0,
       planetLastCollectAt: {},
+      seenIntroComic: false,
       seenIntroLanding: false,
       visitedPlanets: [],
       seenBossIntros: []
@@ -2012,9 +2064,9 @@ export class LastBridgeEngine {
       this.status = 'menu';
     }
     if (!this.qaCampaign && this.assetsReady) {
-      this.campaign.seenIntroLanding = true;
+      this.campaign.seenIntroComic = true;
       this.saveCampaign();
-      this.startPlanetLanding(0, 'boot', 0, 'wilderness');
+      this.startIntroComic('boot');
       return;
     }
     this.emitHud();
@@ -4262,7 +4314,9 @@ export class LastBridgeEngine {
       bossIntroActive: this.status === 'boss' && this.bossIntroTimer > 0,
       bossIntroName: this.bossIntroName,
       bossIntroSubtitle: this.bossIntroSubtitle,
-      bossIntroPlanetId: this.bossIntroPlanetId
+      bossIntroPlanetId: this.bossIntroPlanetId,
+      introComicActive: this.status === 'intro_comic',
+      introComicProgress: Math.min(1, this.introComicTimer / this.introComicDuration)
     });
   }
 
@@ -4578,6 +4632,24 @@ export class LastBridgeEngine {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0) this.toastText = null;
       }
+    } else if (this.status === 'intro_comic') {
+      this.introComicTimer += dt;
+      if (this.introComicCue === 0 && this.introComicTimer >= 0.35) {
+        this.introComicCue = 1;
+        this.sound.playBarrelBreak();
+      } else if (this.introComicCue === 1 && this.introComicTimer >= 3.25) {
+        this.introComicCue = 2;
+        this.sound.playDamage();
+      } else if (this.introComicCue === 2 && this.introComicTimer >= 6.5) {
+        this.introComicCue = 3;
+        this.sound.playWarTrumpet(false);
+      } else if (this.introComicCue === 3 && this.introComicTimer >= 9.7) {
+        this.introComicCue = 4;
+        this.sound.playWarTrumpet(true);
+      }
+      if (this.introComicTimer >= this.introComicDuration) {
+        this.finishIntroComic();
+      }
     } else if (this.status === 'landing') {
       this.env.updateAmbient(dt);
       this.planetLanding.update(dt, this.camera);
@@ -4684,6 +4756,7 @@ export class LastBridgeEngine {
       this.stepSimulation(dt);
     }
     if (
+      this.status === 'intro_comic' ||
       this.status === 'landing' ||
       this.status === 'playing' ||
       this.status === 'boss' ||
