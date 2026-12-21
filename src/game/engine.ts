@@ -1465,8 +1465,8 @@ export class LastBridgeEngine {
     this.sound.playUpgrade();
     this.showToast(
       multiplier === 3
-        ? `📺 ¡TRIBUTO ×3! +${total} 🪙`
-        : `🏦 +${total} 🪙 RECOGIDAS (${planet.name.toUpperCase()})`
+        ? `📺 ¡TRIBUTO ×3! +${total} $`
+        : `🏦 +${total} $ RECOGIDAS (${planet.name.toUpperCase()})`
     );
     this.emitHud();
     return total;
@@ -1571,7 +1571,7 @@ export class LastBridgeEngine {
     this.sound.unlock();
     this.addCoins(amount);
     this.sound.playUpgrade();
-    this.showToast(`🛠️ +${amount} 🪙 (Admin)`);
+    this.showToast(`🛠️ +${amount} $ (Admin)`);
     this.emitHud();
   }
 
@@ -3425,7 +3425,7 @@ export class LastBridgeEngine {
     if (salvageCoins > 0) {
       this.addCoins(salvageCoins);
       if (!this.toastText) {
-        this.showToast(`🪙 +${salvageCoins} MONEDAS DE BOTÍN`);
+        this.showToast(`💰 +${salvageCoins} MONEDAS DE BOTÍN`);
       }
     }
     this.status = 'gameover';

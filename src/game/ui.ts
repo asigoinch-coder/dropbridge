@@ -936,13 +936,13 @@ export class GameUi {
     const pending = snapshot.passivePendingCoins;
 
     this.passivePlanetTitle.textContent = planet.name.toUpperCase();
-    this.passiveRateDesc.textContent = `${doneZones}/${planet.regions.length} zonas conquistadas · +${snapshot.passiveHourlyRate} 🪙/h`;
+    this.passiveRateDesc.textContent = `${doneZones}/${planet.regions.length} zonas conquistadas · +${snapshot.passiveHourlyRate} monedas/h`;
     this.passiveTimeFill.style.width = `${pct.toFixed(1)}%`;
     this.passiveTimeLabel.textContent = `Acumulado: ${mins}m / 60m (máx. 1h)`;
-    this.passiveAmountVal.textContent = `🪙 ${pending}`;
-    this.passiveCollectBtn.textContent = `🪙 RECOGER (+${pending} 🪙)`;
+    this.passiveAmountVal.textContent = String(pending);
+    this.passiveCollectBtn.textContent = `💰 RECOGER (+${pending} $)`;
     this.passiveCollectBtn.disabled = pending <= 0;
-    this.passiveCollectX3Btn.textContent = `📺 VER VÍDEO ×3 (+${pending * 3} 🪙)`;
+    this.passiveCollectX3Btn.textContent = `📺 VER VÍDEO ×3 (+${pending * 3} $)`;
     this.passiveCollectX3Btn.disabled = pending <= 0;
   }
 
@@ -954,7 +954,7 @@ export class GameUi {
       this.passiveVaultBtn.classList.remove('hidden');
       this.passiveVaultBtn.textContent =
         snapshot.passivePendingCoins > 0
-          ? `🏦 +${snapshot.passivePendingCoins} 🪙 · ${mins}m`
+          ? `🏦 +${snapshot.passivePendingCoins} $ · ${mins}m`
           : `🏦 +${snapshot.passiveHourlyRate}/h · ${mins}m`;
     } else {
       this.passiveVaultBtn.classList.add('hidden');
@@ -1173,8 +1173,8 @@ export class GameUi {
     }
     for (const btn of this.adCoinsButtons) {
       btn.textContent = btn.classList.contains('compact')
-        ? `📺 +${adCoinsReward} 🪙`
-        : `📺 +${adCoinsReward} 🪙 Ver anuncio por monedas`;
+        ? `📺 +${adCoinsReward} $`
+        : `📺 +${adCoinsReward} $ Ver anuncio por monedas`;
     }
 
     for (const btn of this.upgradeButtons) {

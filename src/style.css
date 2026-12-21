@@ -1497,8 +1497,13 @@ body,
 .admin-launch-btn {
   background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
   border: 1px solid rgba(254, 240, 138, 0.72);
+  box-shadow: 0 5px 0 #92400e, 0 12px 20px rgba(217, 119, 6, 0.35);
   color: #0f172a;
   font-weight: 900;
+}
+
+.admin-launch-btn:active:not(:disabled) {
+  box-shadow: 0 2px 0 #92400e;
 }
 
 .admin-quick-grid {
@@ -1574,6 +1579,11 @@ body,
   text-align: center;
 }
 
+.passive-card .admin-header-titles {
+  align-items: flex-start;
+  text-align: left;
+}
+
 .passive-tag {
   align-self: flex-start;
   background: rgba(250, 204, 21, 0.18);
@@ -1634,6 +1644,19 @@ body,
   color: #fde68a;
 }
 
+.passive-amount-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.coin-svg.large {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
 .passive-amount-val {
   font-size: 28px;
   font-weight: 900;
@@ -1643,8 +1666,19 @@ body,
 .passive-x3-btn {
   background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
   border: 1px solid rgba(187, 247, 208, 0.72);
+  box-shadow: 0 5px 0 #14532d, 0 12px 20px rgba(22, 163, 74, 0.32);
   color: #ffffff;
   font-weight: 900;
+}
+
+.passive-x3-btn:active:not(:disabled) {
+  box-shadow: 0 2px 0 #14532d;
+}
+
+.passive-x3-btn:disabled,
+.passive-card .secondary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .hidden {

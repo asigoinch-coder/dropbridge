@@ -323,7 +323,7 @@ export class GalaxyMapView {
 
       const pending = this.planetPendingCoins[n.idx] ?? 0;
       if (unlocked && pending > 0) {
-        const badgeText = `🏦 +${pending} 🪙`;
+        const badgeText = `🏦 +${pending}$`;
         ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
         const bw = ctx.measureText(badgeText).width + 12;
         const bh = 18;
