@@ -138,8 +138,8 @@ export const TD_BUILD_CONFIGS: Record<TdBuildKind, TdBuildConfig> = {
   mortar: {
     kind: 'mortar',
     label: 'Mortero',
-    cost: 85,
-    upgradeCost: 105,
+    cost: 115,
+    upgradeCost: 130,
     icon: '💥'
   }
 };

@@ -369,7 +369,7 @@ function makeCity(
   // Difficulty comes from BOTH zone level (1..5), planet order (1..4), and deeper districts
   const tier =
     (planetOrder - 1) * 7.5 + (zoneLevel - 1) * 2.8 + districtIndex * 0.55 + index * 0.45;
-  const bastionScale = 1 + tier * 0.088;
+  const bastionScale = 1 + tier * 0.105;
   return {
     id,
     index,

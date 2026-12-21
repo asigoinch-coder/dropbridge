@@ -94,8 +94,8 @@ export function getZoneRunnerLevel(
     };
   }
 
-  const scale = 1 + (globalZoneNumber - 1) * 0.088 + (zoneLevel - 1) * 0.22;
-  const enemyScale = 1 + (globalZoneNumber - 1) * 0.068 + (zoneLevel - 1) * 0.20;
+  const scale = 1 + (globalZoneNumber - 1) * 0.095 + (zoneLevel - 1) * 0.24;
+  const enemyScale = 1 + (globalZoneNumber - 1) * 0.088 + (zoneLevel - 1) * 0.24;
   const events: LevelEvent[] = [];
 
   const weaponPool: Array<{ weapon: WeaponKind; label: string }> = [
@@ -141,7 +141,7 @@ export function getZoneRunnerLevel(
     const mod = step % 4;
     if (mod === 0) {
       const cnt = Math.min(14, 6 + Math.floor((globalZoneNumber + zoneLevel + step) * 0.65));
-      const hp = Math.round((46 + Math.min(8, step) * 10) * enemyScale);
+      const hp = Math.round((28 + Math.min(8, step) * 8) * enemyScale);
       events.push({
         atDistance: d,
         type: 'enemyWave',

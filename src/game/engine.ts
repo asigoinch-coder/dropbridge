@@ -1308,7 +1308,7 @@ export class LastBridgeEngine {
     this.scene.add(this.defenseFortressVisual.group);
 
     this.defenseZoneId = targetZone.id;
-    this.defenseEnemiesTotal = 16 + targetZone.level * 6;
+    this.defenseEnemiesTotal = 16 + targetZone.level * 6 + targetPlanetIdx * 4;
     this.defenseSpawned = 2;
     this.defenseKilled = 0;
 
@@ -2229,7 +2229,7 @@ export class LastBridgeEngine {
     const globalCity = this.getGlobalCityNumber();
     const planetIdx = this.campaign.selectedPlanetIndex;
     this.bossMaxHp = Math.round(
-      1400 + zone.level * 1050 + globalCity * 580 + planetIdx * 1200
+      1150 + zone.level * 950 + globalCity * 620 + planetIdx * 1650
     );
     this.bossHp = this.bossMaxHp;
     this.bossHitFlash = 0;
@@ -2513,8 +2513,9 @@ export class LastBridgeEngine {
     if (!this.assets) return;
     const zone = this.getCurrentRegion();
     const g = this.getGlobalCityNumber();
-    const hpScale = 1 + (g - 1) * 0.025 + (zone.level - 1) * 0.12;
-    const dmgScale = 1 + (g - 1) * 0.015 + (zone.level - 1) * 0.075;
+    const pIdx = this.campaign.selectedPlanetIndex;
+    const hpScale = 1 + (g - 1) * 0.036 + (zone.level - 1) * 0.16 + pIdx * 0.22;
+    const dmgScale = 1 + (g - 1) * 0.02 + (zone.level - 1) * 0.085 + pIdx * 0.12;
     const isMech = kind === 'mech';
     const rig = instantiateAnimatedRig(
       isMech ? this.assets.boss : this.assets.droid,
@@ -2705,7 +2706,7 @@ export class LastBridgeEngine {
       this.bastionVisual?.update(dt);
     }
 
-    this.energy = Math.min(this.maxEnergy, this.energy + (isDefense ? 1.45 : 1.48) * dt);
+    this.energy = Math.min(this.maxEnergy, this.energy + (isDefense ? 1.36 : 1.4) * dt);
 
     const city = this.getCurrentCity();
     if (!isDefense && city.isCitadel) {

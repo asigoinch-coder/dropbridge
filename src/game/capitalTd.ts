@@ -1050,11 +1050,11 @@ export class CapitalTowerDefenseController {
     this.planet = planet;
     this.assets = assets;
     this.metaSnapshot = { ...meta };
-    this.planetScale = 1 + (planet.order - 1) * 0.42 + Math.max(0, zoneLevel - 5) * 0.15;
+    this.planetScale = 1 + (planet.order - 1) * 0.5 + Math.max(0, zoneLevel - 5) * 0.15;
     this.active = true;
     this.selectedBuild = 'gatling';
-    this.scrap = 160 + (planet.order - 1) * 18;
-    this.coreMaxHp = 950 + meta.startSquadLevel * 32 + (planet.order - 1) * 160;
+    this.scrap = 135 + (planet.order - 1) * 10;
+    this.coreMaxHp = 850 + meta.startSquadLevel * 22 + (planet.order - 1) * 140;
     this.coreHp = this.coreMaxHp;
     this.wave = 1;
     this.prepTimer = 4.5;
@@ -1227,12 +1227,12 @@ export class CapitalTowerDefenseController {
   private queueWave(w: number, layout: EntranceLayout): void {
     this.waveQueue = [];
     const roadCount = layout.roads.length;
-    const droidCount = 8 + w * 4;
-    const mechCount = w === 1 ? 0 : w === 2 ? 2 : w === 3 ? 4 : 6;
+    const droidCount = 10 + w * 5 + (this.planet ? (this.planet.order - 1) * 2 : 0);
+    const mechCount = w === 1 ? 1 : w === 2 ? 3 : w === 3 ? 6 : 9;
 
     for (let i = 0; i < droidCount; i++) {
       this.waveQueue.push({
-        delay: i === 0 ? 0.1 : Math.max(0.45, 1.1 - w * 0.12),
+        delay: i === 0 ? 0.1 : Math.max(0.32, 0.92 - w * 0.13),
         kind: 'droid',
         roadIndex: i % roadCount
       });
@@ -1365,7 +1365,7 @@ export class CapitalTowerDefenseController {
     st.investedScrap += upCost;
     st.level += 1;
     if (st.kind === 'barricade') {
-      st.maxHp += 260;
+      st.maxHp += 240;
       st.hp = st.maxHp;
       this.updateBarricadeVisual(st);
     } else {
@@ -1420,7 +1420,7 @@ export class CapitalTowerDefenseController {
       hpFill.position.set(0, 1.65, 0.02);
 
       group.add(pillarL, pillarR, beam, shieldMesh, hpBg, hpFill);
-      const maxHp = Math.round(460 + this.metaSnapshot.startSquadLevel * 18);
+      const maxHp = Math.round(420 + this.metaSnapshot.startSquadLevel * 14);
       return {
         kind,
         level: 1,
@@ -1517,8 +1517,8 @@ export class CapitalTowerDefenseController {
     rig.setMode('run');
     this.root.add(rig.root);
 
-    const waveMult = 1 + (this.wave - 1) * 0.24;
-    const hp = Math.round((kind === 'mech' ? 290 : 62) * this.planetScale * waveMult);
+    const waveMult = 1 + (this.wave - 1) * 0.34;
+    const hp = Math.round((kind === 'mech' ? 380 : 82) * this.planetScale * waveMult);
     this.enemies.push({
       id: this.nextEnemyId++,
       kind,
@@ -1528,8 +1528,8 @@ export class CapitalTowerDefenseController {
       z: sz,
       hp,
       maxHp: hp,
-      speed: kind === 'mech' ? 2.55 : 3.85,
-      damage: Math.round((kind === 'mech' ? 32 : 14) * this.planetScale),
+      speed: kind === 'mech' ? 2.65 : 4.15,
+      damage: Math.round((kind === 'mech' ? 38 : 18) * this.planetScale),
       attackTimer: 0.35,
       slowTimer: 0,
       hitFlash: 0,
@@ -1550,14 +1550,15 @@ export class CapitalTowerDefenseController {
     this.wave += 1;
     this.entranceIndex = (this.entranceIndex + 1) % CITY_ENTRANCES.length;
     this.entranceName = CITY_ENTRANCES[this.entranceIndex].name;
-    this.scrap += refunded + 55;
+    const transitionRefund = Math.round(refunded * 0.85) + 40;
+    this.scrap += transitionRefund;
     this.prepTimer = 5.5;
     this.autoplayCooldown = 0.2;
 
     this.buildArena(this.planet, CITY_ENTRANCES[this.entranceIndex]);
     this.queueWave(this.wave, CITY_ENTRANCES[this.entranceIndex]);
     this.callbacks.onToast(
-      `🚪 ¡NUEVO FRENTE: ${this.entranceName.toUpperCase()}! (+${refunded + 55} ⚙️)`
+      `🚪 ¡NUEVO FRENTE: ${this.entranceName.toUpperCase()}! (+${transitionRefund} ⚙️)`
     );
     this.sound.playUpgrade();
     this.callbacks.onHudDirty();
@@ -1578,7 +1579,7 @@ export class CapitalTowerDefenseController {
     }
 
     const prevScrap = Math.floor(this.scrap);
-    this.scrap += dt * 3.8;
+    this.scrap += dt * 2.4;
     if (Math.floor(this.scrap) !== prevScrap) {
       this.syncPadHighlights();
     }
@@ -1666,7 +1667,7 @@ export class CapitalTowerDefenseController {
       const dx = target[0] - en.x;
       const dz = target[1] - en.z;
       const dist = Math.hypot(dx, dz);
-      const curSpeed = en.speed * (en.slowTimer > 0 ? 0.58 : 1);
+      const curSpeed = en.speed * (en.slowTimer > 0 ? 0.48 : 1);
       if (dist < 0.22) {
         en.waypointIdx += 1;
       } else {
@@ -1677,21 +1678,25 @@ export class CapitalTowerDefenseController {
       }
     }
 
-    const dmgMult = getEffectiveDamageMult(this.metaSnapshot);
-    const rateMult = getEffectiveFireRateMult(this.metaSnapshot);
+    // Compress meta scaling inside TD so upgrades help without trivializing late planets
+    const tdDmgMult = 1 + (getEffectiveDamageMult(this.metaSnapshot) - 1) * 0.65;
+    const tdRateMult = 1 + (getEffectiveFireRateMult(this.metaSnapshot) - 1) * 0.52;
     for (const pad of this.pads) {
       const st = pad.built;
       if (!st || st.kind === 'barricade') continue;
       st.cooldown -= dt;
       const range =
-        (st.kind === 'mortar' ? 12.8 : st.kind === 'gatling' ? 8.6 : 8.0) +
-        (st.level - 1) * 1.0;
+        st.kind === 'mortar'
+          ? 8.2 + (st.level - 1) * 0.75
+          : (st.kind === 'gatling' ? 7.8 : 7.6) + (st.level - 1) * 0.85;
 
       let bestEnemy: TdEnemy | null = null;
       let bestProgressScore = -999;
       for (const en of this.enemies) {
         const d = Math.hypot(en.x - pad.def.x, en.z - pad.def.z);
-        const progressScore = en.waypointIdx * 100 + en.z;
+        const wp = layout.roads[en.roadIndex][en.waypointIdx];
+        const distToWp = wp ? Math.hypot(wp[0] - en.x, wp[1] - en.z) : 0;
+        const progressScore = en.waypointIdx * 100 - distToWp;
         if (d <= range && progressScore > bestProgressScore) {
           bestProgressScore = progressScore;
           bestEnemy = en;
@@ -1701,45 +1706,45 @@ export class CapitalTowerDefenseController {
       if (bestEnemy && st.head) {
         st.head.rotation.y = Math.atan2(pad.def.x - bestEnemy.x, pad.def.z - bestEnemy.z);
         if (st.cooldown <= 0) {
-          const lvlScale = 1 + (st.level - 1) * 0.55;
+          const lvlScale = 1 + (st.level - 1) * 0.5;
           if (st.kind === 'gatling') {
-            st.cooldown = 0.22 / rateMult;
+            st.cooldown = 0.23 / tdRateMult;
             this.spawnProjectile(
               pad.def.x,
               1.3,
               pad.def.z,
               bestEnemy,
-              19 * dmgMult * lvlScale,
+              16 * tdDmgMult * lvlScale,
               0x38bdf8,
               false,
               false,
               0
             );
           } else if (st.kind === 'cryo') {
-            st.cooldown = 0.42 / rateMult;
+            st.cooldown = 0.45 / tdRateMult;
             this.spawnProjectile(
               pad.def.x,
               1.4,
               pad.def.z,
               bestEnemy,
-              14 * dmgMult * lvlScale,
+              11 * tdDmgMult * lvlScale,
               0x7dd3fc,
               false,
               true,
               0
             );
           } else {
-            st.cooldown = 1.38 / rateMult;
+            st.cooldown = 2.45 / tdRateMult;
             this.spawnProjectile(
               pad.def.x,
               1.6,
               pad.def.z,
               bestEnemy,
-              68 * dmgMult * lvlScale,
+              46 * tdDmgMult * lvlScale,
               0xf97316,
               true,
               false,
-              3.4
+              1.95
             );
           }
         }
@@ -1774,11 +1779,21 @@ export class CapitalTowerDefenseController {
           this.vfx.spawnBurst(pr.x, 0.55, pr.z, pr.color, 12);
           for (let j = this.enemies.length - 1; j >= 0; j--) {
             const en = this.enemies[j];
-            if (Math.hypot(en.x - pr.x, en.z - pr.z) <= pr.splashRadius) {
-              this.damageEnemy(j, pr.damage, false);
+            const splashDist = Math.hypot(en.x - pr.x, en.z - pr.z);
+            if (splashDist <= pr.splashRadius) {
+              const falloff = Math.max(0.45, 1 - (splashDist / pr.splashRadius) * 0.55);
+              this.damageEnemy(j, pr.damage * falloff, false);
             }
           }
         } else if (directHitIdx >= 0) {
+          const hitEnemy = this.enemies[directHitIdx];
+          if (pr.isCryo && hitEnemy) {
+            for (const other of this.enemies) {
+              if (Math.hypot(other.x - hitEnemy.x, other.z - hitEnemy.z) <= 1.45) {
+                other.slowTimer = Math.max(other.slowTimer, 2.2);
+              }
+            }
+          }
           this.damageEnemy(directHitIdx, pr.damage, pr.isCryo);
         }
         this.root.remove(pr.group);
@@ -1792,9 +1807,9 @@ export class CapitalTowerDefenseController {
     if (!en || !this.root) return;
     en.hp -= damage;
     en.hitFlash = 0.08;
-    if (applySlow) en.slowTimer = 2.4;
+    if (applySlow) en.slowTimer = 2.8;
     if (en.hp <= 0) {
-      this.scrap += en.kind === 'mech' ? 38 : 13;
+      this.scrap += en.kind === 'mech' ? 28 : 9;
       this.scoreEarned += en.kind === 'mech' ? 120 : 30;
       this.kills += 1;
       this.vfx.spawnBurst(en.x, 1.0, en.z, applySlow ? 0x7dd3fc : 0xf97316, 9);
@@ -1826,7 +1841,7 @@ export class CapitalTowerDefenseController {
     let life: number;
 
     if (isMortar) {
-      const flight = Math.max(0.42, Math.min(0.92, dist / 15));
+      const flight = Math.max(0.58, Math.min(1.15, dist / 10.5));
       vx = dx / flight;
       vz = dz / flight;
       vy = (0.3 - sy) / flight + 0.5 * 18 * flight;
@@ -1870,7 +1885,44 @@ export class CapitalTowerDefenseController {
     this.autoplayCooldown = 0.22;
 
     const turretPads = this.pads.filter((p) => p.def.slotType === 'turret');
-    const buildOrder: TdBuildKind[] = ['gatling', 'cryo', 'mortar', 'gatling', 'cryo', 'gatling'];
+    const barPads = this.pads.filter((p) => p.def.slotType === 'barricade');
+    const buildOrder: TdBuildKind[] = [
+      'gatling',
+      'cryo',
+      'mortar',
+      'gatling',
+      'cryo',
+      'gatling',
+      'mortar',
+      'gatling'
+    ];
+
+    // Open with Gatling + Cryo, then place 1 barricade, then fill remaining turrets
+    const builtTurrets = turretPads.filter((p) => p.built).length;
+    const builtBarricades = barPads.filter((p) => p.built).length;
+    if (builtTurrets < 2) {
+      for (let i = 0; i < turretPads.length; i++) {
+        const pad = turretPads[i];
+        if (!pad.built) {
+          const kind = buildOrder[i % buildOrder.length];
+          if (this.scrap >= TD_BUILD_CONFIGS[kind].cost) {
+            this.selectedBuild = kind;
+            this.interactWithPad(pad);
+          }
+          return;
+        }
+      }
+    }
+    if (builtBarricades < 1 && barPads.length > 0) {
+      const firstBar = barPads[barPads.length - 1];
+      if (!firstBar.built) {
+        if (this.scrap >= TD_BUILD_CONFIGS.barricade.cost) {
+          this.selectedBuild = 'barricade';
+          this.interactWithPad(firstBar);
+        }
+        return;
+      }
+    }
 
     for (let i = 0; i < turretPads.length; i++) {
       const pad = turretPads[i];
@@ -1884,7 +1936,6 @@ export class CapitalTowerDefenseController {
       }
     }
 
-    const barPads = this.pads.filter((p) => p.def.slotType === 'barricade');
     for (const pad of barPads) {
       if (!pad.built) {
         if (this.scrap >= TD_BUILD_CONFIGS.barricade.cost) {

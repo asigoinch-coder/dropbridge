@@ -384,8 +384,12 @@ export class GameUi {
 
     this.tdBuildButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-td-build]'));
     for (const btn of this.tdBuildButtons) {
+      const kind = btn.dataset.tdBuild as TdBuildKind | undefined;
+      const costEl = btn.querySelector<HTMLElement>('.dep-cost');
+      if (kind && costEl) {
+        costEl.textContent = `⚙️ ${TD_BUILD_CONFIGS[kind].cost}`;
+      }
       btn.addEventListener('click', () => {
-        const kind = btn.dataset.tdBuild as TdBuildKind | undefined;
         if (kind) handlers.onSelectTdBuild(kind);
       });
     }
