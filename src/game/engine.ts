@@ -97,8 +97,8 @@ const ROAD_LIMIT_X = 3.95;
 
 const RUNNER_CAM_POS = new THREE.Vector3(0, 8.6, 11.4);
 const RUNNER_CAM_LOOK = new THREE.Vector3(0, 1.15, -6.0);
-const BOSS_CAM_POS = new THREE.Vector3(0, 8.8, 13.8);
-const BOSS_CAM_LOOK = new THREE.Vector3(0, 2.2, -10.5);
+const BOSS_CAM_POS = new THREE.Vector3(0, 10.6, 16.4);
+const BOSS_CAM_LOOK = new THREE.Vector3(0, 1.8, -7.2);
 const SIEGE_CAM_POS = new THREE.Vector3(0, 10.4, 15.0);
 const SIEGE_CAM_LOOK = new THREE.Vector3(0, 2.2, -11.0);
 const DEFENSE_CAM_POS = new THREE.Vector3(0, 11.2, 18.2);
@@ -658,6 +658,7 @@ export class LastBridgeEngine {
         if (hit.length > 0) {
           this.killSpecificSoldiers(hit, effectColor, toastPrefix);
         }
+        return hit.length;
       },
       onHitLane: (laneX, halfWidth, zMin, zMax, effectColor, toastPrefix) => {
         const hit = this.findHitSoldiers(

@@ -7,7 +7,7 @@ import type { BossArchetype } from './types';
 import { VfxManager } from './vfx';
 
 export interface BossCallbacks {
-  onHitArea: (worldX: number, worldZ: number, radius: number, effectColor: number, toastPrefix?: string) => void;
+  onHitArea: (worldX: number, worldZ: number, radius: number, effectColor: number, toastPrefix?: string) => number;
   onHitLane: (laneX: number, halfWidth: number, zMin: number, zMax: number, effectColor: number, toastPrefix?: string) => void;
   onBossDefeated: () => void;
   onToast: (msg: string) => void;
@@ -103,6 +103,7 @@ interface MortarStrike {
   rocket: THREE.Group;
   reticle: THREE.Group;
   fillDisc: THREE.Mesh;
+  beacon: THREE.Mesh;
   startX: number;
   startZ: number;
   targetX: number;
@@ -261,21 +262,31 @@ export class BossEncounterController {
     podGroup.userData.disposableBossProp = true;
     const armorMat = new THREE.MeshStandardMaterial({
       color: this.palette.armor,
-      metalness: 0.78,
+      metalness: 0.72,
       roughness: 0.34
+    });
+    const boreMat = new THREE.MeshStandardMaterial({
+      color: 0x0b0f18,
+      metalness: 0.5,
+      roughness: 0.75
     });
     const tubeMat = new THREE.MeshBasicMaterial({ color: this.palette.hazard });
     for (const side of [-1, 1]) {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 1.15), armorMat);
-      box.position.set(side * 1.45, 3.65, -0.15);
-      box.rotation.x = -0.32;
-      podGroup.add(box);
-      for (const tx of [-0.24, 0.24]) {
-        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 8), tubeMat);
-        ring.position.set(side * 1.45 + tx, 4.18, -0.32);
-        ring.rotation.x = -0.32;
-        podGroup.add(ring);
+      // Compact shoulder-back launcher tilted upward into the sky (modelWrapper -Z faces camera)
+      const pod = new THREE.Group();
+      pod.position.set(side * 1.18, 3.55, 0.34);
+      pod.rotation.x = 0.36;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.82, 0.78), armorMat);
+      pod.add(box);
+      for (const tx of [-0.16, 0.16]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.028, 6, 12), tubeMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(tx, 0.42, 0);
+        const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 8), boreMat);
+        bore.position.set(tx, 0.39, 0);
+        pod.add(ring, bore);
       }
+      podGroup.add(pod);
     }
     attachTo.add(podGroup);
   }
@@ -498,21 +509,28 @@ export class BossEncounterController {
 
     targets.forEach((tx, idx) => {
       const targetX = Math.max(-3.45, Math.min(3.45, tx));
-      const targetZ = playerZ + (idx % 2 === 0 ? 0.15 : -0.35);
+      const targetZ = playerZ + (idx % 2 === 0 ? 0.05 : -0.35);
 
       const rocket = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.15, 8), armorMat);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.48, 8), tipMat);
-      cone.position.y = 0.8;
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 6), flameMat);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.82, 8), armorMat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.32, 8), tipMat);
+      cone.position.y = 0.56;
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.44, 6), flameMat);
       flame.rotation.x = Math.PI;
-      flame.position.y = -0.85;
+      flame.position.y = -0.62;
       rocket.add(body, cone, flame);
-      const startX = this.bossX + (idx % 2 === 0 ? -1.4 : 1.4);
-      rocket.position.set(startX, 3.6, this.bossZ - 0.2);
+      for (let f = 0; f < 4; f++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.18), tipMat);
+        const ang = (f * Math.PI) / 2;
+        fin.position.set(Math.sin(ang) * 0.16, -0.3, Math.cos(ang) * 0.16);
+        fin.rotation.y = ang;
+        rocket.add(fin);
+      }
+      const startX = this.bossX + (idx % 2 === 0 ? -1.15 : 1.15);
+      rocket.position.set(startX, 3.55, this.bossZ - 0.15);
       this.worldGroup!.add(rocket);
 
-      // Ground impact reticle telegraph with growing fill disc
+      // Ground impact reticle telegraph with growing fill disc, crosshair & vertical beacon
       const reticle = new THREE.Group();
       const outer = new THREE.Mesh(
         new THREE.RingGeometry(1.12, 1.38, 28),
@@ -520,7 +538,7 @@ export class BossEncounterController {
           color: this.palette.hazard,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.92,
+          opacity: 0.94,
           depthWrite: false
         })
       );
@@ -537,7 +555,30 @@ export class BossEncounterController {
       );
       fillDisc.rotation.x = -Math.PI / 2;
       fillDisc.scale.setScalar(0.08);
-      reticle.add(outer, fillDisc);
+      const crossMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false
+      });
+      const crossA = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.08), crossMat);
+      crossA.rotation.x = -Math.PI / 2;
+      crossA.position.y = 0.02;
+      const crossB = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 1.85), crossMat);
+      crossB.rotation.x = -Math.PI / 2;
+      crossB.position.y = 0.02;
+      const beacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.16, 1.16, 3.0, 20, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: this.palette.hazard,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false
+        })
+      );
+      beacon.position.y = 1.5;
+      reticle.add(outer, fillDisc, crossA, crossB, beacon);
       reticle.position.set(targetX, 0.08, targetZ);
       this.worldGroup!.add(reticle);
 
@@ -545,12 +586,13 @@ export class BossEncounterController {
         rocket,
         reticle,
         fillDisc,
+        beacon,
         startX,
-        startZ: this.bossZ - 0.2,
+        startZ: this.bossZ - 0.15,
         targetX,
         targetZ,
         elapsed: -idx * 0.14,
-        duration: 1.28
+        duration: 1.55
       });
     });
 
@@ -835,8 +877,8 @@ export class BossEncounterController {
       orb.mesh.position.set(orb.x, 1.15, orb.z);
       let remove = orb.life <= 0 || orb.z > playerZ + 6;
       if (!remove && Math.abs(orb.z - playerZ) < 0.95) {
-        this.callbacks.onHitArea(orb.x, orb.z, orb.radius, this.palette.primary);
-        if (Math.abs(orb.z - playerZ) < 0.72) {
+        const hits = this.callbacks.onHitArea(orb.x, orb.z, orb.radius, this.palette.primary);
+        if (hits > 0) {
           this.callbacks.onTelemetryHit();
         }
         remove = true;
@@ -864,20 +906,36 @@ export class BossEncounterController {
       const ct = Math.min(1, t);
       const x = THREE.MathUtils.lerp(m.startX, m.targetX, ct);
       const z = THREE.MathUtils.lerp(m.startZ, m.targetZ, ct);
-      // High ballistic arc shooting straight up into the sky and plunging onto the reticle
-      const y = 3.6 * (1 - ct) + Math.sin(ct * Math.PI) * 16.5;
+      // Controlled ballistic arc kept well below the camera lens so missiles never clip the foreground
+      const y = 3.55 * (1 - ct) + Math.sin(ct * Math.PI) * 9.2;
       m.rocket.position.set(x, y, z);
-      const pitch = Math.atan2(Math.cos(ct * Math.PI) * 16.5, 18);
-      m.rocket.rotation.x = ct < 0.5 ? 0.15 - pitch * 0.45 : Math.PI - 0.18;
+      const dx = m.targetX - m.startX;
+      const dz = m.targetZ - m.startZ;
+      const dy = -3.55 + Math.cos(ct * Math.PI) * Math.PI * 9.2;
+      m.rocket.lookAt(x + dx * 0.05, y + dy * 0.05, z + dz * 0.05);
+      m.rocket.rotateX(Math.PI / 2);
       m.fillDisc.scale.setScalar(0.08 + ct * 0.92);
+      (m.beacon.material as THREE.MeshBasicMaterial).opacity = 0.1 + ct * 0.22;
 
       if (t >= 1) {
         this.vfx.spawnImpactRing(m.targetX, 0.45, m.targetZ, this.palette.hazard, 3.0);
         this.vfx.spawnBurst(m.targetX, 0.8, m.targetZ, this.palette.glow, 18);
         this.sound.playBarrelBreak();
-        this.callbacks.onHitArea(m.targetX, m.targetZ, 1.38, this.palette.hazard, '🚀 ¡IMPACTO!');
-        this.callbacks.onTelemetryHit();
+        const hits = this.callbacks.onHitArea(m.targetX, m.targetZ, 1.38, this.palette.hazard, '🚀 ¡IMPACTO!');
+        if (hits > 0) {
+          this.callbacks.onTelemetryHit();
+        }
         this.worldGroup?.remove(m.rocket, m.reticle);
+        const disposeObj = (obj: THREE.Object3D): void => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            if (Array.isArray(obj.material)) obj.material.forEach((mat) => mat.dispose());
+            else obj.material.dispose();
+          }
+          for (const ch of obj.children) disposeObj(ch);
+        };
+        disposeObj(m.rocket);
+        disposeObj(m.reticle);
         this.mortars.splice(i, 1);
       }
     }
