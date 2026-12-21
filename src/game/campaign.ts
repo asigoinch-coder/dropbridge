@@ -210,10 +210,16 @@ export function getPlanetConqueredZonesCount(
 export function getPlanetLandingStage(
   planet: PlanetDef,
   conqueredCities: string[],
-  defendedZones: string[]
+  defendedZones: string[],
+  visitedPlanets: PlanetId[] = []
 ): LandingStage {
   if (isPlanetConquered(planet, conqueredCities, defendedZones)) return 'capital';
-  if (getPlanetConqueredZonesCount(planet, conqueredCities) >= 1) return 'camp';
+  if (
+    getPlanetConqueredZonesCount(planet, conqueredCities) >= 1 ||
+    visitedPlanets.includes(planet.id)
+  ) {
+    return 'camp';
+  }
   return 'wilderness';
 }
 

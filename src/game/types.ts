@@ -103,6 +103,7 @@ export type GameStatus =
   | 'gameover';
 
 export type LandingStage = 'wilderness' | 'camp' | 'capital';
+export type LandingPhase = 'approach' | 'descent' | 'disembark';
 
 export type TdBuildKind = 'barricade' | 'gatling' | 'cryo' | 'mortar';
 
@@ -253,6 +254,7 @@ export interface HudSnapshot {
   passivePopupNonce: number;
   planetPendingCoins: number[];
   landingStage: LandingStage;
+  landingPhase: LandingPhase;
   bossIntroActive: boolean;
   bossIntroName: string;
   bossIntroSubtitle: string;

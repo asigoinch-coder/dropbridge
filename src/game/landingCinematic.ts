@@ -1,17 +1,22 @@
 import * as THREE from 'three';
+import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './assets';
 import { SoundController } from './audio';
 import type { PlanetDef, PlanetId } from './campaign';
+import { createContactShadow } from './meshes';
 import { createVanguardDropship, type DropshipRig } from './spaceTravel';
-import type { LandingStage } from './types';
+import type { LandingPhase, LandingStage } from './types';
 import { VfxManager } from './vfx';
 
 export interface LandingCallbacks {
+  onPhaseChange: (phase: LandingPhase) => void;
   onComplete: () => void;
 }
 
 const LANDING_CENTER_Z = -10;
-const DESCENT_END_SEC = 1.55;
-const TOTAL_DURATION_SEC = 2.5;
+const APPROACH_END_SEC = 1.25;
+const TOUCHDOWN_SEC = 2.65;
+const HOLD_END_SEC = 3.35;
+const DISEMBARK_END_SEC = 3.85;
 const SKIP_LOCKOUT_SEC = 0.35;
 const HERO_SHIP_YAW = -Math.PI * 0.24;
 
@@ -29,6 +34,12 @@ const BIOME_DUST_COLORS: Record<PlanetId, number> = {
   nexo: 0xa78bfa
 };
 
+interface ApproachStreak {
+  mesh: THREE.Mesh;
+  z: number;
+  speed: number;
+}
+
 export class PlanetLandingController {
   private readonly scene: THREE.Scene;
   private readonly vfx: VfxManager;
@@ -36,18 +47,31 @@ export class PlanetLandingController {
   private readonly callbacks: LandingCallbacks;
 
   private root: THREE.Group | null = null;
+  private approachGroup: THREE.Group | null = null;
+  private surfaceGroup: THREE.Group | null = null;
+  private approachShip: DropshipRig | null = null;
+  private approachPlanet: THREE.Group | null = null;
+  private approachStreaks: ApproachStreak[] = [];
+
   private shipRig: DropshipRig | null = null;
   private radarDish: THREE.Object3D | null = null;
   private crownMesh: THREE.Object3D | null = null;
   private flagMesh: THREE.Mesh | null = null;
+  private rampPivot: THREE.Group | null = null;
+  private bayGlow: THREE.Mesh | null = null;
+  private marinesGroup: THREE.Group | null = null;
+  private marineRigs: AnimatedRig[] = [];
+  private marineTargetXs: number[] = [];
   private beaconMeshes: THREE.Mesh[] = [];
   private dustTimer = 0;
 
   public active = false;
   public stage: LandingStage = 'wilderness';
+  public phase: LandingPhase = 'approach';
   public planetId: PlanetId = 'valkar';
 
   private elapsed = 0;
+  private descentStarted = false;
   private touchdownTriggered = false;
   private shakeTimer = 0;
   private shipRestY = 0.68;
@@ -66,12 +90,19 @@ export class PlanetLandingController {
     this.callbacks = callbacks;
   }
 
-  public start(planet: PlanetDef, stage: LandingStage): void {
+  public start(
+    planet: PlanetDef,
+    stage: LandingStage,
+    assets: LoadedAssets | null = null,
+    startSquadCount = 3
+  ): void {
     this.stop();
     this.active = true;
     this.stage = stage;
+    this.phase = 'approach';
     this.planetId = planet.id;
     this.elapsed = 0;
+    this.descentStarted = false;
     this.touchdownTriggered = false;
     this.shakeTimer = 0;
     this.dustTimer = 0;
@@ -80,18 +111,27 @@ export class PlanetLandingController {
     const root = new THREE.Group();
     this.root = root;
 
-    this.buildWildernessOutskirts(root, planet.id, stage === 'wilderness');
+    // Phase 1: Orbital Approach scene in space
+    const approachGroup = new THREE.Group();
+    this.buildOrbitalApproach(approachGroup, planet);
+    root.add(approachGroup);
+    this.approachGroup = approachGroup;
+
+    // Phase 2 & 3: Surface descent + environment (+ troop disembarkation on wilderness)
+    const surfaceGroup = new THREE.Group();
+    surfaceGroup.visible = false;
+    this.buildWildernessOutskirts(surfaceGroup, planet.id, stage === 'wilderness');
     if (stage === 'camp') {
-      this.buildMilitaryCamp(root, planet.id);
+      this.buildMilitaryCamp(surfaceGroup, planet.id);
     } else if (stage === 'capital') {
-      this.buildCapitalStarport(root, planet.id);
+      this.buildCapitalStarport(surfaceGroup, planet.id);
     }
 
     const shipRig = createVanguardDropship(true);
     shipRig.group.scale.setScalar(this.shipBaseScale);
     shipRig.group.position.set(-7.2, 13.5, LANDING_CENTER_Z - 12);
     shipRig.group.rotation.set(0.28, HERO_SHIP_YAW + 0.35, -0.2);
-    root.add(shipRig.group);
+    surfaceGroup.add(shipRig.group);
     this.shipRig = shipRig;
 
     // Ground contact shadow beneath landing zone
@@ -111,9 +151,158 @@ export class PlanetLandingController {
       LANDING_CENTER_Z
     );
     shadow.name = 'landingShadow';
-    root.add(shadow);
+    surfaceGroup.add(shadow);
 
+    if (stage === 'wilderness') {
+      this.buildDisembarkProps(surfaceGroup, assets, startSquadCount);
+    }
+
+    root.add(surfaceGroup);
+    this.surfaceGroup = surfaceGroup;
     this.scene.add(root);
+    this.callbacks.onPhaseChange('approach');
+  }
+
+  private buildOrbitalApproach(group: THREE.Group, planet: PlanetDef): void {
+    const streakGeo = new THREE.BoxGeometry(0.055, 0.055, 2.0);
+    const streakMat = new THREE.MeshBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.72
+    });
+    for (let i = 0; i < 110; i++) {
+      const sx = (Math.random() - 0.5) * 32;
+      const sy = -14 + Math.random() * 28;
+      const sz = -46 + Math.random() * 64;
+      const m = new THREE.Mesh(streakGeo, streakMat);
+      m.position.set(sx, sy, sz);
+      group.add(m);
+      this.approachStreaks.push({ mesh: m, z: sz, speed: 24 + (i % 5) * 6 });
+    }
+
+    const starPos = new Float32Array(70 * 3);
+    for (let i = 0; i < 70; i++) {
+      starPos[i * 3] = (Math.random() - 0.5) * 72;
+      starPos[i * 3 + 1] = -28 + Math.random() * 58;
+      starPos[i * 3 + 2] = -68 - Math.random() * 14;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    group.add(
+      new THREE.Points(
+        starGeo,
+        new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.42, transparent: true, opacity: 0.85 })
+      )
+    );
+
+    // Destination planet framed cleanly in deep space with visible starfield around it
+    const pGroup = new THREE.Group();
+    pGroup.position.set(0.3, 1.6, -40);
+    pGroup.scale.setScalar(0.84);
+    const pMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(7.2, 32, 24),
+      new THREE.MeshStandardMaterial({
+        color: planet.biome.globePrimary,
+        emissive: planet.biome.globeSecondary,
+        emissiveIntensity: 0.36,
+        roughness: 0.65,
+        metalness: 0.14
+      })
+    );
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(7.95, 28, 20),
+      new THREE.MeshBasicMaterial({
+        color: planet.biome.globeAtmosphere,
+        transparent: true,
+        opacity: 0.3,
+        side: THREE.BackSide
+      })
+    );
+    pGroup.add(pMesh, halo);
+    if (planet.id === 'nexo') {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(10.6, 0.38, 8, 40),
+        new THREE.MeshBasicMaterial({
+          color: 0xc084fc,
+          transparent: true,
+          opacity: 0.72
+        })
+      );
+      ring.rotation.x = Math.PI * 0.42;
+      ring.rotation.y = 0.28;
+      pGroup.add(ring);
+    }
+    group.add(pGroup);
+    this.approachPlanet = pGroup;
+
+    // Dropship streaking forward toward the planet
+    const ship = createVanguardDropship(false);
+    ship.group.scale.setScalar(0.88);
+    ship.group.position.set(-4.8, -1.8, 3.5);
+    group.add(ship.group);
+    this.approachShip = ship;
+  }
+
+  private buildDisembarkProps(
+    root: THREE.Group,
+    assets: LoadedAssets | null,
+    startSquadCount: number
+  ): void {
+    // Metallic drop-ramp anchored cleanly at front edge facing camera
+    const rampPivot = new THREE.Group();
+    rampPivot.position.set(0, 0.38, LANDING_CENTER_Z + 1.35);
+    rampPivot.rotation.x = -Math.PI * 0.48;
+    const ramp = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.08, 1.45),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.76, roughness: 0.34 })
+    );
+    ramp.position.set(0, 0, 0.7);
+    rampPivot.add(ramp);
+    rampPivot.visible = false;
+    root.add(rampPivot);
+    this.rampPivot = rampPivot;
+
+    // Illuminated cyan drop-bay plate under ramp exit
+    const bayGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.25, 1.4),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    bayGlow.rotation.x = -Math.PI / 2;
+    bayGlow.position.set(0, 0.05, LANDING_CENTER_Z + 1.65);
+    root.add(bayGlow);
+    this.bayGlow = bayGlow;
+
+    if (!assets) return;
+
+    // Dedicated group flagged skipDispose so shared GLTF marine/gun geometries stay intact for the live runner
+    const marinesGroup = new THREE.Group();
+    marinesGroup.userData.skipDispose = true;
+    marinesGroup.visible = false;
+
+    const count = Math.min(5, Math.max(3, startSquadCount));
+    const spreadStep = count >= 5 ? 0.92 : 1.08;
+    for (let i = 0; i < count; i++) {
+      const rig = instantiateAnimatedRig(assets.marine, assets.guns, 'player');
+      rig.setWeapon('rifle');
+      rig.setMode('run');
+      rig.root.add(createContactShadow(0.42));
+      // Quaternius glTF characters face +Z natively (toward camera as they charge out)
+      rig.modelWrapper.rotation.y = Math.PI;
+      rig.root.position.set(0, 0, LANDING_CENTER_Z + 1.75);
+      marinesGroup.add(rig.root);
+      this.marineRigs.push(rig);
+      const offset = (i - (count - 1) / 2) * spreadStep;
+      this.marineTargetXs.push(offset);
+    }
+
+    root.add(marinesGroup);
+    this.marinesGroup = marinesGroup;
   }
 
   /** Open horseshoe framing behind & flanking the clearing so foreground stays crystal clear in 9:16. */
@@ -313,7 +502,6 @@ export class PlanetLandingController {
     const warmTentGlow = new THREE.MeshBasicMaterial({ color: 0xfde68a });
     const accentGlow = new THREE.MeshBasicMaterial({ color: BIOME_RING_COLORS[pid] });
 
-    // Reinforced octagonal Military LZ Helipad
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.25, 3.65, 0.12, 8), steelMat);
     pad.position.set(0, 0.02, LANDING_CENTER_Z);
     pad.receiveShadow = true;
@@ -324,7 +512,6 @@ export class PlanetLandingController {
     ring.position.set(0, 0.088, LANDING_CENTER_Z);
     root.add(ring);
 
-    // Classic 'H' helipad markings
     const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.95), hazardMat);
     const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.95), hazardMat);
     const hM = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.24), hazardMat);
@@ -334,7 +521,6 @@ export class PlanetLandingController {
     hM.position.set(0, 0.092, LANDING_CENTER_Z);
     root.add(hL, hR, hM);
 
-    // 4 corner LZ approach beacons
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.45, 6), oliveDarkMat);
@@ -348,7 +534,6 @@ export class PlanetLandingController {
       root.add(post, bulb);
     }
 
-    // 3 arched olive-drab military field tents (Quonset huts) with ribs & lit door flaps
     const tentSpecs: Array<[number, number, number, number]> = [
       [-4.6, -4.6, 0.42, 1.0],
       [-5.1, 0.4, 0.12, 0.88],
@@ -386,7 +571,6 @@ export class PlanetLandingController {
       root.add(tent);
     }
 
-    // Armored command bunker directly behind LZ
     const bunker = new THREE.Group();
     const bBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.9, 2.4), concreteMat);
     bBody.position.y = 0.95;
@@ -402,7 +586,6 @@ export class PlanetLandingController {
     bunker.position.set(-0.2, 0, LANDING_CENTER_Z - 6.8);
     root.add(bunker);
 
-    // Watchtower with guard cabin & rotating radar dish on right back corner
     const tower = new THREE.Group();
     const legGeo = new THREE.CylinderGeometry(0.08, 0.1, 3.6, 6);
     for (const lx of [-0.62, 0.62]) {
@@ -433,7 +616,6 @@ export class PlanetLandingController {
     tower.position.set(3.8, 0, LANDING_CENTER_Z - 7.0);
     root.add(tower);
 
-    // Sandbag barricade perimeter arcs flanking the LZ
     const sandbagSpecs: Array<[number, number, number]> = [
       [-3.5, -2.0, 0.85],
       [-3.7, 2.3, -0.55],
@@ -455,7 +637,6 @@ export class PlanetLandingController {
       root.add(wall);
     }
 
-    // Military ammo crates & fuel drums
     const fuelMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.48, metalness: 0.45 });
     for (const [cx, cdz, ry] of [
       [-3.2, 3.2, 0.25],
@@ -477,7 +658,6 @@ export class PlanetLandingController {
       root.add(drum);
     }
 
-    // Allied Vanguard blue banner flagpole
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), steelMat);
     pole.position.set(-2.9, 2.1, LANDING_CENTER_Z - 5.2);
     const flag = new THREE.Mesh(
@@ -510,7 +690,6 @@ export class PlanetLandingController {
     const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const accentGlow = new THREE.MeshBasicMaterial({ color: BIOME_RING_COLORS[pid] });
 
-    // Elevated Imperial Starport Platform
     const base = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.75, 0.26, 8), obsidianMat);
     base.position.set(0, 0.06, LANDING_CENTER_Z);
     base.receiveShadow = true;
@@ -526,7 +705,6 @@ export class PlanetLandingController {
     innerRing.position.set(0, 0.2, LANDING_CENTER_Z);
     root.add(innerRing);
 
-    // Twin illuminated ceremonial runways leading toward camera
     for (const rx of [-1.2, 1.2]) {
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 4.8), accentGlow);
       strip.rotation.x = -Math.PI / 2;
@@ -534,7 +712,6 @@ export class PlanetLandingController {
       root.add(strip);
     }
 
-    // 6 flanking ceremonial pylons with translucent upward light beams
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfde047,
       transparent: true,
@@ -561,7 +738,6 @@ export class PlanetLandingController {
       }
     }
 
-    // Capital Citadel spires sized to fit cleanly inside 9:16 portrait frame
     const spireSpecs: Array<[number, number, number, number]> = [
       [-5.6, LANDING_CENTER_Z - 6.8, 1.9, 5.8],
       [-2.8, LANDING_CENTER_Z - 8.4, 2.05, 7.6],
@@ -592,7 +768,6 @@ export class PlanetLandingController {
     bridgeGlow.position.set(0, 4.1, LANDING_CENTER_Z - 8.2);
     root.add(skyBridge, bridgeGlow);
 
-    // Rotating holographic golden crown clearly visible above the grand arch
     const crown = new THREE.Group();
     crown.position.set(0, 6.6, LANDING_CENTER_Z - 7.4);
     const band = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.13, 8, 16), goldMat);
@@ -614,10 +789,68 @@ export class PlanetLandingController {
   }
 
   public update(dt: number, camera: THREE.PerspectiveCamera): void {
-    if (!this.active || !this.shipRig || !this.root) return;
+    if (!this.active || !this.root) return;
     this.elapsed += dt;
 
-    const descentT = Math.min(1, this.elapsed / DESCENT_END_SEC);
+    // PHASE 1: Orbital Approach in space
+    if (this.elapsed < APPROACH_END_SEC) {
+      const t = Math.min(1, this.elapsed / APPROACH_END_SEC);
+      const ease = 1 - Math.pow(1 - t, 2.2);
+
+      for (const s of this.approachStreaks) {
+        s.z += s.speed * dt;
+        if (s.z > 18) s.z = -46;
+        s.mesh.position.z = s.z;
+      }
+
+      if (this.approachPlanet) {
+        this.approachPlanet.rotation.y += dt * 0.24;
+        this.approachPlanet.scale.setScalar(0.84 + ease * 0.22);
+      }
+
+      if (this.approachShip) {
+        const sg = this.approachShip.group;
+        sg.position.set(
+          THREE.MathUtils.lerp(-4.8, 0.2, ease),
+          THREE.MathUtils.lerp(-1.8, 0.6, ease),
+          THREE.MathUtils.lerp(3.5, -15.5, ease)
+        );
+        sg.rotation.set(
+          THREE.MathUtils.lerp(-0.14, 0.08, ease),
+          THREE.MathUtils.lerp(0.42, -0.05, ease),
+          THREE.MathUtils.lerp(-0.48, 0.04, ease)
+        );
+        const fScale = 1.2 + Math.sin(this.elapsed * 34) * 0.28;
+        for (const flame of this.approachShip.thrusterFlames) {
+          flame.scale.set(1, fScale, 1);
+        }
+      }
+
+      camera.position.set(
+        THREE.MathUtils.lerp(0.6, 0.1, ease),
+        THREE.MathUtils.lerp(1.4, 0.8, ease),
+        THREE.MathUtils.lerp(12.2, 6.2, ease)
+      );
+      camera.lookAt(0.2, 0.6, -24);
+      return;
+    }
+
+    // Switch from space approach to surface descent once
+    if (!this.descentStarted) {
+      this.descentStarted = true;
+      this.phase = 'descent';
+      if (this.approachGroup) this.approachGroup.visible = false;
+      if (this.surfaceGroup) this.surfaceGroup.visible = true;
+      this.callbacks.onPhaseChange('descent');
+      this.vfx.spawnImpactRing(0, 6.5, LANDING_CENTER_Z - 6, BIOME_RING_COLORS[this.planetId], 7.0);
+    }
+
+    if (!this.shipRig) return;
+
+    // PHASE 2: Atmospheric descent & touchdown
+    const descentElapsed = this.elapsed - APPROACH_END_SEC;
+    const descentDuration = TOUCHDOWN_SEC - APPROACH_END_SEC;
+    const descentT = Math.min(1, descentElapsed / descentDuration);
     const ease = 1 - Math.pow(1 - descentT, 3);
 
     const sx = THREE.MathUtils.lerp(-7.2, 0, ease);
@@ -637,12 +870,18 @@ export class PlanetLandingController {
         this.vfx.spawnImpactRing(0, 0.3, LANDING_CENTER_Z, ringCol, 4.6);
         this.vfx.spawnBurst(0, 0.55, LANDING_CENTER_Z, BIOME_DUST_COLORS[this.planetId], 24);
         this.sound.playBarrelBreak();
+
+        if (this.stage === 'wilderness') {
+          this.phase = 'disembark';
+          if (this.rampPivot) this.rampPivot.visible = true;
+          if (this.marinesGroup) this.marinesGroup.visible = true;
+          this.sound.playUpgrade();
+          this.callbacks.onPhaseChange('disembark');
+        }
       }
-      // Suspension rebound settle on landing gear
-      const postT = this.elapsed - DESCENT_END_SEC;
+      const postT = this.elapsed - TOUCHDOWN_SEC;
       sy -= Math.sin(postT * 14) * Math.exp(-postT * 6.5) * 0.12;
-    } else if (this.elapsed > 0.85) {
-      // Thruster wash kicks up dust/snow/ash as the ship nears the surface
+    } else if (descentT > 0.52) {
       this.dustTimer -= dt;
       if (this.dustTimer <= 0) {
         this.dustTimer = 0.11;
@@ -658,28 +897,21 @@ export class PlanetLandingController {
       THREE.MathUtils.lerp(-0.2, 0, ease)
     );
 
-    // Thruster flames bright during braking, throttle down to idle glow after touchdown
     const flameScale =
       descentT < 1
         ? 1.15 + Math.sin(this.elapsed * 32) * 0.25
-        : Math.max(0.18, 0.9 - (this.elapsed - DESCENT_END_SEC) * 1.1);
+        : Math.max(0.18, 0.9 - (this.elapsed - TOUCHDOWN_SEC) * 1.1);
     for (const flame of this.shipRig.thrusterFlames) {
       flame.scale.set(1, flameScale, 1);
     }
 
-    // Shadow tightens as ship descends
-    const shadow = this.root.getObjectByName('landingShadow');
+    const shadow = this.surfaceGroup?.getObjectByName('landingShadow');
     if (shadow) {
       shadow.scale.setScalar(THREE.MathUtils.lerp(0.45, 1.05, ease));
     }
 
-    // Ambient scene prop motion
-    if (this.radarDish) {
-      this.radarDish.rotation.y += dt * 1.5;
-    }
-    if (this.flagMesh) {
-      this.flagMesh.rotation.y = Math.sin(this.elapsed * 4.2) * 0.18;
-    }
+    if (this.radarDish) this.radarDish.rotation.y += dt * 1.5;
+    if (this.flagMesh) this.flagMesh.rotation.y = Math.sin(this.elapsed * 4.2) * 0.18;
     if (this.crownMesh) {
       this.crownMesh.rotation.y += dt * 1.25;
       this.crownMesh.position.y = 6.6 + Math.sin(this.elapsed * 3.0) * 0.22;
@@ -690,7 +922,7 @@ export class PlanetLandingController {
       mat.transparent = true;
     }
 
-    // Portrait 9:16 friendly hero camera framing full ship + environment above bottom title
+    // PHASE 3: Troop disembarkation (wilderness) OR scenic showcase hold (camp/capital)
     let cx: number;
     let cy: number;
     let cz: number;
@@ -698,11 +930,51 @@ export class PlanetLandingController {
       cx = THREE.MathUtils.lerp(7.4, 5.0, ease);
       cy = THREE.MathUtils.lerp(4.4, 5.2, ease);
       cz = THREE.MathUtils.lerp(12.2, 9.2, ease);
+      this.camTarget.set(
+        THREE.MathUtils.lerp(sx * 0.25, 0, ease),
+        this.stage === 'capital' ? 2.8 : 1.75,
+        LANDING_CENTER_Z - 1.0
+      );
+    } else if (this.stage === 'wilderness') {
+      const postT = this.elapsed - TOUCHDOWN_SEC;
+      const disembarkDur = DISEMBARK_END_SEC - TOUCHDOWN_SEC;
+      const p3 = Math.min(1, postT / disembarkDur);
+
+      if (this.rampPivot) {
+        const rampT = Math.min(1, postT / 0.25);
+        this.rampPivot.rotation.x = THREE.MathUtils.lerp(-Math.PI * 0.48, 0.28, rampT);
+      }
+      if (this.bayGlow) {
+        (this.bayGlow.material as THREE.MeshBasicMaterial).opacity = Math.min(0.6, postT * 2.2);
+      }
+
+      for (let i = 0; i < this.marineRigs.length; i++) {
+        const rig = this.marineRigs[i];
+        const mT = Math.max(0, Math.min(1, (postT - i * 0.07) / 0.72));
+        const mEase = 1 - Math.pow(1 - mT, 2.0);
+        const mx = THREE.MathUtils.lerp(this.marineTargetXs[i] * 0.2, this.marineTargetXs[i], mEase);
+        const mz = THREE.MathUtils.lerp(LANDING_CENTER_Z + 1.85, LANDING_CENTER_Z + 6.5, mEase);
+        rig.root.position.set(mx, 0, mz);
+        rig.update(dt);
+      }
+      if (p3 > 0.12 && p3 < 0.85) {
+        this.dustTimer -= dt;
+        if (this.dustTimer <= 0) {
+          this.dustTimer = 0.14;
+          this.vfx.spawnBurst(0, 0.22, LANDING_CENTER_Z + 1.8 + p3 * 3.0, BIOME_DUST_COLORS[this.planetId], 5);
+        }
+      }
+
+      cx = THREE.MathUtils.lerp(5.0, 0.9, p3);
+      cy = THREE.MathUtils.lerp(5.2, 4.2, p3);
+      cz = THREE.MathUtils.lerp(9.2, 4.8, p3);
+      this.camTarget.set(0, THREE.MathUtils.lerp(1.75, 1.15, p3), LANDING_CENTER_Z + p3 * 2.4);
     } else {
-      const p2 = Math.min(1, (this.elapsed - DESCENT_END_SEC) / (TOTAL_DURATION_SEC - DESCENT_END_SEC));
+      const p2 = Math.min(1, (this.elapsed - TOUCHDOWN_SEC) / (HOLD_END_SEC - TOUCHDOWN_SEC));
       cx = THREE.MathUtils.lerp(5.0, 3.9, p2);
       cy = THREE.MathUtils.lerp(5.2, 4.6, p2);
       cz = THREE.MathUtils.lerp(9.2, 7.6, p2);
+      this.camTarget.set(0, this.stage === 'capital' ? 2.8 : 1.75, LANDING_CENTER_Z - 1.0);
     }
 
     if (this.shakeTimer > 0) {
@@ -712,14 +984,10 @@ export class PlanetLandingController {
     }
 
     camera.position.set(cx, cy, cz);
-    this.camTarget.set(
-      THREE.MathUtils.lerp(sx * 0.25, 0, ease),
-      this.stage === 'capital' ? 2.8 : 1.75,
-      LANDING_CENTER_Z - 1.0
-    );
     camera.lookAt(this.camTarget);
 
-    if (this.elapsed >= TOTAL_DURATION_SEC) {
+    const endSec = this.stage === 'wilderness' ? DISEMBARK_END_SEC : HOLD_END_SEC;
+    if (this.elapsed >= endSec) {
       this.finish();
     }
   }
@@ -733,8 +1001,9 @@ export class PlanetLandingController {
   public stop(): void {
     this.active = false;
     if (this.root) {
-      this.root.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
+      const disposeRecursive = (obj: THREE.Object3D): void => {
+        if (obj.userData?.skipDispose) return;
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
           obj.geometry.dispose();
           if (Array.isArray(obj.material)) {
             obj.material.forEach((m) => m.dispose());
@@ -742,14 +1011,28 @@ export class PlanetLandingController {
             obj.material.dispose();
           }
         }
-      });
+        for (const child of obj.children) {
+          disposeRecursive(child);
+        }
+      };
+      disposeRecursive(this.root);
       this.scene.remove(this.root);
       this.root = null;
     }
+    this.approachGroup = null;
+    this.surfaceGroup = null;
+    this.approachShip = null;
+    this.approachPlanet = null;
+    this.approachStreaks = [];
     this.shipRig = null;
     this.radarDish = null;
     this.crownMesh = null;
     this.flagMesh = null;
+    this.rampPivot = null;
+    this.bayGlow = null;
+    this.marinesGroup = null;
+    this.marineRigs = [];
+    this.marineTargetXs = [];
     this.beaconMeshes = [];
   }
 }

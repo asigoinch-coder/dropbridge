@@ -1021,12 +1021,17 @@ export class GameUi {
     this.overlayLanding.classList.toggle('hidden', !inLanding);
     if (inLanding) {
       const stageMeta =
-        snapshot.landingStage === 'capital'
-          ? { tag: '👑 ESPACIOPUERTO CAPITAL', sub: 'Planeta bajo tu mando · Aterrizaje imperial' }
-          : snapshot.landingStage === 'camp'
-            ? { tag: '⛺ CAMPO MILITAR', sub: 'Campamento táctico desplegado · Sector asegurado' }
-            : { tag: '🚀 DESCENSO ORBITAL', sub: 'Territorio desconocido · Sin instalaciones' };
+        snapshot.landingPhase === 'approach'
+          ? { tag: '🌌 APROXIMACIÓN ORBITAL', sub: 'Entrando en órbita planetaria...' }
+          : snapshot.landingPhase === 'disembark'
+            ? { tag: '⚡ DESPLIEGUE DE ESCUADRÓN', sub: '¡Tropas en tierra — iniciando avance!' }
+            : snapshot.landingStage === 'capital'
+              ? { tag: '👑 ESPACIOPUERTO CAPITAL', sub: 'Planeta bajo tu mando · Aterrizaje imperial' }
+              : snapshot.landingStage === 'camp'
+                ? { tag: '⛺ CAMPO MILITAR', sub: 'Campamento táctico desplegado · Sector asegurado' }
+                : { tag: '🚀 DESCENSO ORBITAL', sub: 'Territorio desconocido · Sin instalaciones' };
       this.overlayLanding.dataset.stage = snapshot.landingStage;
+      this.overlayLanding.dataset.phase = snapshot.landingPhase;
       this.landingStageTag.textContent = stageMeta.tag;
       this.landingPlanetTitle.textContent = snapshot.planetName.toUpperCase();
       this.landingSubtitle.textContent = stageMeta.sub;

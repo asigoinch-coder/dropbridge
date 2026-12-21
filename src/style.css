@@ -1756,6 +1756,36 @@ body,
   color: #bbf7d0;
 }
 
+.landing-overlay[data-phase='approach'] .landing-stage-tag {
+  border-color: rgba(125, 211, 252, 0.9);
+  background: rgba(12, 74, 110, 0.82);
+  color: #e0f2fe;
+}
+
+.landing-overlay[data-phase='disembark'] .landing-stage-tag {
+  border-color: rgba(56, 189, 248, 0.95);
+  background: rgba(29, 78, 216, 0.86);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.42);
+}
+
+.landing-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(224, 242, 254, 0.92), rgba(56, 189, 248, 0.45));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.landing-overlay[data-phase='descent'] .landing-flash {
+  animation: landingEntryFlash 0.35s ease-out both;
+}
+
+@keyframes landingEntryFlash {
+  0% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
 .landing-overlay[data-stage='capital'] .landing-stage-tag {
   border-color: rgba(250, 204, 21, 0.92);
   background: rgba(113, 63, 18, 0.78);

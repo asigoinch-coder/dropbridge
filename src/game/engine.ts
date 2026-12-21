@@ -65,6 +65,7 @@ import {
   type GameStatus,
   type GateOp,
   type HudSnapshot,
+  type LandingPhase,
   type LandingStage,
   type LevelDefinition,
   type MetaUpgrades,
@@ -217,6 +218,7 @@ interface CampaignSave {
   selectedCityIndex: number;
   planetLastCollectAt: Partial<Record<PlanetId, number>>;
   seenIntroLanding?: boolean;
+  visitedPlanets?: PlanetId[];
 }
 
 const BOSS_INTRO_NAMES: Record<PlanetId, string[]> = {
@@ -286,7 +288,20 @@ function loadCampaign(): CampaignSave {
           parsed.planetLastCollectAt && typeof parsed.planetLastCollectAt === 'object'
             ? { ...parsed.planetLastCollectAt }
             : {},
-        seenIntroLanding: Boolean(parsed.seenIntroLanding)
+        seenIntroLanding: Boolean(parsed.seenIntroLanding),
+        visitedPlanets: Array.isArray(parsed.visitedPlanets)
+          ? parsed.visitedPlanets.filter((x): x is PlanetId => typeof x === 'string')
+          : CAMPAIGN_PLANETS.filter((p) =>
+              p.regions.some((r) =>
+                r.territories.some((t) =>
+                  t.cities.some(
+                    (c) =>
+                      Array.isArray(parsed.conqueredCities) &&
+                      parsed.conqueredCities.includes(c.id)
+                  )
+                )
+              )
+            ).map((p) => p.id)
       };
     }
   } catch {
@@ -301,7 +316,8 @@ function loadCampaign(): CampaignSave {
     selectedTerritoryIndex: 0,
     selectedCityIndex: 0,
     planetLastCollectAt: {},
-    seenIntroLanding: false
+    seenIntroLanding: false,
+    visitedPlanets: []
   };
 }
 
@@ -333,6 +349,8 @@ export class LastBridgeEngine {
   private readonly spaceTravel: SpaceTravelController;
   private readonly planetLanding: PlanetLandingController;
   private activeLandingStage: LandingStage = 'wilderness';
+  private activeLandingPhase: LandingPhase = 'approach';
+  private pendingLandingAutoLaunchRunner = false;
   private pendingLandingOrigin: 'boot' | 'travel' | 'admin' = 'boot';
   private pendingLandingBonusCoins = 0;
   private tdStartedZoneId: string | null = null;
@@ -641,6 +659,11 @@ export class LastBridgeEngine {
       onToast: (msg) => this.showToast(msg)
     });
     this.planetLanding = new PlanetLandingController(this.scene, this.vfx, this.sound, {
+      onPhaseChange: (phase) => {
+        this.activeLandingPhase = phase;
+        this.env.setMode(phase === 'approach' ? 'space' : 'landing', false);
+        this.emitHud();
+      },
       onComplete: () => this.finishPlanetLanding()
     });
 
@@ -1564,7 +1587,8 @@ export class LastBridgeEngine {
             ...this.campaign,
             conqueredCities: [...this.campaign.conqueredCities],
             defendedZones: [...this.campaign.defendedZones],
-            planetLastCollectAt: { ...this.campaign.planetLastCollectAt }
+            planetLastCollectAt: { ...this.campaign.planetLastCollectAt },
+            visitedPlanets: [...(this.campaign.visitedPlanets ?? [])]
           }
         })
       );
@@ -1607,7 +1631,10 @@ export class LastBridgeEngine {
             typeof parsed.campaign.planetLastCollectAt === 'object'
               ? { ...parsed.campaign.planetLastCollectAt }
               : {},
-          seenIntroLanding: Boolean(parsed.campaign.seenIntroLanding)
+          seenIntroLanding: Boolean(parsed.campaign.seenIntroLanding),
+          visitedPlanets: Array.isArray(parsed.campaign.visitedPlanets)
+            ? parsed.campaign.visitedPlanets
+            : []
         };
       }
       localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
@@ -1837,20 +1864,35 @@ export class LastBridgeEngine {
     const planet = CAMPAIGN_PLANETS[safeIdx];
     const stage =
       forcedStage ??
-      getPlanetLandingStage(planet, this.campaign.conqueredCities, this.campaign.defendedZones);
+      getPlanetLandingStage(
+        planet,
+        this.campaign.conqueredCities,
+        this.campaign.defendedZones,
+        this.campaign.visitedPlanets ?? []
+      );
 
     this.clearEntities();
     this.squadGroup.visible = false;
     this.campaign.selectedPlanetIndex = safeIdx;
     this.activeLandingStage = stage;
+    this.activeLandingPhase = 'approach';
+    this.pendingLandingAutoLaunchRunner = stage === 'wilderness';
     this.pendingLandingOrigin = origin;
     this.pendingLandingBonusCoins = bonusCoins;
     this.toastText = null;
     this.toastTimer = 0;
 
+    if (origin !== 'admin') {
+      const visited = this.campaign.visitedPlanets ?? [];
+      if (!visited.includes(planet.id)) {
+        this.campaign.visitedPlanets = [...visited, planet.id];
+        this.saveCampaign();
+      }
+    }
+
     this.env.applyBiome(planet.biome);
-    this.env.setMode('landing', false);
-    this.planetLanding.start(planet, stage);
+    this.env.setMode('space', false);
+    this.planetLanding.start(planet, stage, this.assets, getEffectiveStartSquad(this.meta));
     this.status = 'landing';
     this.emitHud();
   }
@@ -1866,9 +1908,23 @@ export class LastBridgeEngine {
     const planet = this.getCurrentPlanet();
     const origin = this.pendingLandingOrigin;
     const bonusCoins = this.pendingLandingBonusCoins;
+    const autoLaunchRunner = this.pendingLandingAutoLaunchRunner;
     this.pendingLandingBonusCoins = 0;
+    this.pendingLandingAutoLaunchRunner = false;
 
     this.planetLanding.stop();
+    if (autoLaunchRunner) {
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+      this.saveCampaign();
+      this.startCity();
+      if (origin === 'travel' && bonusCoins > 0) {
+        this.showToast(`🚀 ¡DESEMBARCO EN ${planet.name.toUpperCase()}! (+${bonusCoins} $)`);
+      }
+      return;
+    }
+
     this.env.setMode('runner');
     this.env.applyBiome(planet.biome);
     this.status = 'menu';
@@ -1925,7 +1981,8 @@ export class LastBridgeEngine {
       selectedTerritoryIndex: 0,
       selectedCityIndex: 0,
       planetLastCollectAt: {},
-      seenIntroLanding: false
+      seenIntroLanding: false,
+      visitedPlanets: []
     };
     this.saveMeta();
     this.saveCampaign();
@@ -4150,6 +4207,7 @@ export class LastBridgeEngine {
       passivePopupNonce: this.passivePopupNonce,
       planetPendingCoins,
       landingStage: this.activeLandingStage,
+      landingPhase: this.activeLandingPhase,
       bossIntroActive: this.status === 'boss' && this.bossIntroTimer > 0,
       bossIntroName: this.bossIntroName,
       bossIntroSubtitle: this.bossIntroSubtitle,
