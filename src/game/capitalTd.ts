@@ -1812,7 +1812,7 @@ export class CapitalTowerDefenseController {
         en.x += (dx / dist) * curSpeed * dt;
         en.z += (dz / dist) * curSpeed * dt;
         en.rig.root.position.set(en.x, 0, en.z);
-        en.rig.root.rotation.y = Math.atan2(dx, dz);
+        en.rig.root.rotation.y = Math.atan2(-dx, -dz);
       }
     }
 

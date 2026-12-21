@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { PlanetId } from './campaign';
+import {
+  attachComicMarineArmor,
+  createComicHeavyMechRig,
+  createComicSpiderDroidRig
+} from './comicModels';
 import type { WeaponKind } from './types';
 
 export interface CharacterTemplate {
@@ -25,7 +30,7 @@ function loadGlb(path: string): Promise<GLTF> {
   });
 }
 
-const PLANET_ENEMY_PALETTES: Record<
+export const PLANET_ENEMY_PALETTES: Record<
   PlanetId,
   {
     main: number;
@@ -112,15 +117,19 @@ function styleMaterials(
 
       if (team === 'player') {
         if (name === 'main') {
-          mat.color.setHex(0x2563eb);
-          mat.roughness = 0.42;
+          mat.color.setHex(0x2856a8);
+          mat.roughness = 0.34;
+          mat.metalness = 0.46;
+        } else if (name === 'black' || name === 'material') {
+          mat.color.setHex(0x141b26);
+          mat.roughness = 0.62;
           mat.metalness = 0.25;
-        } else if (name === 'accent' || name === 'blade_edge') {
-          mat.color.setHex(0x38bdf8);
-          mat.emissive.setHex(0x0ea5e9);
-          mat.emissiveIntensity = 1.25;
-        } else if (name === 'accent_dark') {
-          mat.color.setHex(0x1e3a8a);
+        } else if (name === 'accent' || name === 'blade_edge' || name === 'accent_dark') {
+          mat.color.setHex(0x1b3a73);
+          mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+          mat.roughness = 0.38;
+          mat.metalness = 0.48;
         }
       } else if (team === 'enemy' || team === 'boss') {
         if (name === 'main') {
@@ -158,12 +167,16 @@ function styleMaterials(
         }
       } else if (team === 'gun') {
         if (name === 'main') {
+          mat.color.setHex(0x1d2633);
+          mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+        } else if (name === 'accent' || name === 'light') {
           mat.color.setHex(accentColor);
           mat.emissive.setHex(accentColor);
-          mat.emissiveIntensity = 0.35;
+          mat.emissiveIntensity = 1.4;
         }
-        mat.roughness = 0.35;
-        mat.metalness = 0.65;
+        mat.roughness = 0.3;
+        mat.metalness = 0.72;
       }
       return mat;
     });
@@ -192,7 +205,7 @@ function normalizeGun(gltf: GLTF, accentColor: number): THREE.Group {
   box.getCenter(center);
 
   const maxDim = Math.max(size.x, size.y, size.z, 0.01);
-  const scale = 0.65 / maxDim;
+  const scale = 0.8 / maxDim;
   model.scale.setScalar(scale);
   model.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
   // Quaternius guns typically point along +X or +Z; orient cleanly along -Z
@@ -202,6 +215,18 @@ function normalizeGun(gltf: GLTF, accentColor: number): THREE.Group {
     wrap.rotation.y = Math.PI;
   }
   wrap.add(model);
+
+  // Crisp glowing plasma energy rail strip along the barrel matching comic Panel 3
+  const railGeo = new THREE.BoxGeometry(0.036, 0.032, 0.44);
+  const railMat = new THREE.MeshBasicMaterial({ color: accentColor });
+  const rail = new THREE.Mesh(railGeo, railMat);
+  if (size.x >= size.z) {
+    rail.rotation.y = Math.PI / 2;
+    rail.position.set(0.08, 0.075, 0);
+  } else {
+    rail.position.set(0, 0.075, 0.08);
+  }
+  wrap.add(rail);
   return wrap;
 }
 
@@ -212,21 +237,15 @@ export function loadGameAssets(): Promise<LoadedAssets> {
 
   cachedAssetsPromise = Promise.all([
     loadGlb('./models/marine_cyber.glb'),
-    loadGlb('./models/droid.glb'),
-    loadGlb('./models/boss.glb'),
     loadGlb('./models/gun_rifle.glb'),
     loadGlb('./models/gun_twin.glb'),
     loadGlb('./models/gun_shotgun.glb'),
     loadGlb('./models/gun_minigun.glb'),
     loadGlb('./models/gun_laser.glb')
-  ]).then(([marineGltf, droidGltf, bossGltf, rifleG, twinG, shotgunG, minigunG, laserG]) => {
+  ]).then(([marineGltf, rifleG, twinG, shotgunG, minigunG, laserG]) => {
     styleMaterials(marineGltf.scene, 'player');
-    styleMaterials(droidGltf.scene, 'enemy');
-    styleMaterials(bossGltf.scene, 'boss');
 
     const marineH = measureModelHeight(marineGltf.scene);
-    const droidH = measureModelHeight(droidGltf.scene);
-    const bossH = measureModelHeight(bossGltf.scene);
 
     const rifleMesh = normalizeGun(rifleG, 0x38bdf8);
     const twinMesh = normalizeGun(twinG, 0x67e8f9);
@@ -240,15 +259,16 @@ export function loadGameAssets(): Promise<LoadedAssets> {
         animations: marineGltf.animations,
         normScale: 1.85 / marineH
       },
+      // Unused placeholders preserved for LoadedAssets compatibility; comic rigs are procedural
       droid: {
-        scene: droidGltf.scene,
-        animations: droidGltf.animations,
-        normScale: 1.85 / droidH
+        scene: new THREE.Group(),
+        animations: [],
+        normScale: 1
       },
       boss: {
-        scene: bossGltf.scene,
-        animations: bossGltf.animations,
-        normScale: 4.25 / bossH
+        scene: new THREE.Group(),
+        animations: [],
+        normScale: 1
       },
       guns: {
         rifle: rifleMesh,
@@ -289,13 +309,18 @@ export function instantiateAnimatedRig(
   team: 'player' | 'enemy' | 'boss',
   planetId: PlanetId = 'valkar'
 ): AnimatedRig {
+  if (team === 'enemy') {
+    return createComicSpiderDroidRig(planetId);
+  }
+  if (team === 'boss') {
+    return createComicHeavyMechRig(planetId);
+  }
+
   const root = new THREE.Group();
   const modelWrapper = new THREE.Group();
   const cloned = SkeletonUtils.clone(template.scene) as THREE.Group;
 
-  if (team !== 'player' && planetId !== 'valkar') {
-    styleMaterials(cloned, team, 0x38bdf8, planetId);
-  }
+  attachComicMarineArmor(cloned);
 
   cloned.scale.setScalar(template.normScale);
   // Quaternius glTF characters face +Z; rotate PI so local -Z is forward
@@ -303,88 +328,19 @@ export function instantiateAnimatedRig(
   modelWrapper.add(cloned);
   root.add(modelWrapper);
 
-  // Subtle planet-distinct 3D silhouette ornaments for enemies & Boss Mech (never player Marine)
-  let bossHalo: THREE.Mesh | null = null;
-  if (team === 'boss' && planetId !== 'valkar') {
-    if (planetId === 'kryos') {
-      const spireMat = new THREE.MeshStandardMaterial({
-        color: 0x7dd3fc,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.75,
-        roughness: 0.15,
-        flatShading: true
-      });
-      for (const sx of [-1, 1]) {
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.35, 5), spireMat);
-        spire.position.set(sx * 1.15, 3.85, 0.15);
-        spire.rotation.z = sx * -0.35;
-        modelWrapper.add(spire);
-      }
-    } else if (planetId === 'pyros') {
-      const exhaustMat = new THREE.MeshStandardMaterial({
-        color: 0x1c1412,
-        roughness: 0.5,
-        metalness: 0.7
-      });
-      const coreMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
-      for (const sx of [-1, 1]) {
-        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.05, 8), exhaustMat);
-        stack.position.set(sx * 1.1, 3.7, 0.35);
-        stack.rotation.z = sx * -0.22;
-        const glow = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), coreMat);
-        glow.position.set(sx * 1.22, 4.2, 0.35);
-        modelWrapper.add(stack, glow);
-      }
-    } else {
-      // 'nexo': rotating cyber halo ring behind Boss
-      bossHalo = new THREE.Mesh(
-        new THREE.TorusGeometry(1.75, 0.08, 8, 28),
-        new THREE.MeshBasicMaterial({ color: 0xe879f9 })
-      );
-      bossHalo.position.set(0, 2.75, 0.55);
-      modelWrapper.add(bossHalo);
-    }
-  } else if (team === 'enemy' && planetId !== 'valkar') {
-    if (planetId === 'kryos') {
-      const crest = new THREE.Mesh(
-        new THREE.ConeGeometry(0.14, 0.44, 4),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-      );
-      crest.position.set(0, 1.98, 0);
-      modelWrapper.add(crest);
-    } else if (planetId === 'pyros') {
-      const crest = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.22, 0.22),
-        new THREE.MeshBasicMaterial({ color: 0xf97316 })
-      );
-      crest.position.set(0, 1.9, 0.12);
-      modelWrapper.add(crest);
-    } else {
-      const ant = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.14, 0),
-        new THREE.MeshBasicMaterial({ color: 0x22d3ee })
-      );
-      ant.position.set(0, 2.02, 0);
-      modelWrapper.add(ant);
-    }
-  }
-
   const mixer = new THREE.AnimationMixer(cloned);
 
-  const runClip = findClip(
-    template.animations,
-    team === 'player'
-      ? ['CharacterArmature|Run_Shoot', 'CharacterArmature|Run', 'Run', 'Walk']
-      : team === 'boss'
-        ? ['CharacterArmature|Shoot', 'CharacterArmature|Walk', 'CharacterArmature|Idle']
-        : ['CharacterArmature|Run', 'CharacterArmature|Walk', 'Run', 'Walk']
-  );
-  const idleClip = findClip(
-    template.animations,
-    team === 'player'
-      ? ['CharacterArmature|Idle_Gun_Pointing', 'CharacterArmature|Idle_Gun_Shoot', 'Idle']
-      : ['CharacterArmature|Idle', 'Idle']
-  );
+  const runClip = findClip(template.animations, [
+    'CharacterArmature|Run_Shoot',
+    'CharacterArmature|Run',
+    'Run',
+    'Walk'
+  ]);
+  const idleClip = findClip(template.animations, [
+    'CharacterArmature|Idle_Gun_Pointing',
+    'CharacterArmature|Idle_Gun_Shoot',
+    'Idle'
+  ]);
 
   const runAction = runClip ? mixer.clipAction(runClip) : null;
   const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
@@ -399,7 +355,7 @@ export function instantiateAnimatedRig(
   // Optional weapon swap mount inside chest/hand
   const weaponSocket = new THREE.Group();
   let currentWeapon: WeaponKind = 'rifle';
-  if (guns && team === 'player') {
+  if (guns) {
     const handNode = cloned.getObjectByName('Weapon') || cloned.getObjectByName('Hand.R');
     if (handNode) {
       // Weapon bone sits inside scaled-100 armature, so adjust inverse armature scale
@@ -427,7 +383,7 @@ export function instantiateAnimatedRig(
       }
     },
     setWeapon(kind: WeaponKind) {
-      if (!guns || team !== 'player' || kind === currentWeapon) return;
+      if (!guns || kind === currentWeapon) return;
       currentWeapon = kind;
       if (weaponSocket.parent) {
         weaponSocket.clear();
@@ -436,9 +392,6 @@ export function instantiateAnimatedRig(
     },
     update(dt: number) {
       mixer.update(dt);
-      if (bossHalo) {
-        bossHalo.rotation.z += dt * 1.8;
-      }
     }
   };
 }
