@@ -2142,10 +2142,7 @@ body,
   transition: opacity 0.28s ease;
 }
 
-.intro-comic-overlay[data-step='0'] .comic-page[data-page='0'],
-.intro-comic-overlay[data-step='1'] .comic-page[data-page='0'],
-.intro-comic-overlay[data-step='2'] .comic-page[data-page='1'],
-.intro-comic-overlay[data-step='3'] .comic-page[data-page='1'] {
+.comic-page.active {
   opacity: 1;
 }
 
@@ -2180,58 +2177,35 @@ body,
   transform-origin: center center;
 }
 
-/* Active & previous revealed panel choreography */
-.intro-comic-overlay[data-step='0'] [data-panel='0'] {
+/* Active & previous revealed panel choreography (supports 8 panels / 4 pages) */
+.comic-panel.active {
   opacity: 1;
-  box-shadow: 0 0 28px rgba(239, 68, 68, 0.55), 0 12px 30px rgba(0, 0, 0, 0.85);
-  animation: comicPanelSlam 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+  box-shadow: 0 0 30px var(--panel-glow, rgba(56, 189, 248, 0.55)), 0 12px 30px rgba(0, 0, 0, 0.85);
+  animation: comicPanelSlam 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.intro-comic-overlay[data-step='0'] [data-panel='0'] img {
-  animation: comicKenBurnsA 3.2s ease-out both;
+.comic-panel.active.comic-panel-top img {
+  animation: comicKenBurnsA 2.75s ease-out both;
 }
 
-.intro-comic-overlay[data-step='1'] [data-panel='0'] {
-  opacity: 1;
-  transform: scale(1) translateY(0);
-  filter: brightness(0.45) saturate(0.75);
+.comic-panel.active.comic-panel-bottom img {
+  animation: comicKenBurnsB 2.75s ease-out both;
 }
 
-.intro-comic-overlay[data-step='1'] [data-panel='1'] {
-  opacity: 1;
-  box-shadow: 0 0 28px rgba(249, 115, 22, 0.55), 0 12px 30px rgba(0, 0, 0, 0.85);
-  animation: comicPanelSlam 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.intro-comic-overlay[data-step='1'] [data-panel='1'] img {
-  animation: comicKenBurnsB 3.3s ease-out both;
-}
-
-.intro-comic-overlay[data-step='2'] [data-panel='2'] {
-  opacity: 1;
-  box-shadow: 0 0 30px rgba(56, 189, 248, 0.6), 0 12px 30px rgba(0, 0, 0, 0.85);
-  animation: comicPanelSlam 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.intro-comic-overlay[data-step='2'] [data-panel='2'] img {
-  animation: comicKenBurnsA 3.2s ease-out both;
-}
-
-.intro-comic-overlay[data-step='3'] [data-panel='2'] {
+.comic-panel.prev {
   opacity: 1;
   transform: scale(1) translateY(0);
-  filter: brightness(0.48) saturate(0.78);
+  filter: brightness(0.46) saturate(0.76);
 }
 
-.intro-comic-overlay[data-step='3'] [data-panel='3'] {
-  opacity: 1;
-  box-shadow: 0 0 32px rgba(250, 204, 21, 0.6), 0 12px 30px rgba(0, 0, 0, 0.85);
-  animation: comicPanelSlam 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.intro-comic-overlay[data-step='3'] [data-panel='3'] img {
-  animation: comicKenBurnsB 3.3s ease-out both;
-}
+.comic-panel[data-panel='0'] { --panel-glow: rgba(74, 222, 128, 0.55); }
+.comic-panel[data-panel='1'] { --panel-glow: rgba(239, 68, 68, 0.6); }
+.comic-panel[data-panel='2'] { --panel-glow: rgba(248, 113, 113, 0.6); }
+.comic-panel[data-panel='3'] { --panel-glow: rgba(249, 115, 22, 0.65); }
+.comic-panel[data-panel='4'] { --panel-glow: rgba(251, 146, 60, 0.6); }
+.comic-panel[data-panel='5'] { --panel-glow: rgba(244, 63, 94, 0.55); }
+.comic-panel[data-panel='6'] { --panel-glow: rgba(56, 189, 248, 0.62); }
+.comic-panel[data-panel='7'] { --panel-glow: rgba(250, 204, 21, 0.62); }
 
 @keyframes comicPanelSlam {
   0% {
@@ -2267,12 +2241,12 @@ body,
 .comic-dots {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .comic-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: rgba(148, 163, 184, 0.35);
   border: 1.5px solid rgba(248, 250, 252, 0.65);

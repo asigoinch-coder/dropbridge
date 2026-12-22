@@ -331,7 +331,7 @@ export class LastBridgeEngine {
   private readonly spaceTravel: SpaceTravelController;
   private readonly planetLanding: PlanetLandingController;
   private introComicTimer = 0;
-  private readonly introComicDuration = 12.8;
+  private readonly introComicDuration = 21.6;
   private introComicOrigin: 'boot' | 'admin' = 'boot';
   private introComicCue = 0;
   private activeLandingStage: LandingStage = 'wilderness';
@@ -4648,17 +4648,20 @@ export class LastBridgeEngine {
       }
     } else if (this.status === 'intro_comic') {
       this.introComicTimer += dt;
-      if (this.introComicCue === 0 && this.introComicTimer >= 0.35) {
+      if (this.introComicCue === 0 && this.introComicTimer >= 2.75) {
         this.introComicCue = 1;
-        this.sound.playBarrelBreak();
-      } else if (this.introComicCue === 1 && this.introComicTimer >= 3.25) {
+        this.sound.playBossHit();
+      } else if (this.introComicCue === 1 && this.introComicTimer >= 8.15) {
         this.introComicCue = 2;
-        this.sound.playDamage();
-      } else if (this.introComicCue === 2 && this.introComicTimer >= 6.5) {
+        this.sound.playBarrelBreak();
+      } else if (this.introComicCue === 2 && this.introComicTimer >= 13.55) {
         this.introComicCue = 3;
-        this.sound.playWarTrumpet(false);
-      } else if (this.introComicCue === 3 && this.introComicTimer >= 9.7) {
+        this.sound.playDamage();
+      } else if (this.introComicCue === 3 && this.introComicTimer >= 16.25) {
         this.introComicCue = 4;
+        this.sound.playWarTrumpet(false);
+      } else if (this.introComicCue === 4 && this.introComicTimer >= 18.95) {
+        this.introComicCue = 5;
         this.sound.playWarTrumpet(true);
       }
       if (this.introComicTimer >= this.introComicDuration) {

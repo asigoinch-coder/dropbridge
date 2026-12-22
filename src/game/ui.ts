@@ -2,6 +2,10 @@ import comicPanel1 from '../assets/intro/panel_1.jpg';
 import comicPanel2 from '../assets/intro/panel_2.jpg';
 import comicPanel3 from '../assets/intro/panel_3.jpg';
 import comicPanel4 from '../assets/intro/panel_4.jpg';
+import comicPanel5 from '../assets/intro/panel_5.jpg';
+import comicPanel6 from '../assets/intro/panel_6.jpg';
+import comicPanel7 from '../assets/intro/panel_7.jpg';
+import comicPanel8 from '../assets/intro/panel_8.jpg';
 import {
   CAMPAIGN_PLANETS,
   getLowerLevelZonesProgress,
@@ -149,6 +153,8 @@ export class GameUi {
   private overlayIntroComic = document.getElementById('overlay-intro-comic')!;
   private introComicSkipBtn = document.getElementById('intro-comic-skip') as HTMLButtonElement;
   private comicDots = Array.from(document.querySelectorAll<HTMLElement>('.comic-dot'));
+  private comicPages = Array.from(document.querySelectorAll<HTMLElement>('.comic-page'));
+  private comicPanels = Array.from(document.querySelectorAll<HTMLElement>('.comic-panel'));
   private landingStageTag = document.getElementById('landing-stage-tag')!;
   private landingPlanetTitle = document.getElementById('landing-planet-title')!;
   private landingSubtitle = document.getElementById('landing-subtitle')!;
@@ -430,10 +436,19 @@ export class GameUi {
     }
     this.tdSkipPrepBtn.addEventListener('click', handlers.onSkipTdPrep);
     this.overlayLanding.addEventListener('click', handlers.onSkipLanding);
-    const comicPanels = [comicPanel1, comicPanel2, comicPanel3, comicPanel4];
+    const comicPanelSrcs = [
+      comicPanel1,
+      comicPanel2,
+      comicPanel3,
+      comicPanel4,
+      comicPanel5,
+      comicPanel6,
+      comicPanel7,
+      comicPanel8
+    ];
     for (const img of Array.from(this.overlayIntroComic.querySelectorAll<HTMLImageElement>('[data-comic-img]'))) {
       const idx = Number(img.dataset.comicImg);
-      if (comicPanels[idx]) img.src = comicPanels[idx];
+      if (comicPanelSrcs[idx]) img.src = comicPanelSrcs[idx];
     }
     this.introComicSkipBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1046,9 +1061,16 @@ export class GameUi {
     this.hudEl.classList.toggle('hidden', inMenu || inCinematic || snapshot.introComicActive);
     this.overlayIntroComic.classList.toggle('hidden', !snapshot.introComicActive);
     if (snapshot.introComicActive) {
-      const p = snapshot.introComicProgress;
-      const step = p < 0.245 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3;
+      const step = Math.min(7, Math.floor(snapshot.introComicProgress * 8));
+      const pageIdx = Math.floor(step / 2);
       this.overlayIntroComic.dataset.step = String(step);
+      this.comicPages.forEach((page, idx) => {
+        page.classList.toggle('active', idx === pageIdx);
+      });
+      this.comicPanels.forEach((panel, idx) => {
+        panel.classList.toggle('active', idx === step);
+        panel.classList.toggle('prev', step % 2 === 1 && idx === step - 1);
+      });
       this.comicDots.forEach((dot, idx) => {
         dot.classList.toggle('active', idx === step);
         dot.classList.toggle('done', idx < step);
