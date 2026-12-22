@@ -1,8 +1,8 @@
 import type { PlanetId } from './campaign';
 import valkarAlert1 from '../assets/capital_comic/valkar_alert_p1.svg';
-import valkarAlert2 from '../assets/capital_comic/valkar_alert_p2.svg';
+import valkarAlert2 from '../assets/capital_comic/valkar_alert_p2.jpg';
 import valkarAlert3 from '../assets/capital_comic/valkar_alert_p3.svg';
-import valkarAlert4 from '../assets/capital_comic/valkar_alert_p4.svg';
+import valkarAlert4 from '../assets/capital_comic/valkar_alert_p4.jpg';
 import kryosAlert1 from '../assets/capital_comic/kryos_alert_p1.svg';
 import kryosAlert2 from '../assets/capital_comic/kryos_alert_p2.svg';
 import kryosAlert3 from '../assets/capital_comic/kryos_alert_p3.svg';
