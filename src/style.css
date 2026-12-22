@@ -2185,11 +2185,11 @@ body,
 }
 
 .comic-panel.active.comic-panel-top img {
-  animation: comicKenBurnsA 2.75s ease-out both;
+  animation: comicKenBurnsA 4.05s ease-out both;
 }
 
 .comic-panel.active.comic-panel-bottom img {
-  animation: comicKenBurnsB 2.75s ease-out both;
+  animation: comicKenBurnsB 4.05s ease-out both;
 }
 
 .comic-panel.prev {
