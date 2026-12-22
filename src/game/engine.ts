@@ -78,6 +78,7 @@ import {
   type MetaUpgrades,
   type TdBuildKind,
   type TrapKind,
+  type TutorialStep,
   type UpgradeKey,
   type WeaponKind
 } from './types';
@@ -219,7 +220,18 @@ interface CampaignSave {
   seenIntroLanding?: boolean;
   visitedPlanets?: PlanetId[];
   seenBossIntros?: BossArchetype[];
+  seenTutorials?: TutorialStep[];
 }
+
+const ALL_TUTORIAL_STEPS: TutorialStep[] = [
+  'runner_controls',
+  'postgame_upgrades',
+  'siege_basics',
+  'exit_to_map',
+  'district_unlocked',
+  'planet_regions',
+  'galaxy_travel'
+];
 
 function loadMeta(): MetaUpgrades {
   try {
@@ -282,6 +294,11 @@ function loadCampaign(): CampaignSave {
             ).map((p) => p.id),
         seenBossIntros: Array.isArray(parsed.seenBossIntros)
           ? parsed.seenBossIntros.filter((x): x is BossArchetype => typeof x === 'string')
+          : [],
+        seenTutorials: Array.isArray(parsed.seenTutorials)
+          ? parsed.seenTutorials.filter((x): x is TutorialStep =>
+              ALL_TUTORIAL_STEPS.includes(x as TutorialStep)
+            )
           : []
       };
     }
@@ -299,7 +316,8 @@ function loadCampaign(): CampaignSave {
     planetLastCollectAt: {},
     seenIntroLanding: false,
     visitedPlanets: [],
-    seenBossIntros: []
+    seenBossIntros: [],
+    seenTutorials: []
   };
 }
 
@@ -334,6 +352,9 @@ export class LastBridgeEngine {
   private readonly introComicDuration = 32.0;
   private introComicOrigin: 'boot' | 'admin' = 'boot';
   private introComicCue = 0;
+  private activeTutorial: TutorialStep | null = null;
+  private runnerTutorialTimer = 0;
+  private previewTutorial: TutorialStep | null = null;
   private activeLandingStage: LandingStage = 'wilderness';
   private activeLandingPhase: LandingPhase = 'approach';
   private cinematicVeilOpacity = 0;
@@ -535,6 +556,10 @@ export class LastBridgeEngine {
     const spacePlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawSpace);
     if (spacePlanet) this.previewSpace = spacePlanet.id;
     this.previewAutoplay = this.qaCampaign || params.get('previewAutoplay') === '1';
+    const rawTut = params.get('previewTutorial');
+    if (this.isDevMode && rawTut && ALL_TUTORIAL_STEPS.includes(rawTut as TutorialStep)) {
+      this.previewTutorial = rawTut as TutorialStep;
+    }
     if (this.qaCampaign) {
       this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
       this.campaign = {
@@ -549,7 +574,8 @@ export class LastBridgeEngine {
         seenIntroComic: true,
         seenIntroLanding: true,
         visitedPlanets: ['valkar'],
-        seenBossIntros: []
+        seenBossIntros: [],
+        seenTutorials: [...ALL_TUTORIAL_STEPS]
       };
     }
     const rawPreview = params.get('previewPlanet');
@@ -722,7 +748,9 @@ export class LastBridgeEngine {
         this.squadGroup.add(rig.root);
       }
       this.assetsReady = true;
-      if (this.previewTd) {
+      if (this.previewTutorial) {
+        this.launchTutorialPreview(this.previewTutorial);
+      } else if (this.previewTd) {
         const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewTd));
         this.campaign.selectedPlanetIndex = pIdx;
         this.campaign.selectedRegionIndex = 11;
@@ -885,8 +913,100 @@ export class LastBridgeEngine {
       this.previewAutoplay ||
       this.previewGalaxy ||
       this.previewTd !== null ||
-      this.previewSpace !== null
+      this.previewSpace !== null ||
+      this.previewTutorial !== null
     );
+  }
+
+  private hasSeenTutorial(step: TutorialStep): boolean {
+    return (this.campaign.seenTutorials ?? []).includes(step);
+  }
+
+  private triggerTutorial(step: TutorialStep): void {
+    if (this.qaCampaign || this.isPreviewMode() || this.hasSeenTutorial(step)) return;
+    this.activeTutorial = step;
+    if (step === 'runner_controls') {
+      this.runnerTutorialTimer = 0;
+    }
+  }
+
+  public dismissTutorial(step?: TutorialStep): void {
+    const target = step ?? this.activeTutorial;
+    if (!target) return;
+    if (this.activeTutorial === target) {
+      this.activeTutorial = null;
+    }
+    if (!this.isPreviewMode()) {
+      const seen = this.campaign.seenTutorials ?? [];
+      if (!seen.includes(target)) {
+        this.campaign.seenTutorials = [...seen, target];
+        this.saveCampaign();
+      }
+    }
+    this.emitHud();
+  }
+
+  private launchTutorialPreview(step: TutorialStep): void {
+    this.activeTutorial = step;
+    if (step === 'runner_controls') {
+      this.startCity();
+      this.activeTutorial = step;
+      this.runnerTutorialTimer = 0;
+      this.emitHud();
+      return;
+    }
+    if (step === 'postgame_upgrades' || step === 'exit_to_map') {
+      this.startCity();
+      this.meta.coins = Math.max(this.meta.coins, 260);
+      this.status = 'victory';
+      this.lastOutcomeKind = step === 'exit_to_map' ? 'citadel' : 'city';
+      this.activeTutorial = step;
+      this.emitHud();
+      return;
+    }
+    if (step === 'siege_basics') {
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 2;
+      this.startCity();
+      this.squadCount = 16;
+      this.status = 'transition';
+      this.beginSiegeArrivalTransition();
+      this.siegeArrivalQueue = [];
+      this.status = 'siege';
+      this.activeTutorial = step;
+      this.emitHud();
+      return;
+    }
+    if (step === 'district_unlocked') {
+      const z1 = CAMPAIGN_PLANETS[0].regions[0];
+      this.campaign.conqueredCities = z1.territories[0].cities.map((c) => c.id);
+      this.campaign.defendedZones = [];
+      this.status = 'menu';
+      this.activeTutorial = step;
+      this.emitHud();
+      return;
+    }
+    if (step === 'planet_regions') {
+      const z1 = CAMPAIGN_PLANETS[0].regions[0];
+      this.campaign.conqueredCities = z1.territories.flatMap((t) => t.cities.map((c) => c.id));
+      this.campaign.defendedZones = [z1.id];
+      this.status = 'menu';
+      this.activeTutorial = step;
+      this.emitHud();
+      return;
+    }
+    if (step === 'galaxy_travel') {
+      const p0 = CAMPAIGN_PLANETS[0];
+      this.campaign.conqueredCities = p0.regions.flatMap((r) =>
+        r.territories.flatMap((t) => t.cities.map((c) => c.id))
+      );
+      this.campaign.defendedZones = p0.regions.map((r) => r.id);
+      this.status = 'menu';
+      this.activeTutorial = step;
+      this.emitHud();
+    }
   }
 
   private saveMeta(): void {
@@ -1101,6 +1221,9 @@ export class LastBridgeEngine {
     this.lastOutcomeKind = 'city';
     this.env.applyBiome(targetPlanet.biome);
     this.env.setMode('space', false);
+    if (this.activeTutorial === 'galaxy_travel') {
+      this.dismissTutorial('galaxy_travel');
+    }
     this.camera.position.copy(SPACE_CAM_POS);
     this.camLookAt.copy(SPACE_CAM_LOOK);
     this.camera.lookAt(this.camLookAt);
@@ -1117,6 +1240,9 @@ export class LastBridgeEngine {
     const isPreviewPlanet =
       this.previewPlanet !== null && this.campaign.selectedPlanetIndex === this.previewPlanetIdx;
     if (!isPreviewPlanet && !isZoneUnlocked(planet, regionIdx, this.campaign.conqueredCities)) return;
+    if (this.activeTutorial === 'planet_regions') {
+      this.dismissTutorial('planet_regions');
+    }
     this.campaign.selectedRegionIndex = regionIdx;
     this.autoPickTerritoryAndCity();
     this.saveCampaign();
@@ -1128,6 +1254,9 @@ export class LastBridgeEngine {
     const zone = this.getCurrentRegion();
     if (territoryIdx < 0 || territoryIdx >= zone.territories.length) return;
     if (!isDistrictUnlocked(zone, territoryIdx, this.campaign.conqueredCities)) return;
+    if (this.activeTutorial === 'district_unlocked') {
+      this.dismissTutorial('district_unlocked');
+    }
     this.campaign.selectedTerritoryIndex = territoryIdx;
     this.autoPickCityInTerritory();
     this.saveCampaign();
@@ -1180,6 +1309,9 @@ export class LastBridgeEngine {
     else this.meta.fireRateLevel += 1;
     this.saveMeta();
     this.sound.playUpgrade();
+    if (this.activeTutorial === 'postgame_upgrades') {
+      this.dismissTutorial('postgame_upgrades');
+    }
     this.emitHud();
     return true;
   }
@@ -1193,6 +1325,9 @@ export class LastBridgeEngine {
     this.sound.playUpgrade();
     const label = key === 'squad' ? '+1 Marine' : key === 'damage' ? '+Daño' : '+Cadencia';
     this.showToast(`📺 ¡MEJORA GRATIS! ${label}`);
+    if (this.activeTutorial === 'postgame_upgrades') {
+      this.dismissTutorial('postgame_upgrades');
+    }
     this.emitHud();
   }
 
@@ -1202,6 +1337,9 @@ export class LastBridgeEngine {
     this.addCoins(amount);
     this.sound.playUpgrade();
     this.showToast(`📺 +${amount} MONEDAS GRATIS`);
+    if (this.activeTutorial === 'postgame_upgrades') {
+      this.dismissTutorial('postgame_upgrades');
+    }
     this.emitHud();
     return amount;
   }
@@ -1263,6 +1401,16 @@ export class LastBridgeEngine {
     this.syncSquadWeapons();
     this.syncSquadFormation(true);
     this.processLevelSpawns();
+    if (
+      this.activeTutorial === 'postgame_upgrades' ||
+      this.activeTutorial === 'district_unlocked' ||
+      this.activeTutorial === 'planet_regions' ||
+      this.activeTutorial === 'exit_to_map'
+    ) {
+      this.dismissTutorial(this.activeTutorial);
+    } else if (!this.hasSeenTutorial('runner_controls')) {
+      this.triggerTutorial('runner_controls');
+    }
     this.resetTelemetry('city');
     this.emitHud();
   }
@@ -1607,7 +1755,8 @@ export class LastBridgeEngine {
             defendedZones: [...this.campaign.defendedZones],
             planetLastCollectAt: { ...this.campaign.planetLastCollectAt },
             visitedPlanets: [...(this.campaign.visitedPlanets ?? [])],
-            seenBossIntros: [...(this.campaign.seenBossIntros ?? [])]
+            seenBossIntros: [...(this.campaign.seenBossIntros ?? [])],
+            seenTutorials: [...(this.campaign.seenTutorials ?? [])]
           }
         })
       );
@@ -1657,6 +1806,11 @@ export class LastBridgeEngine {
             : [],
           seenBossIntros: Array.isArray(parsed.campaign.seenBossIntros)
             ? parsed.campaign.seenBossIntros
+            : [],
+          seenTutorials: Array.isArray(parsed.campaign.seenTutorials)
+            ? parsed.campaign.seenTutorials.filter((x): x is TutorialStep =>
+                ALL_TUTORIAL_STEPS.includes(x as TutorialStep)
+              )
             : []
         };
       }
@@ -1924,6 +2078,9 @@ export class LastBridgeEngine {
 
     this.env.applyBiome(planet.biome);
     this.env.setMode('space', false);
+    if (this.activeTutorial === 'galaxy_travel') {
+      this.dismissTutorial('galaxy_travel');
+    }
     this.planetLanding.start(planet, stage, this.assets, getEffectiveStartSquad(this.meta));
     this.status = 'landing';
     this.emitHud();
@@ -2014,6 +2171,7 @@ export class LastBridgeEngine {
   public returnToMap(allowPlanetAdvance = false): void {
     this.adminPaused = false;
     const wasVictory = this.status === 'victory';
+    const wasExitTutorial = this.activeTutorial === 'exit_to_map';
     this.clearEntities();
     this.env.setMode('runner');
     this.status = 'menu';
@@ -2025,6 +2183,20 @@ export class LastBridgeEngine {
       this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0
     ) {
       this.passivePopupNonce += 1;
+    }
+    if (wasExitTutorial) {
+      this.dismissTutorial('exit_to_map');
+    } else if (this.activeTutorial === 'postgame_upgrades') {
+      this.dismissTutorial('postgame_upgrades');
+    }
+    if (
+      !this.qaCampaign &&
+      !this.isPreviewMode() &&
+      !this.hasSeenTutorial('district_unlocked') &&
+      this.campaign.conqueredCities.length >= 3 &&
+      (wasExitTutorial || this.hasSeenTutorial('exit_to_map'))
+    ) {
+      this.triggerTutorial('district_unlocked');
     }
     this.env.applyBiome(this.getCurrentPlanet().biome);
     this.emitHud();
@@ -2056,8 +2228,10 @@ export class LastBridgeEngine {
       seenIntroComic: false,
       seenIntroLanding: false,
       visitedPlanets: [],
-      seenBossIntros: []
+      seenBossIntros: [],
+      seenTutorials: []
     };
+    this.activeTutorial = null;
     this.saveMeta();
     this.saveCampaign();
     this.env.setMode('runner');
@@ -2783,6 +2957,9 @@ export class LastBridgeEngine {
     // Newly deployed reinforcements visibly enter from behind the bottom base line / fortress gate
     this.spawnSiegeAlly(kind, laneX, spawnZ);
     this.sound.playUpgrade();
+    if (this.activeTutorial === 'siege_basics') {
+      this.dismissTutorial('siege_basics');
+    }
     this.emitHud();
     return true;
   }
@@ -3037,6 +3214,7 @@ export class LastBridgeEngine {
           : `⚔️ ¡ASEDIO: ${city.name.toUpperCase()}!`
       );
       this.sound.playUpgrade();
+      this.triggerTutorial('siege_basics');
       this.emitHud();
     }
   }
@@ -3610,6 +3788,31 @@ export class LastBridgeEngine {
     }
     this.sound.playVictory();
     this.flushTelemetry('victory');
+    if (
+      found &&
+      ownedPlanet &&
+      found.planetIdx === 0 &&
+      !this.qaCampaign &&
+      !this.isPreviewMode() &&
+      !this.hasSeenTutorial('galaxy_travel')
+    ) {
+      this.returnToMap(true);
+      this.triggerTutorial('galaxy_travel');
+      this.emitHud();
+      return;
+    }
+    if (
+      !ownedPlanet &&
+      this.campaign.defendedZones.length === 1 &&
+      !this.qaCampaign &&
+      !this.isPreviewMode() &&
+      !this.hasSeenTutorial('planet_regions')
+    ) {
+      this.returnToMap(true);
+      this.triggerTutorial('planet_regions');
+      this.emitHud();
+      return;
+    }
     this.emitHud();
   }
 
@@ -3644,6 +3847,11 @@ export class LastBridgeEngine {
       this.showToast(`🎺 ¡EL ENEMIGO NOS ATACA EN ${zone.name.toUpperCase()}!`);
     } else {
       this.sound.playVictory();
+    }
+    if (!city.isCitadel && !this.hasSeenTutorial('postgame_upgrades')) {
+      this.triggerTutorial('postgame_upgrades');
+    } else if (city.isCitadel && !triggeredCounterattack && !this.hasSeenTutorial('exit_to_map')) {
+      this.triggerTutorial('exit_to_map');
     }
     this.flushTelemetry('victory');
     this.emitHud();
@@ -4321,7 +4529,8 @@ export class LastBridgeEngine {
       bossIntroSubtitle: this.bossIntroSubtitle,
       bossIntroPlanetId: this.bossIntroPlanetId,
       introComicActive: this.status === 'intro_comic',
-      introComicProgress: Math.min(1, this.introComicTimer / this.introComicDuration)
+      introComicProgress: Math.min(1, this.introComicTimer / this.introComicDuration),
+      activeTutorial: this.activeTutorial
     });
   }
 
@@ -4557,6 +4766,16 @@ export class LastBridgeEngine {
         rig.update(dt);
       }
 
+      if (this.activeTutorial === 'runner_controls') {
+        this.runnerTutorialTimer += dt;
+        if (
+          (this.runnerTutorialTimer >= 1.2 && Math.abs(this.playerX) > 1.05) ||
+          this.runnerTutorialTimer >= 6.8
+        ) {
+          this.dismissTutorial('runner_controls');
+        }
+      }
+
       const speedMult = isMounted ? 1.15 : 1;
       const scrollDelta = this.levelDef.scrollSpeed * speedMult * dt;
       this.distanceTraveled += scrollDelta;
@@ -4631,8 +4850,13 @@ export class LastBridgeEngine {
       }
       this.vfx.update(dt);
     } else if (this.status === 'siege' || this.status === 'defense') {
-      this.updateSiege(dt);
-      this.vfx.update(dt);
+      if (this.status === 'siege' && this.activeTutorial === 'siege_basics') {
+        for (const u of this.siegeUnits) u.rig.update(dt);
+        this.vfx.update(dt);
+      } else {
+        this.updateSiege(dt);
+        this.vfx.update(dt);
+      }
 
       if (this.toastTimer > 0) {
         this.toastTimer -= dt;

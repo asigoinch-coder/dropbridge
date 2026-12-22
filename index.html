@@ -754,6 +754,31 @@
             <button id="intro-comic-skip" type="button" class="comic-skip-btn" aria-label="Saltar">»</button>
           </div>
         </div>
+
+        <div id="tutorial-layer" class="tutorial-layer hidden" aria-live="polite">
+          <div id="tut-runner-gesture" class="tut-runner-gesture hidden">
+            <div class="tut-gesture-title">DESLIZA O USA ◀ ▶</div>
+            <div class="tut-track">
+              <span class="tut-chevron tut-chev-l">◀</span>
+              <span class="tut-hand" aria-hidden="true">👆</span>
+              <span class="tut-chevron tut-chev-r">▶</span>
+            </div>
+            <div class="tut-visual-row">
+              <span class="tut-chip good">🟩 +Marines</span>
+              <span class="tut-chip bad">🚧 Esquiva</span>
+              <span class="tut-chip gold">🛢️ Rompe</span>
+            </div>
+          </div>
+
+          <div id="tut-coach-card" class="tut-coach-card hidden" data-step="">
+            <div id="tut-arrow" class="tut-arrow tut-arrow-down" aria-hidden="true">▼</div>
+            <div id="tut-tag" class="tut-tag">TUTORIAL</div>
+            <div id="tut-title" class="tut-title">Título</div>
+            <div id="tut-visual-row" class="tut-visual-row"></div>
+            <p id="tut-desc" class="tut-desc"></p>
+            <button id="tut-ok-btn" type="button" class="tut-ok-btn">✓ ENTENDIDO</button>
+          </div>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

@@ -32,7 +32,8 @@ const ui = new GameUi({
   onAdminSimulatePassiveHour: () => engine.adminSimulatePassiveHour(),
   onAdminRestoreBackup: () => engine.adminRestoreBackup(),
   onCollectPassiveCoins: (multiplier) => engine.collectCurrentPlanetPassive(multiplier),
-  onSkipLanding: () => engine.skipPlanetLanding()
+  onSkipLanding: () => engine.skipPlanetLanding(),
+  onDismissTutorial: (step) => engine.dismissTutorial(step)
 });
 
 engine = new LastBridgeEngine(

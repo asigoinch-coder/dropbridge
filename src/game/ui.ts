@@ -39,6 +39,7 @@ import {
   type BossArchetype,
   type HudSnapshot,
   type TdBuildKind,
+  type TutorialStep,
   type UpgradeKey
 } from './types';
 import { ZoneTacticalMapView } from './zoneMap';
@@ -70,6 +71,7 @@ export interface UiHandlers {
   onAdminRestoreBackup: () => void;
   onCollectPassiveCoins: (multiplier: 1 | 3) => void;
   onSkipLanding: () => void;
+  onDismissTutorial: (step?: TutorialStep) => void;
 }
 
 export class GameUi {
@@ -155,6 +157,18 @@ export class GameUi {
   private comicDots = Array.from(document.querySelectorAll<HTMLElement>('.comic-dot'));
   private comicPages = Array.from(document.querySelectorAll<HTMLElement>('.comic-page'));
   private comicPanels = Array.from(document.querySelectorAll<HTMLElement>('.comic-panel'));
+  private tutorialLayer = document.getElementById('tutorial-layer')!;
+  private tutRunnerGesture = document.getElementById('tut-runner-gesture')!;
+  private tutCoachCard = document.getElementById('tut-coach-card')!;
+  private tutArrow = document.getElementById('tut-arrow')!;
+  private tutTag = document.getElementById('tut-tag')!;
+  private tutTitle = document.getElementById('tut-title')!;
+  private tutVisualRow = document.getElementById('tut-visual-row')!;
+  private tutDesc = document.getElementById('tut-desc')!;
+  private tutOkBtn = document.getElementById('tut-ok-btn') as HTMLButtonElement;
+  private victoryUpgradeDock = document.querySelector<HTMLElement>('#overlay-victory .postgame-upgrade-dock');
+  private victoryMapBtnEl = document.getElementById('victory-map-btn');
+  private lastRenderedTutorial: TutorialStep | null = null;
   private landingStageTag = document.getElementById('landing-stage-tag')!;
   private landingPlanetTitle = document.getElementById('landing-planet-title')!;
   private landingSubtitle = document.getElementById('landing-subtitle')!;
@@ -453,6 +467,9 @@ export class GameUi {
     this.introComicSkipBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       handlers.onSkipLanding();
+    });
+    this.tutOkBtn.addEventListener('click', () => {
+      handlers.onDismissTutorial();
     });
 
     // Populate Admin Mode planet dropdown & wire events
@@ -994,6 +1011,107 @@ export class GameUi {
     this.passiveCollectX3Btn.disabled = pending <= 0;
   }
 
+  private syncTutorialUi(snapshot: HudSnapshot): void {
+    const tut = snapshot.activeTutorial;
+    if (tut !== this.lastRenderedTutorial) {
+      this.lastRenderedTutorial = tut;
+      if (tut === 'district_unlocked') {
+        this.setMapLevel('zone');
+      } else if (tut === 'planet_regions') {
+        this.setMapLevel('globe');
+      } else if (tut === 'galaxy_travel') {
+        this.galaxyTargetPlanetIdx = Math.min(
+          CAMPAIGN_PLANETS.length - 1,
+          snapshot.planetIndex + 1
+        );
+        this.setMapLevel('galaxy');
+      }
+    }
+
+    // Clear previous spotlight rings before highlighting the current target
+    this.victoryUpgradeDock?.classList.remove('tut-highlight');
+    this.siegeBar.classList.remove('tut-highlight');
+    this.victoryMapBtnEl?.classList.remove('tut-highlight');
+    this.galaxyTravelBtn.classList.remove('tut-highlight');
+
+    if (!tut) {
+      this.tutorialLayer.classList.add('hidden');
+      this.tutRunnerGesture.classList.add('hidden');
+      this.tutCoachCard.classList.add('hidden');
+      return;
+    }
+
+    this.tutorialLayer.classList.remove('hidden');
+    if (tut === 'runner_controls') {
+      this.tutRunnerGesture.classList.remove('hidden');
+      this.tutCoachCard.classList.add('hidden');
+      return;
+    }
+
+    this.tutRunnerGesture.classList.add('hidden');
+    this.tutCoachCard.classList.remove('hidden');
+    this.tutCoachCard.dataset.step = tut;
+
+    this.tutArrow.classList.remove('hidden', 'tut-arrow-down', 'tut-arrow-up');
+    if (tut === 'postgame_upgrades') {
+      this.victoryUpgradeDock?.classList.add('tut-highlight');
+      this.tutArrow.classList.add('tut-arrow-down');
+      this.tutArrow.textContent = '▼';
+      this.tutTag.textContent = 'MEJORAS';
+      this.tutTitle.textContent = '¡POTENCIA TU ESCUADRÓN!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip blue">🪖 +1 Marine</span><span class="tut-chip bad">💥 +Daño</span><span class="tut-chip gold">⚡ +Cadencia</span>';
+      this.tutDesc.textContent = 'Usa tus monedas aquí para salir más fuerte. ¡Si te faltan, mira un vídeo!';
+      this.tutOkBtn.textContent = '✓ ENTENDIDO';
+    } else if (tut === 'siege_basics') {
+      this.siegeBar.classList.add('tut-highlight');
+      this.tutArrow.classList.add('tut-arrow-down');
+      this.tutArrow.textContent = '▼';
+      this.tutTag.textContent = 'ASEDIO A BASE';
+      this.tutTitle.textContent = '¡DESTRUYE EL BASTIÓN RIVAL!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip gold">⚡ Energía</span><span class="tut-chip blue">1–4 Despliega</span><span class="tut-chip bad">🏰 Derriba</span>';
+      this.tutDesc.textContent = 'Tu energía se recarga sola. Toca una tropa abajo para empezar el asalto.';
+      this.tutOkBtn.textContent = '▶ ¡DESPLEGAR!';
+    } else if (tut === 'exit_to_map') {
+      this.victoryMapBtnEl?.classList.add('tut-highlight');
+      this.tutArrow.classList.add('tut-arrow-down');
+      this.tutArrow.textContent = '▼';
+      this.tutTag.textContent = '¡VICTORIA!';
+      this.tutTitle.textContent = 'MIRA EL MAPA TÁCTICO';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip blue">🟦 Distrito liberado</span><span class="tut-chip gold">🔓 Nuevas rutas</span>';
+      this.tutDesc.textContent = 'Pulsa «MAPA TÁCTICO» abajo para ver lo que acabas de desbloquear.';
+      this.tutOkBtn.textContent = '✓ ENTENDIDO';
+    } else if (tut === 'district_unlocked') {
+      this.tutArrow.classList.add('hidden');
+      this.tutTag.textContent = 'MAPA DE ZONA';
+      this.tutTitle.textContent = '¡NUEVOS DISTRITOS ABIERTOS!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip blue">🟦 Conquistado</span><span class="tut-chip gold">● Jefes</span><span class="tut-chip bad">■ Bastión</span>';
+      this.tutDesc.textContent = 'Conquista todos los distritos conectados y defiende el sector para liberarlo.';
+      this.tutOkBtn.textContent = '▶ SEGUIR';
+    } else if (tut === 'planet_regions') {
+      this.tutArrow.classList.add('hidden');
+      this.tutTag.textContent = 'PLANETA 3D';
+      this.tutTitle.textContent = '¡PRIMER SECTOR LIBERADO!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip blue">🟦 Tuyo</span><span class="tut-chip bad">🟥 Contiguas</span><span class="tut-chip gold">👑 Bastión Final</span>';
+      this.tutDesc.textContent = 'Gira el planeta y avanza por las zonas contiguas hasta la capital final.';
+      this.tutOkBtn.textContent = '▶ A CONQUISTAR';
+    } else {
+      // 'galaxy_travel'
+      this.galaxyTravelBtn.classList.add('tut-highlight');
+      this.tutArrow.classList.add('hidden');
+      this.tutTag.textContent = 'MAPA GALÁCTICO';
+      this.tutTitle.textContent = '¡PLANETA CONQUISTADO!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip gold">👑 Valkar-IV</span><span class="tut-chip blue">🚀 Nave + Asteroides</span><span class="tut-chip good">🌍 Kryos-9</span>';
+      this.tutDesc.textContent = 'Elige el siguiente planeta y esquiva asteroides con tu nave para llegar.';
+      this.tutOkBtn.textContent = '✓ ENTENDIDO';
+    }
+  }
+
   public render(snapshot: HudSnapshot): void {
     this.lastSnapshot = snapshot;
     this.adminRestoreBtn.disabled = !snapshot.hasAdminBackup;
@@ -1076,6 +1194,7 @@ export class GameUi {
         dot.classList.toggle('done', idx < step);
       });
     }
+    this.syncTutorialUi(snapshot);
     this.cinematicVeil.dataset.planet = snapshot.cinematicVeilPlanetId;
     this.cinematicVeil.style.opacity =
       snapshot.cinematicVeilOpacity > 0.005

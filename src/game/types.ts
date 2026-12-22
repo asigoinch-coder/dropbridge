@@ -107,6 +107,15 @@ export type LandingStage = 'wilderness' | 'camp' | 'capital';
 export type LandingPhase = 'approach' | 'descent' | 'disembark';
 export type BossArchetype = 'striker' | 'mortar' | 'brawler' | 'shielder' | 'sweeper';
 
+export type TutorialStep =
+  | 'runner_controls'
+  | 'postgame_upgrades'
+  | 'siege_basics'
+  | 'exit_to_map'
+  | 'district_unlocked'
+  | 'planet_regions'
+  | 'galaxy_travel';
+
 export interface CinematicBanner {
   stage:
     | 'wilderness'
@@ -283,6 +292,7 @@ export interface HudSnapshot {
   bossIntroPlanetId: PlanetId;
   introComicActive: boolean;
   introComicProgress: number;
+  activeTutorial: TutorialStep | null;
 }
 
 export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
