@@ -2292,59 +2292,85 @@ body,
 .tut-runner-gesture {
   position: absolute;
   left: 50%;
-  bottom: 31%;
+  bottom: 29%;
   transform: translateX(-50%);
-  width: min(88%, 340px);
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: rgba(7, 13, 27, 0.78);
-  border: 1.5px solid rgba(56, 189, 248, 0.72);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 22px rgba(56, 189, 248, 0.25);
-  backdrop-filter: blur(6px);
+  width: min(84%, 300px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
+  pointer-events: none;
 }
 
-.tut-gesture-title {
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #bae6fd;
-}
-
-.tut-track {
-  position: relative;
-  width: 82%;
-  height: 30px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(14, 165, 233, 0.08), rgba(56, 189, 248, 0.34), rgba(14, 165, 233, 0.08));
-  border: 1px solid rgba(56, 189, 248, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 10px;
-}
-
-.tut-chevron {
+.tut-gesture-label {
   font-size: 13px;
-  color: #38bdf8;
-  animation: tutPulseChev 1.1s ease-in-out infinite;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #ffffff;
+  text-align: center;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 16px rgba(56, 189, 248, 0.65);
 }
 
-.tut-chev-r {
-  animation-delay: 0.55s;
+.tut-swipe-stage {
+  position: relative;
+  width: 100%;
+  height: 68px;
 }
 
-.tut-hand {
+.tut-rail-svg {
+  width: 100%;
+  height: 54px;
+  display: block;
+  overflow: visible;
+}
+
+.tut-chev-group {
+  animation: tutPulseChev 1.15s ease-in-out infinite;
+}
+
+.tut-chev-group-r {
+  animation-delay: 0.57s;
+}
+
+.tut-hand-mover {
   position: absolute;
   left: 50%;
-  top: 50%;
-  font-size: 24px;
-  line-height: 1;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.75));
+  top: 22px;
+  width: 44px;
+  height: 50px;
+  margin-left: -22px;
+  transform-origin: 50% 10%;
   animation: tutSlideHand 1.9s ease-in-out infinite;
+}
+
+.tut-touch-ring {
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(224, 242, 254, 0.85) 0%, rgba(56, 189, 248, 0.45) 50%, rgba(56, 189, 248, 0) 76%);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.8);
+  animation: tutTouchPulse 1.9s ease-in-out infinite;
+}
+
+.tut-hand-svg {
+  position: relative;
+  width: 44px;
+  height: 50px;
+  display: block;
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.72));
+}
+
+.tut-key-hint {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: rgba(226, 232, 240, 0.85);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  margin-top: 2px;
 }
 
 .tut-coach-card {
@@ -2511,13 +2537,20 @@ body,
 }
 
 @keyframes tutSlideHand {
-  0%, 100% { transform: translate(-50%, -44%) translateX(-56px) scale(1); }
-  50% { transform: translate(-50%, -44%) translateX(56px) scale(1.06); }
+  0%, 100% { transform: translateX(-74px) translateY(3px) rotate(-13deg); }
+  50% { transform: translateX(74px) translateY(3px) rotate(13deg); }
+  25%, 75% { transform: translateX(0) translateY(-4px) rotate(0deg); }
+}
+
+@keyframes tutTouchPulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  25%, 75% { opacity: 1; transform: scale(1.22); }
+  50% { opacity: 0.55; transform: scale(0.92); }
 }
 
 @keyframes tutPulseChev {
-  0%, 100% { opacity: 0.35; transform: scale(0.95); }
-  50% { opacity: 1; transform: scale(1.15); }
+  0%, 100% { opacity: 0.32; }
+  50% { opacity: 1; }
 }
 
 @keyframes tutBounceDown {

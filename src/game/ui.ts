@@ -1060,8 +1060,9 @@ export class GameUi {
       this.tutTag.textContent = 'MEJORAS';
       this.tutTitle.textContent = '¡POTENCIA TU ESCUADRÓN!';
       this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🪖 +1 Marine</span><span class="tut-chip bad">💥 +Daño</span><span class="tut-chip gold">⚡ +Cadencia</span>';
-      this.tutDesc.textContent = 'Usa tus monedas aquí para salir más fuerte. ¡Si te faltan, mira un vídeo!';
+        '<span class="tut-chip blue">🛡️ +1 Marine</span><span class="tut-chip bad">💥 +Daño</span><span class="tut-chip gold">⚡ +Cadencia</span>';
+      this.tutDesc.textContent =
+        'Tienes monedas para elegir tu primera mejora abajo: +1 Marine, +Daño o +Cadencia.';
       this.tutOkBtn.textContent = '✓ ENTENDIDO';
     } else if (tut === 'siege_basics') {
       this.siegeBar.classList.add('tut-highlight');

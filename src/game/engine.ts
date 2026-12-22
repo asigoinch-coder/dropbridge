@@ -957,7 +957,15 @@ export class LastBridgeEngine {
     }
     if (step === 'postgame_upgrades' || step === 'exit_to_map') {
       this.startCity();
-      this.meta.coins = Math.max(this.meta.coins, 260);
+      const targetCoins =
+        step === 'postgame_upgrades'
+          ? Math.min(
+              getUpgradeCost('squad', this.meta),
+              getUpgradeCost('damage', this.meta),
+              getUpgradeCost('fireRate', this.meta)
+            )
+          : 260;
+      this.meta.coins = Math.max(this.meta.coins, targetCoins);
       this.status = 'victory';
       this.lastOutcomeKind = step === 'exit_to_map' ? 'citadel' : 'city';
       this.activeTutorial = step;
@@ -3849,6 +3857,16 @@ export class LastBridgeEngine {
       this.sound.playVictory();
     }
     if (!city.isCitadel && !this.hasSeenTutorial('postgame_upgrades')) {
+      if (!this.qaCampaign && !this.isPreviewMode()) {
+        const minUpgradeCost = Math.min(
+          getUpgradeCost('squad', this.meta),
+          getUpgradeCost('damage', this.meta),
+          getUpgradeCost('fireRate', this.meta)
+        );
+        if (this.meta.coins < minUpgradeCost) {
+          this.addCoins(minUpgradeCost - this.meta.coins);
+        }
+      }
       this.triggerTutorial('postgame_upgrades');
     } else if (city.isCitadel && !triggeredCounterattack && !this.hasSeenTutorial('exit_to_map')) {
       this.triggerTutorial('exit_to_map');
