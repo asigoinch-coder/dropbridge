@@ -218,6 +218,7 @@ interface CampaignSave {
   planetLastCollectAt: Partial<Record<PlanetId, number>>;
   seenIntroComic?: boolean;
   seenIntroLanding?: boolean;
+  seenSectorComics?: PlanetId[];
   visitedPlanets?: PlanetId[];
   seenBossIntros?: BossArchetype[];
   seenTutorials?: TutorialStep[];
@@ -279,6 +280,9 @@ function loadCampaign(): CampaignSave {
             : {},
         seenIntroComic: Boolean(parsed.seenIntroComic),
         seenIntroLanding: Boolean(parsed.seenIntroLanding),
+        seenSectorComics: Array.isArray(parsed.seenSectorComics)
+          ? parsed.seenSectorComics.filter((x): x is PlanetId => typeof x === 'string')
+          : [],
         visitedPlanets: Array.isArray(parsed.visitedPlanets)
           ? parsed.visitedPlanets.filter((x): x is PlanetId => typeof x === 'string')
           : CAMPAIGN_PLANETS.filter((p) =>
@@ -317,7 +321,8 @@ function loadCampaign(): CampaignSave {
     seenIntroLanding: false,
     visitedPlanets: [],
     seenBossIntros: [],
-    seenTutorials: []
+    seenTutorials: [],
+    seenSectorComics: []
   };
 }
 
@@ -349,9 +354,13 @@ export class LastBridgeEngine {
   private readonly spaceTravel: SpaceTravelController;
   private readonly planetLanding: PlanetLandingController;
   private introComicTimer = 0;
-  private readonly introComicDuration = 32.0;
-  private introComicOrigin: 'boot' | 'admin' = 'boot';
+  private introComicDuration = 32.0;
+  private introComicMode: 'intro' | 'sector' = 'intro';
+  private introComicPlanetId: PlanetId = 'valkar';
+  private introComicPanelCount = 8;
+  private introComicOrigin: 'boot' | 'admin' | 'sector' = 'boot';
   private introComicCue = 0;
+  private previewSectorComic: PlanetId | null = null;
   private activeTutorial: TutorialStep | null = null;
   private runnerTutorialTimer = 0;
   private previewTutorial: TutorialStep | null = null;
@@ -560,6 +569,14 @@ export class LastBridgeEngine {
     if (this.isDevMode && rawTut && ALL_TUTORIAL_STEPS.includes(rawTut as TutorialStep)) {
       this.previewTutorial = rawTut as TutorialStep;
     }
+    const rawSectorComic = params.get('previewSectorComic');
+    if (
+      this.isDevMode &&
+      rawSectorComic &&
+      CAMPAIGN_PLANETS.some((p) => p.id === rawSectorComic)
+    ) {
+      this.previewSectorComic = rawSectorComic as PlanetId;
+    }
     if (this.qaCampaign) {
       this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
       this.campaign = {
@@ -575,7 +592,8 @@ export class LastBridgeEngine {
         seenIntroLanding: true,
         visitedPlanets: ['valkar'],
         seenBossIntros: [],
-        seenTutorials: [...ALL_TUTORIAL_STEPS]
+        seenTutorials: [...ALL_TUTORIAL_STEPS],
+        seenSectorComics: CAMPAIGN_PLANETS.map((p) => p.id)
       };
     }
     const rawPreview = params.get('previewPlanet');
@@ -748,7 +766,9 @@ export class LastBridgeEngine {
         this.squadGroup.add(rig.root);
       }
       this.assetsReady = true;
-      if (this.previewTutorial) {
+      if (this.previewSectorComic) {
+        this.startSectorComic(this.previewSectorComic, 'admin');
+      } else if (this.previewTutorial) {
         this.launchTutorialPreview(this.previewTutorial);
       } else if (this.previewTd) {
         const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewTd));
@@ -914,7 +934,8 @@ export class LastBridgeEngine {
       this.previewGalaxy ||
       this.previewTd !== null ||
       this.previewSpace !== null ||
-      this.previewTutorial !== null
+      this.previewTutorial !== null ||
+      this.previewSectorComic !== null
     );
   }
 
@@ -1764,7 +1785,8 @@ export class LastBridgeEngine {
             planetLastCollectAt: { ...this.campaign.planetLastCollectAt },
             visitedPlanets: [...(this.campaign.visitedPlanets ?? [])],
             seenBossIntros: [...(this.campaign.seenBossIntros ?? [])],
-            seenTutorials: [...(this.campaign.seenTutorials ?? [])]
+            seenTutorials: [...(this.campaign.seenTutorials ?? [])],
+            seenSectorComics: [...(this.campaign.seenSectorComics ?? [])]
           }
         })
       );
@@ -1819,6 +1841,9 @@ export class LastBridgeEngine {
             ? parsed.campaign.seenTutorials.filter((x): x is TutorialStep =>
                 ALL_TUTORIAL_STEPS.includes(x as TutorialStep)
               )
+            : [],
+          seenSectorComics: Array.isArray(parsed.campaign.seenSectorComics)
+            ? parsed.campaign.seenSectorComics.filter((x): x is PlanetId => typeof x === 'string')
             : []
         };
       }
@@ -2031,6 +2056,11 @@ export class LastBridgeEngine {
       return;
     }
 
+    if (req.mode === 'sector_comic') {
+      this.startSectorComic(CAMPAIGN_PLANETS[pIdx].id, 'admin');
+      return;
+    }
+
     if (
       req.mode === 'landing_wilderness' ||
       req.mode === 'landing_camp' ||
@@ -2098,6 +2128,26 @@ export class LastBridgeEngine {
     this.clearEntities();
     this.squadGroup.visible = false;
     this.status = 'intro_comic';
+    this.introComicMode = 'intro';
+    this.introComicPanelCount = 8;
+    this.introComicDuration = 32.0;
+    this.introComicOrigin = origin;
+    this.introComicTimer = 0;
+    this.introComicCue = 0;
+    this.toastText = null;
+    this.toastTimer = 0;
+    this.cinematicVeilOpacity = 0;
+    this.emitHud();
+  }
+
+  private startSectorComic(planetId: PlanetId, origin: 'sector' | 'admin'): void {
+    this.clearEntities();
+    this.squadGroup.visible = false;
+    this.status = 'intro_comic';
+    this.introComicMode = 'sector';
+    this.introComicPlanetId = planetId;
+    this.introComicPanelCount = 4;
+    this.introComicDuration = 16.0;
     this.introComicOrigin = origin;
     this.introComicTimer = 0;
     this.introComicCue = 0;
@@ -2109,6 +2159,14 @@ export class LastBridgeEngine {
 
   private finishIntroComic(): void {
     if (this.status !== 'intro_comic') return;
+    if (this.introComicOrigin === 'sector') {
+      this.returnToMap(true);
+      if (this.introComicPlanetId === 'valkar' && !this.hasSeenTutorial('planet_regions')) {
+        this.triggerTutorial('planet_regions');
+      }
+      this.emitHud();
+      return;
+    }
     if (this.introComicOrigin === 'boot' && !this.campaign.seenIntroLanding) {
       this.campaign.seenIntroLanding = true;
       this.saveCampaign();
@@ -2237,7 +2295,8 @@ export class LastBridgeEngine {
       seenIntroLanding: false,
       visitedPlanets: [],
       seenBossIntros: [],
-      seenTutorials: []
+      seenTutorials: [],
+      seenSectorComics: []
     };
     this.activeTutorial = null;
     this.saveMeta();
@@ -3811,6 +3870,20 @@ export class LastBridgeEngine {
     }
     if (
       !ownedPlanet &&
+      found &&
+      found.zone.index === 0 &&
+      !this.qaCampaign &&
+      !this.isPreviewMode() &&
+      !(this.campaign.seenSectorComics ?? []).includes(CAMPAIGN_PLANETS[pIdx].id)
+    ) {
+      const planetId = CAMPAIGN_PLANETS[pIdx].id;
+      this.campaign.seenSectorComics = [...(this.campaign.seenSectorComics ?? []), planetId];
+      this.saveCampaign();
+      this.startSectorComic(planetId, 'sector');
+      return;
+    }
+    if (
+      !ownedPlanet &&
       this.campaign.defendedZones.length === 1 &&
       !this.qaCampaign &&
       !this.isPreviewMode() &&
@@ -4548,6 +4621,9 @@ export class LastBridgeEngine {
       bossIntroPlanetId: this.bossIntroPlanetId,
       introComicActive: this.status === 'intro_comic',
       introComicProgress: Math.min(1, this.introComicTimer / this.introComicDuration),
+      introComicMode: this.introComicMode,
+      introComicPlanetId: this.introComicPlanetId,
+      introComicPanelCount: this.introComicPanelCount,
       activeTutorial: this.activeTutorial
     });
   }
@@ -4890,21 +4966,34 @@ export class LastBridgeEngine {
       }
     } else if (this.status === 'intro_comic') {
       this.introComicTimer += dt;
-      if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {
-        this.introComicCue = 1;
-        this.sound.playBossHit();
-      } else if (this.introComicCue === 1 && this.introComicTimer >= 12.05) {
-        this.introComicCue = 2;
-        this.sound.playBarrelBreak();
-      } else if (this.introComicCue === 2 && this.introComicTimer >= 20.05) {
-        this.introComicCue = 3;
-        this.sound.playDamage();
-      } else if (this.introComicCue === 3 && this.introComicTimer >= 24.05) {
-        this.introComicCue = 4;
-        this.sound.playWarTrumpet(false);
-      } else if (this.introComicCue === 4 && this.introComicTimer >= 28.05) {
-        this.introComicCue = 5;
-        this.sound.playWarTrumpet(true);
+      if (this.introComicMode === 'sector') {
+        if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {
+          this.introComicCue = 1;
+          this.sound.playBossHit();
+        } else if (this.introComicCue === 1 && this.introComicTimer >= 8.05) {
+          this.introComicCue = 2;
+          this.sound.playUpgrade();
+        } else if (this.introComicCue === 2 && this.introComicTimer >= 12.05) {
+          this.introComicCue = 3;
+          this.sound.playWarTrumpet(false);
+        }
+      } else {
+        if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {
+          this.introComicCue = 1;
+          this.sound.playBossHit();
+        } else if (this.introComicCue === 1 && this.introComicTimer >= 12.05) {
+          this.introComicCue = 2;
+          this.sound.playBarrelBreak();
+        } else if (this.introComicCue === 2 && this.introComicTimer >= 20.05) {
+          this.introComicCue = 3;
+          this.sound.playDamage();
+        } else if (this.introComicCue === 3 && this.introComicTimer >= 24.05) {
+          this.introComicCue = 4;
+          this.sound.playWarTrumpet(false);
+        } else if (this.introComicCue === 4 && this.introComicTimer >= 28.05) {
+          this.introComicCue = 5;
+          this.sound.playWarTrumpet(true);
+        }
       }
       if (this.introComicTimer >= this.introComicDuration) {
         this.finishIntroComic();

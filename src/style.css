@@ -2146,6 +2146,27 @@ body,
   opacity: 1;
 }
 
+.comic-page.hidden,
+.comic-dot.hidden {
+  display: none;
+}
+
+#overlay-intro-comic[data-planet='valkar'] .comic-panel {
+  --panel-glow: rgba(251, 191, 36, 0.62);
+}
+
+#overlay-intro-comic[data-planet='kryos'] .comic-panel {
+  --panel-glow: rgba(56, 189, 248, 0.65);
+}
+
+#overlay-intro-comic[data-planet='pyros'] .comic-panel {
+  --panel-glow: rgba(249, 115, 22, 0.68);
+}
+
+#overlay-intro-comic[data-planet='nexo'] .comic-panel {
+  --panel-glow: rgba(232, 121, 249, 0.65);
+}
+
 .comic-panel {
   position: relative;
   flex: 1 1 50%;

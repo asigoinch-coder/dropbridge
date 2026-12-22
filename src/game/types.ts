@@ -183,7 +183,8 @@ export type AdminLaunchMode =
   | 'landing_wilderness'
   | 'landing_camp'
   | 'landing_capital'
-  | 'intro_comic';
+  | 'intro_comic'
+  | 'sector_comic';
 
 export interface AdminLaunchRequest {
   planetIndex: number;
@@ -292,6 +293,9 @@ export interface HudSnapshot {
   bossIntroPlanetId: PlanetId;
   introComicActive: boolean;
   introComicProgress: number;
+  introComicMode: 'intro' | 'sector';
+  introComicPlanetId: PlanetId;
+  introComicPanelCount: number;
   activeTutorial: TutorialStep | null;
 }
 

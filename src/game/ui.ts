@@ -6,6 +6,7 @@ import comicPanel5 from '../assets/intro/panel_5.jpg';
 import comicPanel6 from '../assets/intro/panel_6.jpg';
 import comicPanel7 from '../assets/intro/panel_7.jpg';
 import comicPanel8 from '../assets/intro/panel_8.jpg';
+import { SECTOR_COMIC_PANELS } from './sectorComicAssets';
 import {
   CAMPAIGN_PLANETS,
   getLowerLevelZonesProgress,
@@ -157,6 +158,9 @@ export class GameUi {
   private comicDots = Array.from(document.querySelectorAll<HTMLElement>('.comic-dot'));
   private comicPages = Array.from(document.querySelectorAll<HTMLElement>('.comic-page'));
   private comicPanels = Array.from(document.querySelectorAll<HTMLElement>('.comic-panel'));
+  private comicImgEls: HTMLImageElement[] = [];
+  private comicIntroSrcs: string[] = [];
+  private lastComicKey = '';
   private tutorialLayer = document.getElementById('tutorial-layer')!;
   private tutRunnerGesture = document.getElementById('tut-runner-gesture')!;
   private tutCoachCard = document.getElementById('tut-coach-card')!;
@@ -450,7 +454,7 @@ export class GameUi {
     }
     this.tdSkipPrepBtn.addEventListener('click', handlers.onSkipTdPrep);
     this.overlayLanding.addEventListener('click', handlers.onSkipLanding);
-    const comicPanelSrcs = [
+    this.comicIntroSrcs = [
       comicPanel1,
       comicPanel2,
       comicPanel3,
@@ -460,10 +464,14 @@ export class GameUi {
       comicPanel7,
       comicPanel8
     ];
-    for (const img of Array.from(this.overlayIntroComic.querySelectorAll<HTMLImageElement>('[data-comic-img]'))) {
+    this.comicImgEls = Array.from(
+      this.overlayIntroComic.querySelectorAll<HTMLImageElement>('[data-comic-img]')
+    );
+    for (const img of this.comicImgEls) {
       const idx = Number(img.dataset.comicImg);
-      if (comicPanelSrcs[idx]) img.src = comicPanelSrcs[idx];
+      if (this.comicIntroSrcs[idx]) img.src = this.comicIntroSrcs[idx];
     }
+    this.lastComicKey = 'intro';
     this.introComicSkipBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       handlers.onSkipLanding();
@@ -1180,10 +1188,28 @@ export class GameUi {
     this.hudEl.classList.toggle('hidden', inMenu || inCinematic || snapshot.introComicActive);
     this.overlayIntroComic.classList.toggle('hidden', !snapshot.introComicActive);
     if (snapshot.introComicActive) {
-      const step = Math.min(7, Math.floor(snapshot.introComicProgress * 8));
+      const comicKey =
+        snapshot.introComicMode === 'sector' ? `sector:${snapshot.introComicPlanetId}` : 'intro';
+      if (comicKey !== this.lastComicKey) {
+        const srcs =
+          snapshot.introComicMode === 'sector'
+            ? SECTOR_COMIC_PANELS[snapshot.introComicPlanetId]
+            : this.comicIntroSrcs;
+        for (const img of this.comicImgEls) {
+          const idx = Number(img.dataset.comicImg);
+          if (srcs[idx]) img.src = srcs[idx];
+        }
+        this.lastComicKey = comicKey;
+      }
+      const count = Math.max(1, snapshot.introComicPanelCount);
+      const pageCount = Math.ceil(count / 2);
+      const step = Math.min(count - 1, Math.floor(snapshot.introComicProgress * count));
       const pageIdx = Math.floor(step / 2);
+      this.overlayIntroComic.dataset.planet =
+        snapshot.introComicMode === 'sector' ? snapshot.introComicPlanetId : 'intro';
       this.overlayIntroComic.dataset.step = String(step);
       this.comicPages.forEach((page, idx) => {
+        page.classList.toggle('hidden', idx >= pageCount);
         page.classList.toggle('active', idx === pageIdx);
       });
       this.comicPanels.forEach((panel, idx) => {
@@ -1191,6 +1217,7 @@ export class GameUi {
         panel.classList.toggle('prev', step % 2 === 1 && idx === step - 1);
       });
       this.comicDots.forEach((dot, idx) => {
+        dot.classList.toggle('hidden', idx >= count);
         dot.classList.toggle('active', idx === step);
         dot.classList.toggle('done', idx < step);
       });
