@@ -2292,7 +2292,7 @@ body,
 .tut-runner-gesture {
   position: absolute;
   left: 50%;
-  bottom: 29%;
+  bottom: 8%;
   transform: translateX(-50%);
   width: min(84%, 300px);
   display: flex;
@@ -2335,7 +2335,7 @@ body,
 .tut-hand-mover {
   position: absolute;
   left: 50%;
-  top: 22px;
+  top: 24px;
   width: 44px;
   height: 50px;
   margin-left: -22px;
@@ -2537,9 +2537,8 @@ body,
 }
 
 @keyframes tutSlideHand {
-  0%, 100% { transform: translateX(-74px) translateY(3px) rotate(-13deg); }
-  50% { transform: translateX(74px) translateY(3px) rotate(13deg); }
-  25%, 75% { transform: translateX(0) translateY(-4px) rotate(0deg); }
+  0%, 100% { transform: translateX(-74px) rotate(-10deg); }
+  50% { transform: translateX(74px) rotate(10deg); }
 }
 
 @keyframes tutTouchPulse {
