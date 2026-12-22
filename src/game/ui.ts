@@ -8,6 +8,11 @@ import comicPanel7 from '../assets/intro/panel_7.jpg';
 import comicPanel8 from '../assets/intro/panel_8.jpg';
 import { SECTOR_COMIC_PANELS } from './sectorComicAssets';
 import {
+  CAPITAL_ALERT_PANELS,
+  CAPITAL_VICTORY_PANELS,
+  type CapitalComicPlanetId
+} from './capitalComicAssets';
+import {
   CAMPAIGN_PLANETS,
   getLowerLevelZonesProgress,
   getPlanetConqueredZonesCount,
@@ -177,6 +182,7 @@ export class GameUi {
   private landingPlanetTitle = document.getElementById('landing-planet-title')!;
   private landingSubtitle = document.getElementById('landing-subtitle')!;
   private bossIntroCard = document.getElementById('boss-intro-card')!;
+  private bossIntroStamp = document.getElementById('boss-intro-stamp')!;
   private bossIntroName = document.getElementById('boss-intro-name')!;
   private bossIntroSubtitle = document.getElementById('boss-intro-subtitle')!;
   private lastBossIntroActive = false;
@@ -1189,12 +1195,20 @@ export class GameUi {
     this.overlayIntroComic.classList.toggle('hidden', !snapshot.introComicActive);
     if (snapshot.introComicActive) {
       const comicKey =
-        snapshot.introComicMode === 'sector' ? `sector:${snapshot.introComicPlanetId}` : 'intro';
+        snapshot.introComicMode === 'intro'
+          ? 'intro'
+          : `${snapshot.introComicMode}:${snapshot.introComicPlanetId}`;
       if (comicKey !== this.lastComicKey) {
+        const capPlanet: CapitalComicPlanetId =
+          snapshot.introComicPlanetId === 'nexo' ? 'valkar' : snapshot.introComicPlanetId;
         const srcs =
           snapshot.introComicMode === 'sector'
             ? SECTOR_COMIC_PANELS[snapshot.introComicPlanetId]
-            : this.comicIntroSrcs;
+            : snapshot.introComicMode === 'capital_alert'
+              ? CAPITAL_ALERT_PANELS[capPlanet]
+              : snapshot.introComicMode === 'capital_victory'
+                ? CAPITAL_VICTORY_PANELS[capPlanet]
+                : this.comicIntroSrcs;
         for (const img of this.comicImgEls) {
           const idx = Number(img.dataset.comicImg);
           if (srcs[idx]) img.src = srcs[idx];
@@ -1206,7 +1220,7 @@ export class GameUi {
       const step = Math.min(count - 1, Math.floor(snapshot.introComicProgress * count));
       const pageIdx = Math.floor(step / 2);
       this.overlayIntroComic.dataset.planet =
-        snapshot.introComicMode === 'sector' ? snapshot.introComicPlanetId : 'intro';
+        snapshot.introComicMode === 'intro' ? 'intro' : snapshot.introComicPlanetId;
       this.overlayIntroComic.dataset.step = String(step);
       this.comicPages.forEach((page, idx) => {
         page.classList.toggle('hidden', idx >= pageCount);
@@ -1238,6 +1252,10 @@ export class GameUi {
     }
     if (snapshot.bossIntroActive) {
       this.bossIntroCard.dataset.planet = snapshot.bossIntroPlanetId;
+      this.bossIntroCard.classList.toggle('is-planet-final', snapshot.bossIntroIsPlanetFinal);
+      this.bossIntroStamp.textContent = snapshot.bossIntroIsPlanetFinal
+        ? '👑 JEFE FINAL DE PLANETA 👑'
+        : '⚠ AMENAZA DETECTADA';
       this.bossIntroName.textContent = snapshot.bossIntroName;
       this.bossIntroSubtitle.textContent = snapshot.bossIntroSubtitle;
       if (!this.lastBossIntroActive) {
@@ -1247,7 +1265,7 @@ export class GameUi {
       }
     } else if (this.lastBossIntroActive || !this.bossIntroCard.classList.contains('hidden')) {
       this.bossIntroCard.classList.add('hidden');
-      this.bossIntroCard.classList.remove('play');
+      this.bossIntroCard.classList.remove('play', 'is-planet-final');
     }
     this.lastBossIntroActive = snapshot.bossIntroActive;
     if (!inMenu) {

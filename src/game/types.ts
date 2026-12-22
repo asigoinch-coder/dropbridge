@@ -123,6 +123,7 @@ export interface CinematicBanner {
     | 'capital'
     | 'siege_city'
     | 'siege_capital'
+    | 'capital_breach'
     | 'defense_alert'
     | 'capital_war';
   tag: string;
@@ -184,7 +185,11 @@ export type AdminLaunchMode =
   | 'landing_camp'
   | 'landing_capital'
   | 'intro_comic'
-  | 'sector_comic';
+  | 'sector_comic'
+  | 'capital_gauntlet'
+  | 'planet_boss'
+  | 'capital_alert_comic'
+  | 'capital_victory_comic';
 
 export interface AdminLaunchRequest {
   planetIndex: number;
@@ -291,9 +296,10 @@ export interface HudSnapshot {
   bossIntroName: string;
   bossIntroSubtitle: string;
   bossIntroPlanetId: PlanetId;
+  bossIntroIsPlanetFinal: boolean;
   introComicActive: boolean;
   introComicProgress: number;
-  introComicMode: 'intro' | 'sector';
+  introComicMode: 'intro' | 'sector' | 'capital_alert' | 'capital_victory';
   introComicPlanetId: PlanetId;
   introComicPanelCount: number;
   activeTutorial: TutorialStep | null;

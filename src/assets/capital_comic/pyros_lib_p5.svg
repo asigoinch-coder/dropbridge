@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <defs>
+      <pattern id="pyros_lb_5_dots" width="16" height="16" patternUnits="userSpaceOnUse">
+        <circle cx="3" cy="3" r="1.4" fill="#000" opacity="0.16"/>
+      </pattern>
+    </defs>
+    <defs>
+    <linearGradient id="pyros_lb_5_sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c0a0d"/>
+      <stop offset="56%" stop-color="#991b1b"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#pyros_lb_5_sky)"/>
+  <polygon points="0,470 180,350 370,430 560,315 760,410 980,300 1280,375 1280,560 0,560" fill="#450a0a" stroke="#0a0f1d" stroke-width="4"/>
+  <polygon points="0,505 320,470 690,490 1020,460 1280,485 1280,720 0,720" fill="#292524" stroke="#0a0f1d" stroke-width="5"/>
+      <polygon points="0,560 1280,535 1280,720 0,720" fill="#334155" stroke="#0a0f1d" stroke-width="5"/>
+      <g transform="translate(320,440) rotate(0) scale(1.15)">
+    <path d="M-130,-5 L-42,-18 L-42,16 L-130,8 Z" fill="#38bdf8" opacity="0.82"/>
+    <polygon points="-46,-22 42,-30 112,0 42,26 -46,20" fill="#2563eb" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-24,-24 20,-30 -16,-68 -44,-58" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-16,20 28,24 4,62 -26,54" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="34,-12 84,-2 44,8 28,-2" fill="#bae6fd" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+      <g transform="translate(940,430) rotate(0) scale(1.15)">
+    <path d="M-130,-5 L-42,-18 L-42,16 L-130,8 Z" fill="#38bdf8" opacity="0.82"/>
+    <polygon points="-46,-22 42,-30 112,0 42,26 -46,20" fill="#2563eb" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-24,-24 20,-30 -16,-68 -44,-58" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-16,20 28,24 4,62 -26,54" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="34,-12 84,-2 44,8 28,-2" fill="#bae6fd" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+      <polygon points="270,475 370,475 430,585 210,585" fill="#94a3b8" stroke="#0a0f1d" stroke-width="5"/>
+      <polygon points="890,465 990,465 1050,585 830,585" fill="#94a3b8" stroke="#0a0f1d" stroke-width="5"/>
+      <g transform="translate(280,565) scale(0.9)">
+    <rect x="-26" y="-12" width="52" height="58" rx="10" fill="#1d4ed8" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-18" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="3" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-24" y="34" width="48" height="13" rx="4" fill="#a16207" stroke="#0a0f1d" stroke-width="4"/>
+    <circle cx="-30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <circle cx="30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-24,-6 L-50,18 L-42,28 L-14,8 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M24,-6 L54,-18 L60,-6 L26,12 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <g transform="translate(42,-8) rotate(-14)"><rect x="-6" y="-7" width="64" height="12" rx="3" fill="#334155" stroke="#0a0f1d" stroke-width="4"/><rect x="42" y="-4" width="16" height="6" rx="2" fill="#38bdf8"/></g>
+    <circle cx="0" cy="-34" r="24" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-16,-36 L16,-36 L12,-24 L-12,-24 Z" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3.5"/>
+    <rect x="-5" y="-64" width="10" height="18" rx="3" fill="#60a5fa" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+      <g transform="translate(440,590) scale(1.12)">
+    <rect x="-26" y="-12" width="52" height="58" rx="10" fill="#1d4ed8" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-18" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="3" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-24" y="34" width="48" height="13" rx="4" fill="#a16207" stroke="#0a0f1d" stroke-width="4"/>
+    <circle cx="-30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <circle cx="30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-24,-6 L-50,18 L-42,28 L-14,8 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M24,-6 L54,-18 L60,-6 L26,12 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <g transform="translate(42,-8) rotate(-14)"><rect x="-6" y="-7" width="64" height="12" rx="3" fill="#334155" stroke="#0a0f1d" stroke-width="4"/><rect x="42" y="-4" width="16" height="6" rx="2" fill="#38bdf8"/></g>
+    <circle cx="0" cy="-34" r="24" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-16,-36 L16,-36 L12,-24 L-12,-24 Z" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3.5"/>
+    <rect x="-5" y="-64" width="10" height="18" rx="3" fill="#60a5fa" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+      <g transform="translate(640,575) scale(1)">
+    <rect x="-26" y="-12" width="52" height="58" rx="10" fill="#1d4ed8" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-18" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="3" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-24" y="34" width="48" height="13" rx="4" fill="#a16207" stroke="#0a0f1d" stroke-width="4"/>
+    <circle cx="-30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <circle cx="30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-24,-6 L-50,18 L-42,28 L-14,8 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M24,-6 L54,-18 L60,-6 L26,12 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <g transform="translate(42,-8) rotate(-14)"><rect x="-6" y="-7" width="64" height="12" rx="3" fill="#334155" stroke="#0a0f1d" stroke-width="4"/><rect x="42" y="-4" width="16" height="6" rx="2" fill="#38bdf8"/></g>
+    <circle cx="0" cy="-34" r="24" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-16,-36 L16,-36 L12,-24 L-12,-24 Z" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3.5"/>
+    <rect x="-5" y="-64" width="10" height="18" rx="3" fill="#60a5fa" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+      <g transform="translate(815,590) scale(1.12)">
+    <rect x="-26" y="-12" width="52" height="58" rx="10" fill="#1d4ed8" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-18" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="3" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-24" y="34" width="48" height="13" rx="4" fill="#a16207" stroke="#0a0f1d" stroke-width="4"/>
+    <circle cx="-30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <circle cx="30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-24,-6 L-50,18 L-42,28 L-14,8 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M24,-6 L54,-18 L60,-6 L26,12 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <g transform="translate(42,-8) rotate(-14)"><rect x="-6" y="-7" width="64" height="12" rx="3" fill="#334155" stroke="#0a0f1d" stroke-width="4"/><rect x="42" y="-4" width="16" height="6" rx="2" fill="#38bdf8"/></g>
+    <circle cx="0" cy="-34" r="24" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-16,-36 L16,-36 L12,-24 L-12,-24 Z" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3.5"/>
+    <rect x="-5" y="-64" width="10" height="18" rx="3" fill="#60a5fa" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+      <g transform="translate(980,565) scale(0.9)">
+    <rect x="-26" y="-12" width="52" height="58" rx="10" fill="#1d4ed8" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-18" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="3" y="46" width="15" height="48" rx="5" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5"/>
+    <rect x="-24" y="34" width="48" height="13" rx="4" fill="#a16207" stroke="#0a0f1d" stroke-width="4"/>
+    <circle cx="-30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <circle cx="30" cy="-2" r="14" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-24,-6 L-50,18 L-42,28 L-14,8 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M24,-6 L54,-18 L60,-6 L26,12 Z" fill="#3b82f6" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <g transform="translate(42,-8) rotate(-14)"><rect x="-6" y="-7" width="64" height="12" rx="3" fill="#334155" stroke="#0a0f1d" stroke-width="4"/><rect x="42" y="-4" width="16" height="6" rx="2" fill="#38bdf8"/></g>
+    <circle cx="0" cy="-34" r="24" fill="#2563eb" stroke="#0a0f1d" stroke-width="5"/>
+    <path d="M-16,-36 L16,-36 L12,-24 L-12,-24 Z" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3.5"/>
+    <rect x="-5" y="-64" width="10" height="18" rx="3" fill="#60a5fa" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+    <rect width="1280" height="720" fill="url(#pyros_lb_5_dots)" pointer-events="none"/>
+    <rect x="8" y="8" width="1264" height="704" fill="none" stroke="#0a0f1d" stroke-width="14"/>
+  </svg>

@@ -1974,6 +1974,7 @@ export interface BastionVisual {
   group: THREE.Group;
   flash: () => void;
   update: (dt: number) => void;
+  setBreachProgress?: (t: number) => void;
 }
 
 const BASTION_THEMES: Record<
@@ -2162,10 +2163,15 @@ export function createBastionMesh(
   }
 
   // Main City (Ciudadela): Monumental Imperial City Gatehouse framed into perimeter walls
-  const baseWall = new THREE.Mesh(new THREE.BoxGeometry(11.4, 3.7, 3.2), hullMat);
-  baseWall.position.set(0, 1.85, -0.1);
-  baseWall.castShadow = true;
-  baseWall.receiveShadow = true;
+  // Split left/right piers leave a pass-through archway once the armored doors shatter open
+  const pierLeft = new THREE.Mesh(new THREE.BoxGeometry(3.5, 3.7, 3.2), hullMat);
+  pierLeft.position.set(-3.95, 1.85, -0.1);
+  pierLeft.castShadow = true;
+  pierLeft.receiveShadow = true;
+  const pierRight = new THREE.Mesh(new THREE.BoxGeometry(3.5, 3.7, 3.2), hullMat);
+  pierRight.position.set(3.95, 1.85, -0.1);
+  pierRight.castShadow = true;
+  pierRight.receiveShadow = true;
 
   const animatedRings: THREE.Mesh[] = [];
   const animatedSpires: THREE.Group[] = [];
@@ -2217,8 +2223,10 @@ export function createBastionMesh(
   const crestCrown = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), goldTrim);
   crestCrown.position.set(0, 6.35, 0.55);
 
-  const gateDoor = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.4, 0.55), MAT.droidMetal);
-  gateDoor.position.set(0, 1.7, 1.35);
+  const gateLeft = new THREE.Mesh(new THREE.BoxGeometry(2.18, 3.4, 0.55), MAT.droidMetal);
+  gateLeft.position.set(-1.1, 1.7, 1.35);
+  const gateRight = new THREE.Mesh(new THREE.BoxGeometry(2.18, 3.4, 0.55), MAT.droidMetal);
+  gateRight.position.set(1.1, 1.7, 1.35);
 
   // Glowing Citadel Plasma Reactor Core + planet-specific fortress superstructures
   const coreMesh =
@@ -2286,11 +2294,13 @@ export function createBastionMesh(
   }
 
   group.add(
-    baseWall,
+    pierLeft,
+    pierRight,
     bridgeArch,
     archGoldTrim,
     crestCrown,
-    gateDoor,
+    gateLeft,
+    gateRight,
     coreMesh,
     outerRing,
     innerRing,
@@ -2316,6 +2326,23 @@ export function createBastionMesh(
       for (const s of animatedSpires) {
         s.rotation.y += dt * 1.8;
       }
+    },
+    setBreachProgress(t: number) {
+      const clamped = Math.max(0, Math.min(1, t));
+      const coreFade = Math.max(0, 1 - clamped / 0.3);
+      coreMesh.visible = coreFade > 0.02;
+      outerRing.visible = coreFade > 0.02;
+      innerRing.visible = coreFade > 0.02;
+      coreMesh.scale.setScalar(Math.max(0.01, coreFade));
+      outerRing.scale.setScalar(Math.max(0.01, 1 + (1 - coreFade) * 0.6));
+      innerRing.scale.setScalar(Math.max(0.01, coreFade));
+
+      const p = Math.min(1, clamped / 0.72);
+      const e = 1 - Math.pow(1 - p, 2);
+      gateLeft.position.set(-1.1 - e * 1.85, 1.7 - e * 0.45, 1.35 - e * 1.65);
+      gateLeft.rotation.set(e * 0.25, e * 1.15, e * 0.18);
+      gateRight.position.set(1.1 + e * 1.85, 1.7 - e * 0.45, 1.35 - e * 1.65);
+      gateRight.rotation.set(e * 0.25, -e * 1.15, -e * 0.18);
     }
   };
 }

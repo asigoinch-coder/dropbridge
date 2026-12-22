@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <defs>
+      <pattern id="pyros_lb_4_dots" width="16" height="16" patternUnits="userSpaceOnUse">
+        <circle cx="3" cy="3" r="1.4" fill="#000" opacity="0.16"/>
+      </pattern>
+    </defs>
+    <rect width="1280" height="720" fill="#0b1120"/>
+      <rect x="70" y="60" width="1140" height="310" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-width="4" opacity="0.8"/>
+      <polygon points="160,545 1120,545 1210,705 70,705" fill="#1e293b" stroke="#0a0f1d" stroke-width="6"/>
+      <ellipse cx="640" cy="555" rx="340" ry="50" fill="#0f172a" stroke="#38bdf8" stroke-width="5"/>
+      <circle cx="410" cy="275" r="95" fill="#450a0a" stroke="#38bdf8" stroke-width="6"/>
+      <circle cx="885" cy="255" r="95" fill="#6d28d9" stroke="#ef4444" stroke-width="6"/>
+      <path d="M510,260 Q640,185 775,248" fill="none" stroke="#facc15" stroke-width="11" stroke-linecap="round"/>
+      <polygon points="790,254 758,228 764,264" fill="#facc15"/>
+      <g fill="#1e3a5f" stroke="#0a0f1d" stroke-width="5">
+        <path d="M120,720 L130,480 Q210,435 285,480 L345,720 Z"/>
+        <circle cx="205" cy="405" r="46" fill="#e2b99b"/>
+        <path d="M945,720 L1005,478 Q1080,435 1165,480 L1175,720 Z"/>
+        <circle cx="1085" cy="405" r="46" fill="#d9aa8a"/>
+        <path d="M530,720 L565,585 Q640,550 715,585 L750,720 Z"/>
+        <circle cx="640" cy="515" r="40" fill="#c69072"/>
+      </g>
+    <rect width="1280" height="720" fill="url(#pyros_lb_4_dots)" pointer-events="none"/>
+    <rect x="8" y="8" width="1264" height="704" fill="none" stroke="#0a0f1d" stroke-width="14"/>
+  </svg>

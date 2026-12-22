@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <defs>
+      <pattern id="valkar_lb_6_dots" width="16" height="16" patternUnits="userSpaceOnUse">
+        <circle cx="3" cy="3" r="1.4" fill="#000" opacity="0.16"/>
+      </pattern>
+    </defs>
+    <defs>
+      <linearGradient id="valkar_lb_6_sp" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#020617"/>
+        <stop offset="65%" stop-color="#3b2416"/>
+        <stop offset="100%" stop-color="#fcd34d"/>
+      </linearGradient>
+    </defs>
+    <rect width="1280" height="720" fill="url(#valkar_lb_6_sp)"/>
+    <g fill="#f8fafc" opacity="0.9">
+      <circle cx="140" cy="80" r="2.5"/><circle cx="320" cy="140" r="2"/><circle cx="640" cy="60" r="3"/>
+      <circle cx="940" cy="100" r="2.4"/><circle cx="1150" cy="70" r="2.2"/>
+    </g>
+    <g stroke="#bae6fd" stroke-width="7" opacity="0.55" stroke-linecap="round">
+      <line x1="250" y1="680" x2="400" y2="390"/><line x1="620" y1="700" x2="700" y2="260"/><line x1="990" y1="690" x2="880" y2="380"/>
+    </g>
+    <g transform="translate(410,340) rotate(-62) scale(0.95)">
+    <path d="M-130,-5 L-42,-18 L-42,16 L-130,8 Z" fill="#38bdf8" opacity="0.82"/>
+    <polygon points="-46,-22 42,-30 112,0 42,26 -46,20" fill="#2563eb" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-24,-24 20,-30 -16,-68 -44,-58" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-16,20 28,24 4,62 -26,54" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="34,-12 84,-2 44,8 28,-2" fill="#bae6fd" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+    <g transform="translate(690,225) rotate(-68) scale(1.32)">
+    <path d="M-130,-5 L-42,-18 L-42,16 L-130,8 Z" fill="#38bdf8" opacity="0.82"/>
+    <polygon points="-46,-22 42,-30 112,0 42,26 -46,20" fill="#2563eb" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-24,-24 20,-30 -16,-68 -44,-58" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-16,20 28,24 4,62 -26,54" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="34,-12 84,-2 44,8 28,-2" fill="#bae6fd" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+    <g transform="translate(915,335) rotate(-64) scale(0.92)">
+    <path d="M-130,-5 L-42,-18 L-42,16 L-130,8 Z" fill="#38bdf8" opacity="0.82"/>
+    <polygon points="-46,-22 42,-30 112,0 42,26 -46,20" fill="#2563eb" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-24,-24 20,-30 -16,-68 -44,-58" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-16,20 28,24 4,62 -26,54" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="34,-12 84,-2 44,8 28,-2" fill="#bae6fd" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+    <g transform="translate(260,480) rotate(-60) scale(0.65)">
+    <path d="M-130,-5 L-42,-18 L-42,16 L-130,8 Z" fill="#38bdf8" opacity="0.82"/>
+    <polygon points="-46,-22 42,-30 112,0 42,26 -46,20" fill="#2563eb" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-24,-24 20,-30 -16,-68 -44,-58" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-16,20 28,24 4,62 -26,54" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="34,-12 84,-2 44,8 28,-2" fill="#bae6fd" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+    <g transform="translate(1055,470) rotate(-66) scale(0.68)">
+    <path d="M-130,-5 L-42,-18 L-42,16 L-130,8 Z" fill="#38bdf8" opacity="0.82"/>
+    <polygon points="-46,-22 42,-30 112,0 42,26 -46,20" fill="#2563eb" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-24,-24 20,-30 -16,-68 -44,-58" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="-16,20 28,24 4,62 -26,54" fill="#1e3a8a" stroke="#0a0f1d" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="34,-12 84,-2 44,8 28,-2" fill="#bae6fd" stroke="#0a0f1d" stroke-width="3.5"/>
+  </g>
+    <rect width="1280" height="720" fill="url(#valkar_lb_6_dots)" pointer-events="none"/>
+    <rect x="8" y="8" width="1264" height="704" fill="none" stroke="#0a0f1d" stroke-width="14"/>
+  </svg>

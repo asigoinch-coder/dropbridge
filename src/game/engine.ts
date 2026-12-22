@@ -33,7 +33,8 @@ import {
 } from './campaign';
 import {
   BossEncounterController,
-  getBossArchetypeIntro
+  getBossArchetypeIntro,
+  getPlanetFinalBossConfig
 } from './bossController';
 import { CapitalTowerDefenseController } from './capitalTd';
 import { getZoneRunnerLevel } from './levels';
@@ -355,12 +356,18 @@ export class LastBridgeEngine {
   private readonly planetLanding: PlanetLandingController;
   private introComicTimer = 0;
   private introComicDuration = 32.0;
-  private introComicMode: 'intro' | 'sector' = 'intro';
+  private introComicMode: 'intro' | 'sector' | 'capital_alert' | 'capital_victory' = 'intro';
   private introComicPlanetId: PlanetId = 'valkar';
   private introComicPanelCount = 8;
-  private introComicOrigin: 'boot' | 'admin' | 'sector' = 'boot';
+  private introComicOrigin: 'boot' | 'admin' | 'sector' | 'capital_alert' | 'capital_victory' = 'boot';
   private introComicCue = 0;
   private previewSectorComic: PlanetId | null = null;
+  private previewCapital: {
+    planetId: Exclude<PlanetId, 'nexo'>;
+    stage: 'breach' | 'boss' | 'alert' | 'victory';
+  } | null = null;
+  private inCapitalGauntlet = false;
+  private capitalBossPhase = false;
   private activeTutorial: TutorialStep | null = null;
   private runnerTutorialTimer = 0;
   private previewTutorial: TutorialStep | null = null;
@@ -464,8 +471,9 @@ export class LastBridgeEngine {
   private toastText: string | null = null;
   private toastTimer = 0;
 
-  private transitionStage: 'exit_horizon' | 'to_siege_cam' = 'exit_horizon';
+  private transitionStage: 'exit_horizon' | 'to_siege_cam' | 'capital_breach' = 'exit_horizon';
   private transitionTimer = 0;
+  private breachBurstStep = 0;
   private siegeTransitionIsCapital = false;
   private siegeTransitionDuration = 2.4;
   private siegeFlareCount = 0;
@@ -484,6 +492,8 @@ export class LastBridgeEngine {
 
   private readonly bossController: BossEncounterController;
   private bossIntroTimer = 0;
+  private bossIntroDuration = BOSS_INTRO_DURATION;
+  private bossIntroIsPlanetFinal = false;
   private bossIntroName = '';
   private bossIntroSubtitle = '';
   private bossIntroPlanetId: PlanetId = 'valkar';
@@ -576,6 +586,16 @@ export class LastBridgeEngine {
       CAMPAIGN_PLANETS.some((p) => p.id === rawSectorComic)
     ) {
       this.previewSectorComic = rawSectorComic as PlanetId;
+    }
+    const rawPreviewCap = params.get('previewCapital');
+    if (this.isDevMode && rawPreviewCap) {
+      const m = rawPreviewCap.match(/^(valkar|kryos|pyros)_(breach|boss|alert|victory)$/);
+      if (m) {
+        this.previewCapital = {
+          planetId: m[1] as Exclude<PlanetId, 'nexo'>,
+          stage: m[2] as 'breach' | 'boss' | 'alert' | 'victory'
+        };
+      }
     }
     if (this.qaCampaign) {
       this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
@@ -716,7 +736,13 @@ export class LastBridgeEngine {
           this.killSpecificSoldiers(hit, effectColor, toastPrefix);
         }
       },
-      onBossDefeated: () => this.triggerVictory(),
+      onBossDefeated: () => {
+        if (this.inCapitalGauntlet && this.capitalBossPhase) {
+          this.handlePlanetBossDefeated();
+        } else {
+          this.triggerVictory();
+        }
+      },
       onToast: (msg) => this.showToast(msg),
       onTelemetryHit: () => {
         if (this.isDevMode && this.telemetry.active) {
@@ -766,7 +792,9 @@ export class LastBridgeEngine {
         this.squadGroup.add(rig.root);
       }
       this.assetsReady = true;
-      if (this.previewSectorComic) {
+      if (this.previewCapital) {
+        this.launchCapitalPreview(this.previewCapital.planetId, this.previewCapital.stage);
+      } else if (this.previewSectorComic) {
         this.startSectorComic(this.previewSectorComic, 'admin');
       } else if (this.previewTutorial) {
         this.launchTutorialPreview(this.previewTutorial);
@@ -935,7 +963,8 @@ export class LastBridgeEngine {
       this.previewTd !== null ||
       this.previewSpace !== null ||
       this.previewTutorial !== null ||
-      this.previewSectorComic !== null
+      this.previewSectorComic !== null ||
+      this.previewCapital !== null
     );
   }
 
@@ -1414,6 +1443,8 @@ export class LastBridgeEngine {
     this.vanguardMaxHp = 0;
     this.defenseZoneId = null;
     this.lastOutcomeKind = 'city';
+    this.inCapitalGauntlet = this.isCapitalGauntletCity();
+    this.capitalBossPhase = false;
 
     if (this.campaign.underAttackZoneId) {
       this.loseCapitalOfAttackedZone();
@@ -2061,6 +2092,44 @@ export class LastBridgeEngine {
       return;
     }
 
+    if (req.mode === 'capital_gauntlet') {
+      if (planet.id === 'nexo') {
+        this.showToast('ℹ️ Nexo Zero usa su propio final como mundo de los robots');
+        return;
+      }
+      this.campaign.selectedRegionIndex = 11;
+      this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
+      this.campaign.selectedCityIndex = 2;
+      this.startCity();
+      this.toastText = `👑 CAPITAL COMPLETA: ${planet.name.toUpperCase()}`;
+      this.toastTimer = 2.4;
+      this.emitHud();
+      return;
+    }
+
+    if (req.mode === 'planet_boss') {
+      this.campaign.selectedRegionIndex = 11;
+      this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
+      this.campaign.selectedCityIndex = 2;
+      this.inCapitalGauntlet = planet.id !== 'nexo';
+      this.startPlanetFinalBoss();
+      return;
+    }
+
+    if (req.mode === 'capital_alert_comic' || req.mode === 'capital_victory_comic') {
+      const capPlanet: Exclude<PlanetId, 'nexo'> =
+        planet.id === 'nexo' ? 'valkar' : planet.id;
+      if (planet.id === 'nexo') {
+        this.showToast('ℹ️ Nexo Zero no usa este cómic — mostrando Valkar-IV');
+      }
+      this.startCapitalComic(
+        capPlanet,
+        req.mode === 'capital_alert_comic' ? 'capital_alert' : 'capital_victory',
+        'admin'
+      );
+      return;
+    }
+
     if (
       req.mode === 'landing_wilderness' ||
       req.mode === 'landing_camp' ||
@@ -2157,8 +2226,224 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
+  private isCapitalGauntletCity(): boolean {
+    const planet = this.getCurrentPlanet();
+    if (planet.id === 'nexo') return false;
+    return isPlanetCapitalCity(
+      this.getCurrentRegion(),
+      this.campaign.selectedTerritoryIndex,
+      this.getCurrentCity()
+    );
+  }
+
+  private launchCapitalPreview(
+    planetId: Exclude<PlanetId, 'nexo'>,
+    stage: 'breach' | 'boss' | 'alert' | 'victory'
+  ): void {
+    const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === planetId));
+    const planet = CAMPAIGN_PLANETS[pIdx];
+    this.campaign.selectedPlanetIndex = pIdx;
+    this.campaign.selectedRegionIndex = 11;
+    this.campaign.selectedTerritoryIndex = planet.regions[11].territories.length - 1;
+    this.campaign.selectedCityIndex = 2;
+    this.meta = computeAdminRecommendedMeta(pIdx, 5, true);
+    this.env.applyBiome(planet.biome);
+    this.inCapitalGauntlet = true;
+    this.capitalBossPhase = false;
+
+    if (stage === 'alert') {
+      this.startCapitalComic(planetId, 'capital_alert', 'capital_alert');
+      return;
+    }
+    if (stage === 'victory') {
+      this.startCapitalComic(planetId, 'capital_victory', 'capital_victory');
+      return;
+    }
+    if (stage === 'boss') {
+      this.startPlanetFinalBoss();
+      return;
+    }
+    this.startCity();
+    this.squadCount = 18;
+    this.status = 'transition';
+    this.beginSiegeArrivalTransition();
+    this.siegeArrivalQueue = [];
+    this.status = 'siege';
+    this.beginCapitalBreachTransition();
+  }
+
+  private startCapitalComic(
+    planetId: Exclude<PlanetId, 'nexo'>,
+    mode: 'capital_alert' | 'capital_victory',
+    origin: 'admin' | 'capital_alert' | 'capital_victory'
+  ): void {
+    this.clearEntities();
+    this.squadGroup.visible = false;
+    this.status = 'intro_comic';
+    this.introComicMode = mode;
+    this.introComicPlanetId = planetId;
+    this.introComicPanelCount = mode === 'capital_alert' ? 4 : 6;
+    this.introComicDuration = this.introComicPanelCount * 4.0;
+    this.introComicOrigin = origin;
+    this.introComicTimer = 0;
+    this.introComicCue = 0;
+    this.toastText = null;
+    this.toastTimer = 0;
+    this.cinematicVeilOpacity = 0;
+    this.emitHud();
+  }
+
+  private startCapitalTdForGauntlet(): void {
+    if (!this.assets) return;
+    const planet = this.getCurrentPlanet();
+    const zone = this.getCurrentRegion();
+    this.clearEntities();
+    this.squadGroup.visible = false;
+    this.tdStartedZoneId = zone.id;
+    this.defenseZoneId = zone.id;
+    this.env.applyBiome(planet.biome);
+    this.env.setMode('td', false);
+    this.camera.position.copy(TD_CAM_POS);
+    this.camLookAt.copy(TD_CAM_LOOK);
+    this.camera.lookAt(this.camLookAt);
+    this.lastOutcomeKind = 'city';
+    this.capitalTd.start(planet, zone.level, this.meta, this.assets, undefined, !this.qaCampaign);
+    this.status = 'capital_td';
+    this.cinematicVeilOpacity = 0;
+    this.sound.playWarTrumpet(true);
+    this.emitHud();
+  }
+
+  private beginCapitalBreachTransition(): void {
+    this.sound.playBossHit();
+    this.sound.playWarTrumpet(true);
+    this.shakeTime = 0.45;
+    this.vfx.spawnBurst(0, 2.4, BASTION_Z + 1.0, 0xfacc15, 34);
+    this.vfx.spawnBurst(-1.8, 1.8, BASTION_Z + 1.2, 0xf97316, 22);
+    this.vfx.spawnBurst(1.8, 1.8, BASTION_Z + 1.2, 0xf97316, 22);
+    this.vfx.spawnImpactRing(0, 2.1, BASTION_Z + 1.4, 0xfacc15, 6.2);
+
+    const aliveAllies = this.siegeUnits.filter((u) => u.side === 'ally').length;
+    this.squadCount = Math.max(
+      this.squadCount,
+      aliveAllies,
+      Math.max(10, Math.round(getEffectiveStartSquad(this.meta) * 1.45))
+    );
+
+    // Clear enemy siege units and bolts so charging marines rush cleanly through the shattered doors
+    for (let i = this.siegeUnits.length - 1; i >= 0; i--) {
+      if (this.siegeUnits[i].side === 'enemy') {
+        this.scene.remove(this.siegeUnits[i].rig.root);
+        this.siegeUnits.splice(i, 1);
+      }
+    }
+    for (const sb of this.siegeBolts) this.scene.remove(sb.group);
+    this.siegeBolts = [];
+    this.siegeArrivalQueue = [];
+
+    const alliesNow = this.siegeUnits.filter((u) => u.side === 'ally').length;
+    for (let i = alliesNow; i < 7; i++) {
+      const lx = ((i % 4) - 1.5) * 0.95;
+      const lz = 3.2 + Math.floor(i / 4) * 1.5;
+      this.spawnSiegeAlly('marine', lx, lz);
+    }
+
+    this.transitionStage = 'capital_breach';
+    this.transitionTimer = 0;
+    this.breachBurstStep = 0;
+    this.status = 'transition';
+    this.toastText = '💥 ¡PUERTA DESTRUIDA! ¡ENTREN EN LA CIUDAD!';
+    this.toastTimer = 2.6;
+    this.emitHud();
+  }
+
+  private startPlanetFinalBoss(): void {
+    if (!this.assets) return;
+    const planet = this.getCurrentPlanet();
+    const zone = this.getCurrentRegion();
+    const city = this.getCurrentCity();
+    const globalCity = this.getGlobalCityNumber();
+    const pIdx = this.campaign.selectedPlanetIndex;
+    const cfg = getPlanetFinalBossConfig(planet.id);
+
+    this.clearEntities();
+    this.env.applyBiome(planet.biome);
+    this.env.setMode('runner', false);
+    this.camera.position.copy(BOSS_CAM_POS);
+    this.camLookAt.copy(BOSS_CAM_LOOK);
+    this.camera.lookAt(this.camLookAt);
+    this.squadCount = Math.max(10, this.squadCount, Math.round(getEffectiveStartSquad(this.meta) * 1.35));
+    this.playerX = 0;
+    this.targetX = 0;
+    this.weapon = pIdx >= 1 ? 'minigun' : 'shotgun';
+    this.squadGroup.visible = true;
+    this.squadGroup.position.set(0, 0, PLAYER_Z);
+    this.squadGroup.scale.setScalar(1);
+    this.syncSquadWeapons();
+    this.syncSquadFormation(true);
+
+    this.bossController.start(
+      planet.id,
+      cfg.archetype,
+      zone.level,
+      globalCity,
+      pIdx,
+      city.name,
+      this.assets,
+      true
+    );
+    this.bossIntroName = cfg.name;
+    this.bossIntroSubtitle = cfg.subtitle;
+    this.bossIntroPlanetId = planet.id;
+    this.bossIntroIsPlanetFinal = true;
+    this.bossIntroDuration = 4.0;
+    this.bossIntroTimer = this.qaCampaign ? 0 : 4.0;
+    this.capitalBossPhase = true;
+    this.cinematicVeilOpacity = 0;
+    this.status = 'boss';
+    this.showToast(`👑 ¡${cfg.name}!`);
+    this.sound.playWarTrumpet(true);
+    this.sound.playBossHit();
+    this.emitHud();
+  }
+
+  private handlePlanetBossDefeated(): void {
+    const planet = this.getCurrentPlanet();
+    const zone = this.getCurrentRegion();
+    this.capitalBossPhase = false;
+    this.score += 1200 + zone.level * 300;
+    this.addCoins(120 + this.campaign.selectedPlanetIndex * 55);
+    this.sound.playVictory();
+    if (this.qaCampaign || planet.id === 'nexo') {
+      this.startCapitalTdForGauntlet();
+      return;
+    }
+    this.startCapitalComic(planet.id, 'capital_alert', 'capital_alert');
+  }
+
   private finishIntroComic(): void {
     if (this.status !== 'intro_comic') return;
+    if (this.introComicOrigin === 'capital_alert') {
+      this.startCapitalTdForGauntlet();
+      return;
+    }
+    if (this.introComicOrigin === 'capital_victory') {
+      const planet = CAMPAIGN_PLANETS.find((p) => p.id === this.introComicPlanetId) ?? this.getCurrentPlanet();
+      const nextIdx = CAMPAIGN_PLANETS.findIndex((p) => p.id === planet.id) + 1;
+      const msg =
+        nextIdx > 0 && nextIdx < CAMPAIGN_PLANETS.length
+          ? `👑 ¡${planet.name.toUpperCase()} ES TUYO! ${CAMPAIGN_PLANETS[nextIdx].name.toUpperCase()} DESBLOQUEADO`
+          : `👑 ¡${planet.name.toUpperCase()} ES TUYO!`;
+      this.inCapitalGauntlet = false;
+      this.capitalBossPhase = false;
+      this.returnToMap(true);
+      this.showToast(msg);
+      if (planet.id === 'valkar' && !this.hasSeenTutorial('galaxy_travel')) {
+        this.triggerTutorial('galaxy_travel');
+      }
+      this.emitHud();
+      return;
+    }
     if (this.introComicOrigin === 'sector') {
       this.returnToMap(true);
       if (this.introComicPlanetId === 'valkar' && !this.hasSeenTutorial('planet_regions')) {
@@ -2236,6 +2521,8 @@ export class LastBridgeEngine {
 
   public returnToMap(allowPlanetAdvance = false): void {
     this.adminPaused = false;
+    this.inCapitalGauntlet = false;
+    this.capitalBossPhase = false;
     const wasVictory = this.status === 'victory';
     const wasExitTutorial = this.activeTutorial === 'exit_to_map';
     this.clearEntities();
@@ -2846,6 +3133,8 @@ export class LastBridgeEngine {
     this.bossIntroName = intro.name;
     this.bossIntroSubtitle = intro.subtitle;
     this.bossIntroPlanetId = pid;
+    this.bossIntroIsPlanetFinal = false;
+    this.bossIntroDuration = BOSS_INTRO_DURATION;
 
     const seenBosses = this.campaign.seenBossIntros ?? [];
     const showBossCard = !this.qaCampaign && !seenBosses.includes(archetype);
@@ -2874,16 +3163,33 @@ export class LastBridgeEngine {
     const state = this.bossController.getHudState();
     if (this.bossIntroTimer > 0) {
       this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
-      const p = 1 - this.bossIntroTimer / BOSS_INTRO_DURATION;
-      // Smooth 3.0s sweeping heroic low-angle framing on each archetype's first encounter
-      this.camera.position.set(
-        state.bossX + 1.75 - p * 2.35,
-        2.0 + p * 0.25,
-        state.bossZ + 10.6 - p * 1.9
-      );
-      this.camLookAt.set(state.bossX, 1.55, state.bossZ);
-      this.camera.lookAt(this.camLookAt);
-      this.camera.rotation.z = -0.055 + p * 0.03;
+      const p = 1 - this.bossIntroTimer / Math.max(0.01, this.bossIntroDuration);
+      if (this.bossIntroIsPlanetFinal) {
+        // Grand low-to-high heroic orbit sweep pulled back to frame the giant boss + imperial crown
+        const ang = (p - 0.5) * 0.48;
+        const dist = 17.8 - p * 3.8;
+        this.camera.position.set(
+          state.bossX + Math.sin(ang) * dist,
+          2.6 + p * 1.6,
+          state.bossZ + Math.cos(ang) * dist
+        );
+        this.camLookAt.set(state.bossX, 3.35, state.bossZ);
+        this.camera.lookAt(this.camLookAt);
+        this.camera.rotation.z = -0.055 + p * 0.055;
+        if (Math.abs(p - 0.18) < 0.018 || Math.abs(p - 0.56) < 0.018) {
+          this.vfx.spawnImpactRing(state.bossX, 0.25, state.bossZ, 0xfacc15, 5.2);
+        }
+      } else {
+        // Smooth 3.0s sweeping heroic low-angle framing on each archetype's first encounter
+        this.camera.position.set(
+          state.bossX + 1.75 - p * 2.35,
+          2.0 + p * 0.25,
+          state.bossZ + 10.6 - p * 1.9
+        );
+        this.camLookAt.set(state.bossX, 1.55, state.bossZ);
+        this.camera.lookAt(this.camLookAt);
+        this.camera.rotation.z = -0.055 + p * 0.03;
+      }
       this.bossController.update(dt, this.playerX, PLAYER_Z, this.animClock, true);
       if (this.bossIntroTimer <= 0) {
         this.camera.rotation.z = 0;
@@ -3194,6 +3500,51 @@ export class LastBridgeEngine {
 
       if (this.squadGroup.position.z <= -58 || this.transitionTimer >= 1.9) {
         this.beginSiegeArrivalTransition();
+      }
+      return;
+    }
+
+    if (this.transitionStage === 'capital_breach') {
+      const breachDur = this.qaCampaign ? 0.05 : 2.8;
+      const rawT = Math.min(1, this.transitionTimer / breachDur);
+      this.bastionVisual?.update(dt);
+      this.bastionVisual?.setBreachProgress?.(Math.min(1, rawT / 0.35));
+
+      if (this.breachBurstStep === 0 && rawT >= 0.16) {
+        this.breachBurstStep = 1;
+        this.vfx.spawnBurst(0, 1.9, BASTION_Z + 0.5, 0xf97316, 20);
+        this.vfx.spawnImpactRing(0, 1.6, BASTION_Z, 0xfacc15, 5.2);
+      } else if (this.breachBurstStep === 1 && rawT >= 0.45) {
+        this.breachBurstStep = 2;
+        this.vfx.spawnBurst(0, 2.2, BASTION_Z - 1.2, 0x38bdf8, 16);
+      }
+
+      // Funnel allied marines inward through the broken archway
+      for (const u of this.siegeUnits) {
+        if (u.side !== 'ally') continue;
+        u.rig.update(dt * 1.4);
+        if (u.motoRig) {
+          u.motoRig.frontWheel.rotation.x -= dt * 24;
+          u.motoRig.rearWheel.rotation.x -= dt * 24;
+        }
+        const laneTarget = Math.max(-1.45, Math.min(1.45, u.x * 0.42));
+        u.x += (laneTarget - u.x) * Math.min(1, dt * 4.2);
+        u.z -= 10.5 * dt;
+        u.rig.root.position.set(u.x, 0, u.z);
+      }
+
+      // Track camera directly behind the charging squad straight into the broken citadel
+      const camZ = THREE.MathUtils.lerp(SIEGE_CAM_POS.z, BASTION_Z + 2.8, rawT);
+      const camY = THREE.MathUtils.lerp(SIEGE_CAM_POS.y, 3.2, rawT);
+      this.camera.position.set(0, camY, camZ);
+      this.camLookAt.set(0, 1.9, BASTION_Z - 10);
+      this.camera.lookAt(this.camLookAt);
+
+      this.cinematicVeilPlanetId = this.getCurrentPlanet().id;
+      this.cinematicVeilOpacity = rawT > 0.78 ? Math.min(1, (rawT - 0.78) / 0.22) : 0;
+
+      if (rawT >= 1) {
+        this.startPlanetFinalBoss();
       }
       return;
     }
@@ -3559,7 +3910,11 @@ export class LastBridgeEngine {
         remove = true;
         if (this.bastionHp <= 0) {
           this.vfx.spawnBurst(0, 2.2, BASTION_Z + 1.0, 0xfacc15, 28);
-          this.triggerVictory();
+          if (this.inCapitalGauntlet) {
+            this.beginCapitalBreachTransition();
+          } else {
+            this.triggerVictory();
+          }
         }
       }
 
@@ -3842,13 +4197,47 @@ export class LastBridgeEngine {
         this.campaign.defendedZones
       );
     if (found && ownedPlanet) {
-      const planetName = CAMPAIGN_PLANETS[found.planetIdx].name.toUpperCase();
+      const planet = CAMPAIGN_PLANETS[found.planetIdx];
+      const planetName = planet.name.toUpperCase();
+      if (this.inCapitalGauntlet && wasCapitalTd && planet.id !== 'nexo') {
+        const cap = getZoneCapitalCity(found.zone);
+        if (!this.campaign.conqueredCities.includes(cap.id)) {
+          this.campaign.conqueredCities.push(cap.id);
+        }
+        this.inCapitalGauntlet = false;
+        this.capitalBossPhase = false;
+        this.saveCampaign();
+        if (!this.qaCampaign && !this.isPreviewMode()) {
+          this.sound.playVictory();
+          this.flushTelemetry('victory');
+          this.startCapitalComic(planet.id, 'capital_victory', 'capital_victory');
+          return;
+        }
+      }
       if (found.planetIdx + 1 < CAMPAIGN_PLANETS.length) {
         this.showToast(
           `👑 ¡${planetName} ES TUYO! ${CAMPAIGN_PLANETS[found.planetIdx + 1].name.toUpperCase()} DESBLOQUEADO`
         );
       } else {
         this.showToast(`👑 ¡${planetName} ES TUYO! GALAXIA LIBERADA`);
+      }
+    } else if (this.inCapitalGauntlet && wasCapitalTd && found) {
+      // Capital TD beaten inside gauntlet: force-conquer capital city & trigger liberation comic
+      const planet = CAMPAIGN_PLANETS[found.planetIdx];
+      if (planet.id !== 'nexo') {
+        const cap = getZoneCapitalCity(found.zone);
+        if (!this.campaign.conqueredCities.includes(cap.id)) {
+          this.campaign.conqueredCities.push(cap.id);
+        }
+        this.inCapitalGauntlet = false;
+        this.capitalBossPhase = false;
+        this.saveCampaign();
+        if (!this.qaCampaign && !this.isPreviewMode()) {
+          this.sound.playVictory();
+          this.flushTelemetry('victory');
+          this.startCapitalComic(planet.id, 'capital_victory', 'capital_victory');
+          return;
+        }
       }
     } else {
       this.showToast('🛡️ ¡CONTRAATAQUE REPELIDO! REGIÓN ASEGURADA');
@@ -3959,7 +4348,24 @@ export class LastBridgeEngine {
       return;
     }
     let salvageRatio = 0.25;
-    if (this.status === 'defense' || this.status === 'capital_td') {
+    if (this.inCapitalGauntlet) {
+      this.inCapitalGauntlet = false;
+      this.capitalBossPhase = false;
+      if (!this.isPreviewMode()) {
+        const zone = this.getCurrentRegion();
+        const zoneCityIds = new Set(zone.territories.flatMap((t) => t.cities.map((c) => c.id)));
+        this.campaign.conqueredCities = this.campaign.conqueredCities.filter((id) => !zoneCityIds.has(id));
+        this.campaign.defendedZones = this.campaign.defendedZones.filter((id) => id !== zone.id);
+        this.campaign.underAttackZoneId = null;
+        this.campaign.selectedTerritoryIndex = 0;
+        this.campaign.selectedCityIndex = 0;
+        this.saveCampaign();
+        this.showToast('💀 ¡ASALTO FALLIDO! DEBES RECONQUISTAR LA ZONA');
+      }
+      this.squadCount = 0;
+      this.lastOutcomeKind = this.status === 'capital_td' ? 'defense_loss' : 'runner_loss';
+      salvageRatio = 0.35;
+    } else if (this.status === 'defense' || this.status === 'capital_td') {
       salvageRatio =
         this.status === 'capital_td'
           ? 0.45
@@ -4458,6 +4864,14 @@ export class LastBridgeEngine {
         subtitle: 'Entrando en territorio hostil'
       };
     }
+    if (this.status === 'transition' && this.transitionStage === 'capital_breach' && !this.qaCampaign) {
+      return {
+        stage: 'capital_breach',
+        tag: '💥 BRECHA ABIERTA',
+        title: city.name.toUpperCase(),
+        subtitle: `¡ASALTO AL NÚCLEO DE ${planet.name.toUpperCase()}!`
+      };
+    }
     if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && !this.qaCampaign) {
       if (this.siegeTransitionIsCapital) {
         return {
@@ -4619,6 +5033,7 @@ export class LastBridgeEngine {
       bossIntroName: this.bossIntroName,
       bossIntroSubtitle: this.bossIntroSubtitle,
       bossIntroPlanetId: this.bossIntroPlanetId,
+      bossIntroIsPlanetFinal: this.bossIntroIsPlanetFinal,
       introComicActive: this.status === 'intro_comic',
       introComicProgress: Math.min(1, this.introComicTimer / this.introComicDuration),
       introComicMode: this.introComicMode,
@@ -4966,16 +5381,31 @@ export class LastBridgeEngine {
       }
     } else if (this.status === 'intro_comic') {
       this.introComicTimer += dt;
-      if (this.introComicMode === 'sector') {
+      if (this.introComicMode === 'sector' || this.introComicMode === 'capital_alert') {
         if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {
           this.introComicCue = 1;
           this.sound.playBossHit();
         } else if (this.introComicCue === 1 && this.introComicTimer >= 8.05) {
           this.introComicCue = 2;
-          this.sound.playUpgrade();
+          if (this.introComicMode === 'capital_alert') {
+            this.sound.playWarTrumpet(true);
+          } else {
+            this.sound.playUpgrade();
+          }
         } else if (this.introComicCue === 2 && this.introComicTimer >= 12.05) {
           this.introComicCue = 3;
           this.sound.playWarTrumpet(false);
+        }
+      } else if (this.introComicMode === 'capital_victory') {
+        if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {
+          this.introComicCue = 1;
+          this.sound.playVictory();
+        } else if (this.introComicCue === 1 && this.introComicTimer >= 12.05) {
+          this.introComicCue = 2;
+          this.sound.playWarTrumpet(false);
+        } else if (this.introComicCue === 2 && this.introComicTimer >= 20.05) {
+          this.introComicCue = 3;
+          this.sound.playWarTrumpet(true);
         }
       } else {
         if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {

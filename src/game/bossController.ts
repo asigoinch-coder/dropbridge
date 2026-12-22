@@ -53,6 +53,39 @@ const BOSS_BIOME_PALETTE: Record<PlanetId, BiomeBossPalette> = {
   }
 };
 
+export function getPlanetFinalBossConfig(planetId: PlanetId): {
+  archetype: BossArchetype;
+  name: string;
+  subtitle: string;
+} {
+  switch (planetId) {
+    case 'valkar':
+      return {
+        archetype: 'mortar',
+        name: 'EMPERADOR VALKAR',
+        subtitle: 'SEÑOR DE LA ARENA · JEFE FINAL DE PLANETA'
+      };
+    case 'kryos':
+      return {
+        archetype: 'shielder',
+        name: 'SOBERANO CRIOGÉNICO',
+        subtitle: 'TIRANO DEL GLACIAR · JEFE FINAL DE PLANETA'
+      };
+    case 'pyros':
+      return {
+        archetype: 'brawler',
+        name: 'TITÁN INFERNAL',
+        subtitle: 'SEÑOR DEL MAGMA · JEFE FINAL DE PLANETA'
+      };
+    default:
+      return {
+        archetype: 'sweeper',
+        name: 'NÚCLEO CERO',
+        subtitle: 'MATRIZ SUPREMA · JEFE FINAL'
+      };
+  }
+}
+
 export function getBossArchetypeIntro(
   archetype: BossArchetype,
   planetId: PlanetId,
@@ -204,7 +237,8 @@ export class BossEncounterController {
     globalCity: number,
     planetIdx: number,
     cityName: string,
-    assets: LoadedAssets
+    assets: LoadedAssets,
+    isPlanetFinal = false
   ): void {
     this.stop();
 
@@ -212,7 +246,7 @@ export class BossEncounterController {
     this.palette = BOSS_BIOME_PALETTE[planetId];
     this.zoneLevel = zoneLevel;
     this.cityName = cityName;
-    this.baseScale = 0.85 + zoneLevel * 0.05;
+    this.baseScale = (0.85 + zoneLevel * 0.05) * (isPlanetFinal ? 1.32 : 1);
     this.bossX = 0;
     this.bossZ = -16.2;
     this.hitFlash = 0;
@@ -228,7 +262,8 @@ export class BossEncounterController {
     // Smooth progressive HP curve: firmer Z1 opener, gentler per-zoneLevel spike for Lv3+
     const rawHp = 1550 + zoneLevel * 820 + globalCity * 580 + planetIdx * 1550;
     const hpMult =
-      archetype === 'brawler' ? 0.78 : archetype === 'shielder' ? 0.86 : 1.0;
+      (archetype === 'brawler' ? 0.78 : archetype === 'shielder' ? 0.86 : 1.0) *
+      (isPlanetFinal ? 1.45 : 1.0);
     this.maxHp = Math.round(rawHp * hpMult);
     this.hp = this.maxHp;
 
@@ -237,13 +272,16 @@ export class BossEncounterController {
 
     const rig = instantiateAnimatedRig(assets.boss, null, 'boss', planetId);
     rig.root.userData.skipDispose = true;
-    rig.root.add(createContactShadow(1.65));
+    rig.root.add(createContactShadow(isPlanetFinal ? 2.25 : 1.65));
     rig.root.scale.setScalar(this.baseScale);
     rig.root.rotation.y = Math.PI;
     rig.root.position.set(this.bossX, 0, this.bossZ);
     worldGroup.add(rig.root);
     this.rig = rig;
 
+    if (isPlanetFinal) {
+      this.buildImperialCrown(rig.modelWrapper);
+    }
     if (archetype === 'mortar') {
       this.buildMortarPods(rig.modelWrapper);
     } else if (archetype === 'brawler') {
@@ -255,6 +293,36 @@ export class BossEncounterController {
     }
 
     this.scene.add(worldGroup);
+  }
+
+  private buildImperialCrown(attachTo: THREE.Group): void {
+    const crownGroup = new THREE.Group();
+    crownGroup.userData.disposableBossProp = true;
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.75,
+      metalness: 0.9,
+      roughness: 0.2
+    });
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: this.palette.glow,
+      transparent: true,
+      opacity: 0.82
+    });
+    const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.08, 8, 32), goldMat);
+    outerHalo.position.set(0, 3.25, 0.48);
+    const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.06, 8, 28), haloMat);
+    innerHalo.position.set(0, 3.25, 0.5);
+    crownGroup.add(outerHalo, innerHalo);
+    for (let i = 0; i < 5; i++) {
+      const a = -0.85 + (i / 4) * 1.7;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.16, i === 2 ? 0.86 : 0.58, 4), goldMat);
+      spike.position.set(Math.sin(a) * 1.72, 3.25 + Math.cos(a) * 1.78, 0.48);
+      spike.rotation.z = -a;
+      crownGroup.add(spike);
+    }
+    attachTo.add(crownGroup);
   }
 
   private buildMortarPods(attachTo: THREE.Group): void {

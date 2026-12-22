@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <defs>
+      <pattern id="valkar_lb_2_dots" width="16" height="16" patternUnits="userSpaceOnUse">
+        <circle cx="3" cy="3" r="1.4" fill="#000" opacity="0.16"/>
+      </pattern>
+    </defs>
+    <rect width="1280" height="720" fill="#020617"/>
+      <g fill="#f8fafc" opacity="0.85">
+        <circle cx="95" cy="70" r="2"/><circle cx="240" cy="180" r="2.2"/><circle cx="510" cy="60" r="2.6"/>
+        <circle cx="710" cy="80" r="1.8"/><circle cx="910" cy="210" r="2.4"/><circle cx="1180" cy="75" r="2"/>
+      </g>
+      <circle cx="640" cy="1260" r="820" fill="#b45309" stroke="#fbbf24" stroke-width="18"/>
+      <path d="M310,560 Q560,460 880,550 Q980,620 790,700 Q460,710 310,560 Z" fill="#78350f" opacity="0.65"/>
+      <g transform="translate(140,120) rotate(18) scale(0.42)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(280,90) rotate(18) scale(0.5)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(430,150) rotate(18) scale(0.58)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(600,105) rotate(18) scale(0.48)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(780,140) rotate(18) scale(0.62)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(970,95) rotate(18) scale(0.52)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(1130,165) rotate(18) scale(0.45)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(210,260) rotate(18) scale(0.7)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(460,290) rotate(18) scale(0.92)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(720,265) rotate(18) scale(0.85)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(960,295) rotate(18) scale(0.72)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(330,415) rotate(18) scale(0.46)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(620,405) rotate(18) scale(0.55)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g><g transform="translate(880,410) rotate(18) scale(0.44)">
+        <path d="M-95,-4 L-32,-12 L-32,12 L-95,6 Z" fill="#fef08a" opacity="0.8"/>
+        <ellipse cx="0" cy="0" rx="58" ry="18" fill="#f8fafc" stroke="#0a0f1d" stroke-width="5"/>
+        <rect x="-18" y="-11" width="54" height="12" rx="4" fill="#38bdf8" stroke="#0a0f1d" stroke-width="3"/>
+      </g>
+    <rect width="1280" height="720" fill="url(#valkar_lb_2_dots)" pointer-events="none"/>
+    <rect x="8" y="8" width="1264" height="704" fill="none" stroke="#0a0f1d" stroke-width="14"/>
+  </svg>
