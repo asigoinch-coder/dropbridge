@@ -263,7 +263,7 @@ export class BossEncounterController {
     const rawHp = 1550 + zoneLevel * 820 + globalCity * 580 + planetIdx * 1550;
     const hpMult =
       (archetype === 'brawler' ? 0.78 : archetype === 'shielder' ? 0.86 : 1.0) *
-      (isPlanetFinal ? 1.45 : 1.0);
+      (isPlanetFinal ? 1.15 : 1.0);
     this.maxHp = Math.round(rawHp * hpMult);
     this.hp = this.maxHp;
 
@@ -548,7 +548,8 @@ export class BossEncounterController {
 
   private spawnOrbFan(playerX: number, playerZ: number, count: number): void {
     if (!this.worldGroup) return;
-    const speed = 15.0 + this.zoneLevel * 1.05;
+    const isMortar = this.archetype === 'mortar';
+    const speed = isMortar ? 12.6 + this.zoneLevel * 0.65 : 15.0 + this.zoneLevel * 1.05;
     const spreadStep = count >= 4 ? 0.22 : 0.24;
     for (let i = 0; i < count; i++) {
       const spread = (i - (count - 1) / 2) * spreadStep;
@@ -567,7 +568,7 @@ export class BossEncounterController {
         z: this.bossZ + 1.5,
         vx: Math.sin(baseAngle) * speed,
         vz: Math.cos(baseAngle) * speed,
-        radius: 1.08,
+        radius: isMortar ? 0.85 : 1.08,
         life: 2.3
       });
     }
@@ -577,15 +578,16 @@ export class BossEncounterController {
 
   private launchMortarBarrage(playerX: number, playerZ: number): void {
     if (!this.worldGroup) return;
-    const count = this.zoneLevel >= 4 ? 4 : this.zoneLevel >= 2 ? 3 : 2;
-    const targets: number[] = [Math.max(-3.1, Math.min(3.1, playerX))];
-    const candidateLanes = [-3.0, -1.1, 1.1, 3.0];
-    for (const lane of candidateLanes) {
-      if (targets.length >= count) break;
-      if (targets.every((tx) => Math.abs(tx - lane) > 1.7)) {
-        targets.push(lane + (Math.random() - 0.5) * 0.45);
-      }
-    }
+    // Always fire exactly 2 well-spaced missiles so at least one clear safe lane (>=2.6 wide) remains
+    const firstX = Math.max(-3.0, Math.min(3.0, playerX));
+    const safeCandidates = [-3.0, 0, 3.0].filter((x) => Math.abs(x - firstX) >= 2.4);
+    const secondX =
+      safeCandidates.length > 0
+        ? safeCandidates[Math.floor(Math.random() * safeCandidates.length)]
+        : firstX > 0
+          ? firstX - 2.6
+          : firstX + 2.6;
+    const targets: number[] = [firstX, secondX];
 
     const armorMat = new THREE.MeshStandardMaterial({
       color: this.palette.armor,
@@ -621,7 +623,7 @@ export class BossEncounterController {
       // Ground impact reticle telegraph with growing fill disc, crosshair & vertical beacon
       const reticle = new THREE.Group();
       const outer = new THREE.Mesh(
-        new THREE.RingGeometry(1.12, 1.38, 28),
+        new THREE.RingGeometry(0.94, 1.16, 28),
         new THREE.MeshBasicMaterial({
           color: this.palette.hazard,
           side: THREE.DoubleSide,
@@ -632,7 +634,7 @@ export class BossEncounterController {
       );
       outer.rotation.x = -Math.PI / 2;
       const fillDisc = new THREE.Mesh(
-        new THREE.CircleGeometry(1.14, 24),
+        new THREE.CircleGeometry(0.96, 24),
         new THREE.MeshBasicMaterial({
           color: this.palette.hazard,
           side: THREE.DoubleSide,
@@ -656,7 +658,7 @@ export class BossEncounterController {
       crossB.rotation.x = -Math.PI / 2;
       crossB.position.y = 0.02;
       const beacon = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.16, 1.16, 3.0, 20, 1, true),
+        new THREE.CylinderGeometry(0.98, 0.98, 3.0, 20, 1, true),
         new THREE.MeshBasicMaterial({
           color: this.palette.hazard,
           side: THREE.DoubleSide,
@@ -680,7 +682,7 @@ export class BossEncounterController {
         targetX,
         targetZ,
         elapsed: -idx * 0.14,
-        duration: 1.55
+        duration: 1.78
       });
     });
 
@@ -744,12 +746,13 @@ export class BossEncounterController {
     } else if (this.archetype === 'mortar') {
       this.attackTimer -= dt;
       if (this.attackTimer <= 0) {
-        this.attackTimer = Math.max(1.85, 2.55 - this.zoneLevel * 0.12);
+        this.attackTimer = Math.max(2.35, 2.95 - this.zoneLevel * 0.1);
         this.launchMortarBarrage(playerX, playerZ);
       }
       this.secondaryTimer -= dt;
-      if (this.secondaryTimer <= 0) {
-        this.secondaryTimer = 2.0;
+      const mortarLandingSoon = this.mortars.some((m) => m.elapsed / m.duration > 0.45);
+      if (this.secondaryTimer <= 0 && !mortarLandingSoon) {
+        this.secondaryTimer = 2.95;
         this.spawnOrbFan(playerX, playerZ, 1);
       }
     } else if (this.archetype === 'brawler') {
@@ -1010,7 +1013,7 @@ export class BossEncounterController {
         this.vfx.spawnImpactRing(m.targetX, 0.45, m.targetZ, this.palette.hazard, 3.0);
         this.vfx.spawnBurst(m.targetX, 0.8, m.targetZ, this.palette.glow, 18);
         this.sound.playBarrelBreak();
-        const hits = this.callbacks.onHitArea(m.targetX, m.targetZ, 1.38, this.palette.hazard, '🚀 ¡IMPACTO!');
+        const hits = this.callbacks.onHitArea(m.targetX, m.targetZ, 1.15, this.palette.hazard, '🚀 ¡IMPACTO!');
         if (hits > 0) {
           this.callbacks.onTelemetryHit();
         }

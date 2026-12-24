@@ -1468,8 +1468,21 @@ export class LastBridgeEngine {
       this.activeTutorial === 'exit_to_map'
     ) {
       this.dismissTutorial(this.activeTutorial);
-    } else if (!this.hasSeenTutorial('runner_controls')) {
-      this.triggerTutorial('runner_controls');
+    } else {
+      const isFreshFirstRun =
+        this.campaign.conqueredCities.length === 0 &&
+        this.meta.startSquadLevel === 0 &&
+        this.meta.damageLevel === 0 &&
+        this.meta.fireRateLevel === 0;
+      if (isFreshFirstRun && this.hasSeenTutorial('runner_controls')) {
+        this.campaign.seenTutorials = (this.campaign.seenTutorials ?? []).filter(
+          (s) => s !== 'runner_controls'
+        );
+        this.saveCampaign();
+      }
+      if (!this.hasSeenTutorial('runner_controls') || isFreshFirstRun) {
+        this.triggerTutorial('runner_controls');
+      }
     }
     this.resetTelemetry('city');
     this.emitHud();
@@ -2368,7 +2381,7 @@ export class LastBridgeEngine {
 
     this.clearEntities();
     this.env.applyBiome(planet.biome);
-    this.env.setMode('runner', false);
+    this.env.setMode('siege', true);
     this.camera.position.copy(BOSS_CAM_POS);
     this.camLookAt.copy(BOSS_CAM_LOOK);
     this.camera.lookAt(this.camLookAt);
@@ -4318,7 +4331,16 @@ export class LastBridgeEngine {
     } else {
       this.sound.playVictory();
     }
-    if (!city.isCitadel && !this.hasSeenTutorial('postgame_upgrades')) {
+    const isFirstLevelUnupgraded =
+      !city.isCitadel &&
+      this.campaign.selectedPlanetIndex === 0 &&
+      this.campaign.selectedRegionIndex === 0 &&
+      this.campaign.selectedTerritoryIndex === 0 &&
+      this.campaign.selectedCityIndex === 0 &&
+      this.meta.startSquadLevel === 0 &&
+      this.meta.damageLevel === 0 &&
+      this.meta.fireRateLevel === 0;
+    if (!city.isCitadel && (!this.hasSeenTutorial('postgame_upgrades') || isFirstLevelUnupgraded)) {
       if (!this.qaCampaign && !this.isPreviewMode()) {
         const minUpgradeCost = Math.min(
           getUpgradeCost('squad', this.meta),
@@ -4327,6 +4349,12 @@ export class LastBridgeEngine {
         );
         if (this.meta.coins < minUpgradeCost) {
           this.addCoins(minUpgradeCost - this.meta.coins);
+        }
+        if (isFirstLevelUnupgraded && this.hasSeenTutorial('postgame_upgrades')) {
+          this.campaign.seenTutorials = (this.campaign.seenTutorials ?? []).filter(
+            (s) => s !== 'postgame_upgrades'
+          );
+          this.saveCampaign();
         }
       }
       this.triggerTutorial('postgame_upgrades');
@@ -5275,11 +5303,11 @@ export class LastBridgeEngine {
         rig.update(dt);
       }
 
-      if (this.activeTutorial === 'runner_controls') {
+      if (this.activeTutorial === 'runner_controls' && this.cinematicVeilOpacity <= 0.15) {
         this.runnerTutorialTimer += dt;
         if (
-          (this.runnerTutorialTimer >= 1.2 && Math.abs(this.playerX) > 1.05) ||
-          this.runnerTutorialTimer >= 6.8
+          (this.runnerTutorialTimer >= 2.2 && Math.abs(this.playerX) > 1.25) ||
+          this.runnerTutorialTimer >= 7.5
         ) {
           this.dismissTutorial('runner_controls');
         }
