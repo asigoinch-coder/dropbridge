@@ -12,10 +12,10 @@ import pyrosAlert2 from '../assets/capital_comic/pyros_alert_p2.jpg';
 import pyrosAlert3 from '../assets/capital_comic/pyros_alert_p3.jpg';
 import pyrosAlert4 from '../assets/capital_comic/pyros_alert_p4.jpg';
 
-import valkarLib1 from '../assets/capital_comic/valkar_lib_p1.svg';
-import valkarLib2 from '../assets/capital_comic/valkar_lib_p2.svg';
-import valkarLib3 from '../assets/capital_comic/valkar_lib_p3.svg';
-import valkarLib4 from '../assets/capital_comic/valkar_lib_p4.svg';
+import valkarLib1 from '../assets/capital_comic/valkar_lib_p1.jpg';
+import valkarLib2 from '../assets/capital_comic/valkar_lib_p2.jpg';
+import valkarLib3 from '../assets/capital_comic/valkar_lib_p3.jpg';
+import valkarLib4 from '../assets/capital_comic/valkar_lib_p4.jpg';
 import valkarLib5 from '../assets/capital_comic/valkar_lib_p5.svg';
 import valkarLib6 from '../assets/capital_comic/valkar_lib_p6.svg';
 import kryosLib1 from '../assets/capital_comic/kryos_lib_p1.svg';
