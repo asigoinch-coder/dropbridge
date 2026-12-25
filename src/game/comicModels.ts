@@ -353,6 +353,15 @@ function buildScarfTailGeo(): THREE.PlaneGeometry {
   return g;
 }
 
+/** Removes skin-accessory registry entries belonging to a discarded Marine rig so GC can reclaim it. */
+export function unregisterRigSkinAccessories(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj.userData?.skinOnly) {
+      skinAccessoryRegistry.delete(obj);
+    }
+  });
+}
+
 /** Returns the skin ID currently applied to Marine materials & accessories. */
 export function getActiveMarineSkinId(): MarineSkinId {
   return activeMarineSkinId;

@@ -304,6 +304,7 @@ export class GameUi {
   private resetConfirmTimer = 0;
   private resetArmed = false;
   private adTimerId = 0;
+  private settingsClosedAt = 0;
   private lastMapSignature = '';
   private lastPassivePopupNonce = 0;
   private handlers: UiHandlers;
@@ -313,6 +314,7 @@ export class GameUi {
 
     const globeCanvas = document.getElementById('globe-canvas') as HTMLCanvasElement;
     this.globeView = new PlanetGlobeView(globeCanvas, (regionIdx) => {
+      if (performance.now() - this.settingsClosedAt < 220) return;
       this.handleGlobeZoneClick(regionIdx);
     });
 
@@ -389,6 +391,7 @@ export class GameUi {
       const targetIdx = this.galaxyTargetPlanetIdx;
       const targetPlanet = CAMPAIGN_PLANETS[targetIdx];
       if (!targetPlanet) return;
+      if (!this.lastSnapshot.assetsReady) return;
       if (targetIdx === this.lastSnapshot.planetIndex) {
         this.setMapLevel('globe');
         return;
@@ -489,6 +492,8 @@ export class GameUi {
       this.resetArmed = false;
       this.resetBtn.classList.remove('confirm');
       this.resetBtnLabel.textContent = 'Reiniciar';
+      this.closeRewardedAd();
+      this.closeIapModal();
       this.closeSettingsMenu();
       this.setShopSheetOpen(false);
       this.mapLevel = 'globe';
@@ -631,6 +636,8 @@ export class GameUi {
       const autoLevel = this.adminAutoLevelCheck.checked;
 
       this.overlayAdmin.classList.add('hidden');
+      this.setShopSheetOpen(false);
+      this.handlers.onAdminSetPaused(false);
       this.mapLevel = 'globe';
       this.lastMapSignature = '';
       this.globeView.resetZoomInstant();
@@ -681,6 +688,7 @@ export class GameUi {
       });
     });
     this.adminRestoreBtn.addEventListener('click', () => {
+      this.closeRewardedAd();
       this.overlayAdmin.classList.add('hidden');
       this.mapLevel = 'globe';
       this.lastMapSignature = '';
@@ -695,6 +703,7 @@ export class GameUi {
   }
 
   private openAdminModal(): void {
+    this.closeRewardedAd();
     const snap = this.lastSnapshot;
     const pIdx = snap ? snap.planetIndex : 0;
     const rIdx = snap ? snap.regionIndex : 0;
@@ -912,6 +921,9 @@ export class GameUi {
   }
 
   private closeSettingsMenu(): void {
+    if (!this.mapSettingsMenu.classList.contains('hidden')) {
+      this.settingsClosedAt = performance.now();
+    }
     this.mapSettingsMenu.classList.add('hidden');
     this.mapSettingsBtn.setAttribute('aria-expanded', 'false');
   }
@@ -1088,6 +1100,7 @@ export class GameUi {
     const equipped = this.lastSnapshot?.meta.equippedSkin ?? 'vanguard';
     const coins = this.lastSnapshot?.coins ?? 0;
     if (open) {
+      this.globeView.resetZoomInstant();
       const inspected = this.getInspectedSkin(owned, equipped);
       this.updateShopShowcaseMeta(inspected, owned, equipped, coins);
       this.skinShowcase.open(inspected);
@@ -1105,6 +1118,8 @@ export class GameUi {
         });
       }
     } else {
+      this.closeIapModal();
+      this.closeRewardedAd();
       this.skinShowcase.close(equipped);
     }
   }

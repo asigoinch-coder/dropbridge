@@ -705,8 +705,34 @@ export class GalaxyMapView {
     }
 
     this.hitRegions = [];
-    const cardW = Math.round(Math.min(188, Math.max(150, w * 0.42)));
-    const cardH = 56;
+    const compact = h < 340 || w < 380;
+    const cardW = Math.round(Math.min(188, Math.max(compact ? 132 : 150, w * (compact ? 0.44 : 0.42))));
+    const cardH = compact ? 44 : 56;
+    const cardGap = 6;
+    const topBound = 46;
+    const bottomBound = Math.max(topBound + cardH, h - 56);
+    const cardYByIdx = new Map<number, number>();
+    const placed = nodes
+      .map((n) => ({
+        idx: n.idx,
+        y: Math.max(topBound, Math.min(bottomBound - cardH, n.y - cardH * 0.5))
+      }))
+      .sort((a, b) => a.y - b.y);
+    for (let i = 1; i < placed.length; i++) {
+      if (placed[i].y < placed[i - 1].y + cardH + cardGap) {
+        placed[i].y = placed[i - 1].y + cardH + cardGap;
+      }
+    }
+    const overflow = placed.length > 0 ? placed[placed.length - 1].y + cardH - bottomBound : 0;
+    if (overflow > 0) {
+      for (const p of placed) p.y = Math.max(topBound, p.y - overflow);
+      for (let i = placed.length - 2; i >= 0; i--) {
+        if (placed[i].y > placed[i + 1].y - (cardH + cardGap)) {
+          placed[i].y = Math.max(topBound, placed[i + 1].y - (cardH + cardGap));
+        }
+      }
+    }
+    for (const p of placed) cardYByIdx.set(p.idx, p.y);
     const pulse = 1 + Math.sin(this.clock * 3.8) * 0.05;
 
     for (const n of nodes) {
@@ -800,7 +826,7 @@ export class GalaxyMapView {
       const gap = Math.round(n.r + 22);
       let cardX = n.cardSide === 1 ? n.x + gap : n.x - gap - cardW;
       cardX = Math.max(10, Math.min(w - cardW - 10, cardX));
-      const cardY = Math.max(52, Math.min(h - cardH - 58, n.y - cardH * 0.5));
+      const cardY = cardYByIdx.get(n.idx) ?? Math.max(topBound, Math.min(bottomBound - cardH, n.y - cardH * 0.5));
 
       const anchorFromX = n.x + n.cardSide * (n.r + 6);
       const anchorToX = n.cardSide === 1 ? cardX : cardX + cardW;

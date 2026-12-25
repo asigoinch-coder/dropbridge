@@ -806,7 +806,7 @@ export class PlanetGlobeView {
       if (!this.visible) return;
       this.canvas.setPointerCapture?.(e.pointerId);
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (this.activePointers.size === 2) {
+      if (this.activePointers.size >= 2) {
         this.lastPinchDist = this.getPinchDist();
         this.dragMovedPx = 999;
         this.dragging = false;
@@ -821,17 +821,19 @@ export class PlanetGlobeView {
     const onMove = (e: PointerEvent) => {
       if (!this.visible || !this.activePointers.has(e.pointerId)) return;
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (this.activePointers.size === 2) {
-        const dist = this.getPinchDist();
-        if (this.lastPinchDist > 8 && dist > 8 && !this.zoomInProgress) {
-          this.userZoom = THREE.MathUtils.clamp(
-            this.userZoom * (dist / this.lastPinchDist),
-            0.62,
-            1.75
-          );
-          this.targetCameraZ = this.getDesiredCameraZ();
+      if (this.activePointers.size >= 2) {
+        if (this.activePointers.size === 2) {
+          const dist = this.getPinchDist();
+          if (this.lastPinchDist > 8 && dist > 8 && !this.zoomInProgress) {
+            this.userZoom = THREE.MathUtils.clamp(
+              this.userZoom * (dist / this.lastPinchDist),
+              0.62,
+              1.75
+            );
+            this.targetCameraZ = this.getDesiredCameraZ();
+          }
+          this.lastPinchDist = dist;
         }
-        this.lastPinchDist = dist;
         return;
       }
       if (!this.dragging) return;
@@ -1005,6 +1007,9 @@ export class PlanetGlobeView {
         this.loop(this.lastTime);
       }
     } else {
+      this.activePointers.clear();
+      this.dragging = false;
+      this.lastPinchDist = 0;
       if (this.rafId) {
         cancelAnimationFrame(this.rafId);
         this.rafId = 0;

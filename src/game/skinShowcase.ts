@@ -152,7 +152,10 @@ export class SkinShowcase {
         this.rig.root.position.set(0, 0.02, 0);
         this.turntable.add(this.rig.root);
       }
-    })();
+    })().catch((err) => {
+      this.initPromise = null;
+      throw err;
+    });
     return this.initPromise;
   }
 
@@ -240,7 +243,10 @@ export class SkinShowcase {
       this.resize();
       this.portraitCache = out;
       return out;
-    })();
+    })().catch((err) => {
+      this.portraitPromise = null;
+      throw err;
+    });
     return this.portraitPromise;
   }
 
@@ -287,5 +293,18 @@ export class SkinShowcase {
       this.rafId = 0;
     }
     applyMarineSkin(restoreSkinId);
+  }
+
+  public dispose(): void {
+    this.isOpen = false;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.renderer?.dispose();
+    this.renderer?.domElement.remove();
+    this.renderer = null;
   }
 }

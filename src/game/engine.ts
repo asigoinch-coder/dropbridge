@@ -37,7 +37,7 @@ import {
   getPlanetFinalBossConfig
 } from './bossController';
 import { CapitalTowerDefenseController } from './capitalTd';
-import { applyMarineSkin } from './comicModels';
+import { applyMarineSkin, unregisterRigSkinAccessories } from './comicModels';
 import { getZoneRunnerLevel } from './levels';
 import {
   createBarrelMesh,
@@ -240,9 +240,30 @@ const ALL_TUTORIAL_STEPS: TutorialStep[] = [
   'galaxy_travel'
 ];
 
-function sanitizeNonNegFinite(v: unknown): number {
+const MAX_UPGRADE_LEVEL = 500;
+
+function sanitizeNonNegFinite(v: unknown, max = Number.MAX_SAFE_INTEGER): number {
   const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(max, n);
+}
+
+function sanitizeIndex(v: unknown, max: number): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(max, Math.floor(n)));
+}
+
+function sanitizePassiveTimestamps(raw: unknown, now = Date.now()): Partial<Record<PlanetId, number>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const maxValid = now + 60_000;
+  const out: Partial<Record<PlanetId, number>> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      out[k as PlanetId] = v > maxValid ? now : v;
+    }
+  }
+  return out;
 }
 
 const VALID_SKIN_IDS = new Set<string>(MARINE_SKINS.map((s) => s.id));
@@ -274,10 +295,10 @@ function loadMeta(): MetaUpgrades {
       const parsed = JSON.parse(raw) as Partial<MetaUpgrades>;
       const ownedSkins = sanitizeOwnedSkins(parsed.ownedSkins);
       return {
-        coins: sanitizeNonNegFinite(parsed.coins),
-        startSquadLevel: sanitizeNonNegFinite(parsed.startSquadLevel),
-        damageLevel: sanitizeNonNegFinite(parsed.damageLevel),
-        fireRateLevel: sanitizeNonNegFinite(parsed.fireRateLevel),
+        coins: Math.floor(sanitizeNonNegFinite(parsed.coins)),
+        startSquadLevel: Math.floor(sanitizeNonNegFinite(parsed.startSquadLevel, MAX_UPGRADE_LEVEL)),
+        damageLevel: Math.floor(sanitizeNonNegFinite(parsed.damageLevel, MAX_UPGRADE_LEVEL)),
+        fireRateLevel: Math.floor(sanitizeNonNegFinite(parsed.fireRateLevel, MAX_UPGRADE_LEVEL)),
         ownedSkins,
         equippedSkin: sanitizeEquippedSkin(parsed.equippedSkin, ownedSkins)
       };
@@ -309,21 +330,11 @@ function loadCampaign(): CampaignSave {
           ? parsed.defendedZones.filter((x): x is string => typeof x === 'string')
           : [],
         underAttackZoneId: typeof parsed.underAttackZoneId === 'string' ? parsed.underAttackZoneId : null,
-        selectedPlanetIndex: Math.max(
-          0,
-          Math.min(CAMPAIGN_PLANETS.length - 1, Number(parsed.selectedPlanetIndex) || 0)
-        ),
-        selectedRegionIndex: Math.max(0, Math.min(11, Number(parsed.selectedRegionIndex) || 0)),
-        selectedTerritoryIndex: Math.max(0, Math.min(5, Number(parsed.selectedTerritoryIndex) || 0)),
-        selectedCityIndex: Math.max(0, Math.min(2, Number(parsed.selectedCityIndex) || 0)),
-        planetLastCollectAt:
-          parsed.planetLastCollectAt && typeof parsed.planetLastCollectAt === 'object'
-            ? Object.fromEntries(
-                Object.entries(parsed.planetLastCollectAt).filter(
-                  ([, v]) => typeof v === 'number' && Number.isFinite(v) && v > 0
-                )
-              )
-            : {},
+        selectedPlanetIndex: sanitizeIndex(parsed.selectedPlanetIndex, CAMPAIGN_PLANETS.length - 1),
+        selectedRegionIndex: sanitizeIndex(parsed.selectedRegionIndex, 11),
+        selectedTerritoryIndex: sanitizeIndex(parsed.selectedTerritoryIndex, 5),
+        selectedCityIndex: sanitizeIndex(parsed.selectedCityIndex, 2),
+        planetLastCollectAt: sanitizePassiveTimestamps(parsed.planetLastCollectAt),
         seenIntroComic: Boolean(parsed.seenIntroComic),
         seenIntroLanding: Boolean(parsed.seenIntroLanding),
         seenSectorComics: Array.isArray(parsed.seenSectorComics)
@@ -1281,7 +1292,10 @@ export class LastBridgeEngine {
     for (const tr of this.traps) this.scene.remove(tr.visual.group);
     this.bossController.stop();
     this.defenseIntroTimer = 0;
-    for (const u of this.siegeUnits) this.scene.remove(u.rig.root);
+    for (const u of this.siegeUnits) {
+      if (u.side === 'ally') unregisterRigSkinAccessories(u.rig.root);
+      this.scene.remove(u.rig.root);
+    }
     for (const sb of this.siegeBolts) this.scene.remove(sb.group);
     if (this.bastionVisual) {
       this.scene.remove(this.bastionVisual.group);
@@ -1907,7 +1921,8 @@ export class LastBridgeEngine {
     let dirty = false;
     for (const p of CAMPAIGN_PLANETS) {
       const rate = getPlanetPassiveHourlyRate(p, this.campaign.conqueredCities);
-      if (rate > 0 && !this.campaign.planetLastCollectAt[p.id]) {
+      const lastAt = this.campaign.planetLastCollectAt[p.id];
+      if (rate > 0 && (!lastAt || !Number.isFinite(lastAt) || lastAt <= 0 || lastAt > now + 60_000)) {
         this.campaign.planetLastCollectAt[p.id] = now;
         dirty = true;
       }
@@ -2001,10 +2016,10 @@ export class LastBridgeEngine {
       if (parsed.meta) {
         const ownedSkins = sanitizeOwnedSkins(parsed.meta.ownedSkins);
         this.meta = {
-          coins: Number(parsed.meta.coins) || 0,
-          startSquadLevel: Number(parsed.meta.startSquadLevel) || 0,
-          damageLevel: Number(parsed.meta.damageLevel) || 0,
-          fireRateLevel: Number(parsed.meta.fireRateLevel) || 0,
+          coins: Math.floor(sanitizeNonNegFinite(parsed.meta.coins)),
+          startSquadLevel: Math.floor(sanitizeNonNegFinite(parsed.meta.startSquadLevel, MAX_UPGRADE_LEVEL)),
+          damageLevel: Math.floor(sanitizeNonNegFinite(parsed.meta.damageLevel, MAX_UPGRADE_LEVEL)),
+          fireRateLevel: Math.floor(sanitizeNonNegFinite(parsed.meta.fireRateLevel, MAX_UPGRADE_LEVEL)),
           ownedSkins,
           equippedSkin: sanitizeEquippedSkin(parsed.meta.equippedSkin, ownedSkins)
         };
@@ -2013,31 +2028,27 @@ export class LastBridgeEngine {
       if (parsed.campaign) {
         this.campaign = {
           conqueredCities: Array.isArray(parsed.campaign.conqueredCities)
-            ? parsed.campaign.conqueredCities
+            ? parsed.campaign.conqueredCities.filter((x): x is string => typeof x === 'string')
             : [],
           defendedZones: Array.isArray(parsed.campaign.defendedZones)
-            ? parsed.campaign.defendedZones
+            ? parsed.campaign.defendedZones.filter((x): x is string => typeof x === 'string')
             : [],
           underAttackZoneId:
             typeof parsed.campaign.underAttackZoneId === 'string'
               ? parsed.campaign.underAttackZoneId
               : null,
-          selectedPlanetIndex: Number(parsed.campaign.selectedPlanetIndex) || 0,
-          selectedRegionIndex: Number(parsed.campaign.selectedRegionIndex) || 0,
-          selectedTerritoryIndex: Number(parsed.campaign.selectedTerritoryIndex) || 0,
-          selectedCityIndex: Number(parsed.campaign.selectedCityIndex) || 0,
-          planetLastCollectAt:
-            parsed.campaign.planetLastCollectAt &&
-            typeof parsed.campaign.planetLastCollectAt === 'object'
-              ? { ...parsed.campaign.planetLastCollectAt }
-              : {},
+          selectedPlanetIndex: sanitizeIndex(parsed.campaign.selectedPlanetIndex, CAMPAIGN_PLANETS.length - 1),
+          selectedRegionIndex: sanitizeIndex(parsed.campaign.selectedRegionIndex, 11),
+          selectedTerritoryIndex: sanitizeIndex(parsed.campaign.selectedTerritoryIndex, 5),
+          selectedCityIndex: sanitizeIndex(parsed.campaign.selectedCityIndex, 2),
+          planetLastCollectAt: sanitizePassiveTimestamps(parsed.campaign.planetLastCollectAt),
           seenIntroComic: Boolean(parsed.campaign.seenIntroComic),
           seenIntroLanding: Boolean(parsed.campaign.seenIntroLanding),
           visitedPlanets: Array.isArray(parsed.campaign.visitedPlanets)
-            ? parsed.campaign.visitedPlanets
+            ? parsed.campaign.visitedPlanets.filter((x): x is PlanetId => typeof x === 'string')
             : [],
           seenBossIntros: Array.isArray(parsed.campaign.seenBossIntros)
-            ? parsed.campaign.seenBossIntros
+            ? parsed.campaign.seenBossIntros.filter((x): x is BossArchetype => typeof x === 'string')
             : [],
           seenTutorials: Array.isArray(parsed.campaign.seenTutorials)
             ? parsed.campaign.seenTutorials.filter((x): x is TutorialStep =>
@@ -2049,6 +2060,7 @@ export class LastBridgeEngine {
             : []
         };
       }
+      this.activeTutorial = null;
       localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
       this.ensureValidSelection();
       this.saveMeta();
@@ -2160,21 +2172,26 @@ export class LastBridgeEngine {
   }
 
   public adminLaunch(req: AdminLaunchRequest): void {
+    this.adminPaused = false;
     if (!this.assetsReady || !this.assets) return;
     if (!this.qaCampaign && this.isPreviewMode()) {
       this.clearPreviewMode();
     }
     this.ensureAdminBackup();
-    this.adminPaused = false;
+    applyMarineSkin(this.meta.equippedSkin);
     this.sound.unlock();
 
     const pIdx = Math.max(0, Math.min(CAMPAIGN_PLANETS.length - 1, req.planetIndex));
     const planet = CAMPAIGN_PLANETS[pIdx];
-    const rIdx = Math.max(0, Math.min(planet.regions.length - 1, req.regionIndex));
+    const isCapitalMode =
+      (req.mode === 'capital_gauntlet' && planet.id !== 'nexo') || req.mode === 'planet_boss';
+    const rIdx = isCapitalMode ? 11 : Math.max(0, Math.min(planet.regions.length - 1, req.regionIndex));
     const zone = planet.regions[rIdx];
-    const tIdx = Math.max(0, Math.min(zone.territories.length - 1, req.territoryIndex));
+    const tIdx = isCapitalMode
+      ? zone.territories.length - 1
+      : Math.max(0, Math.min(zone.territories.length - 1, req.territoryIndex));
     const territory = zone.territories[tIdx];
-    const cIdx = Math.max(0, Math.min(territory.cities.length - 1, req.cityIndex));
+    const cIdx = isCapitalMode ? 2 : Math.max(0, Math.min(territory.cities.length - 1, req.cityIndex));
     const city = territory.cities[cIdx];
 
     this.unlockPrerequisitesForTarget(pIdx, rIdx, tIdx, cIdx);
@@ -4771,7 +4788,7 @@ export class LastBridgeEngine {
                 gate.hitAccumulator -= gateStep;
                 if (gate.op === 'div') {
                   gate.op = 'sub';
-                  gate.value = Math.max(1, gate.value + 1);
+                  gate.value = Math.max(1, gate.value - 1);
                 } else if (gate.op === 'sub') {
                   gate.value -= 1;
                   if (gate.value <= 0) {
@@ -5029,7 +5046,8 @@ export class LastBridgeEngine {
         const victims = this.findHitSoldiers(
           (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < spikeRadius
         );
-        if (victims.length > 0) {
+        if (victims.length > 0 && tr.hitCooldown <= 0) {
+          tr.hitCooldown = 0.45;
           const toast = tr.triggered ? undefined : '❄️ ¡TÉMPANO DE HIELO!';
           if (!tr.triggered) this.recordTrapHit('cryoField');
           tr.triggered = true;
@@ -5332,7 +5350,10 @@ export class LastBridgeEngine {
       progress,
       bossHp: this.bossController.getHudState().hp,
       bossMaxHp: this.bossController.getHudState().maxHp,
-      bossHudLabel: this.bossController.getHudState().label,
+      bossHudLabel:
+      this.status === 'boss' && this.inCapitalGauntlet && this.bossIntroName
+        ? `👑 ${this.bossIntroName}`
+        : this.bossController.getHudState().label,
       energy: this.energy,
       maxEnergy: this.maxEnergy,
       vanguardHp:
@@ -5908,6 +5929,14 @@ export class LastBridgeEngine {
       const menuDt = Math.min(0.1, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
       let dirty = false;
+      if (this.toastTimer > 0) {
+        this.toastTimer -= menuDt;
+        if (this.toastTimer <= 0) {
+          this.toastTimer = 0;
+          this.toastText = null;
+          dirty = true;
+        }
+      }
       if (this.cinematicVeilOpacity > 0) {
         this.cinematicVeilOpacity = Math.max(0, this.cinematicVeilOpacity - menuDt * 2.2);
         dirty = true;
@@ -5925,13 +5954,16 @@ export class LastBridgeEngine {
 
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
+    let veilChanged = false;
     if (this.status !== 'landing' && this.cinematicVeilOpacity > 0) {
       this.cinematicVeilOpacity = Math.max(0, this.cinematicVeilOpacity - dt * 2.4);
+      veilChanged = true;
     }
     if (!this.adminPaused) {
       this.stepSimulation(dt);
     }
     if (
+      veilChanged ||
       this.status === 'intro_comic' ||
       this.status === 'landing' ||
       this.status === 'playing' ||

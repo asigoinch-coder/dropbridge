@@ -949,11 +949,13 @@ export class BossEncounterController {
     this.laserBeam.rotateX(Math.PI / 2);
 
     this.sweepTickCd -= dt;
+    const beamT = (playerZ - muzzleZ) / Math.max(0.5, targetZ - muzzleZ);
+    const beamHitX = THREE.MathUtils.lerp(this.bossX, this.sweepCurrentX, beamT);
     if (this.sweepTickCd <= 0) {
       this.sweepTickCd = 0.2;
-      this.callbacks.onHitLane(this.sweepCurrentX, 0.85, playerZ - 1.1, playerZ + 1.1, this.palette.primary, '⚡ ¡LÁSER!');
+      this.callbacks.onHitLane(beamHitX, 0.85, playerZ - 1.1, playerZ + 1.1, this.palette.primary, '⚡ ¡LÁSER!');
     }
-    this.vfx.spawnImpactRing(this.sweepCurrentX, 0.45, playerZ, this.palette.glow, 1.3);
+    this.vfx.spawnImpactRing(beamHitX, 0.45, playerZ, this.palette.glow, 1.3);
 
     if (this.sweepTimer <= 0) {
       this.sweepState = 'idle';
@@ -970,12 +972,12 @@ export class BossEncounterController {
       orb.z += orb.vz * dt;
       orb.mesh.position.set(orb.x, 1.15, orb.z);
       let remove = orb.life <= 0 || orb.z > playerZ + 6;
-      if (!remove && Math.abs(orb.z - playerZ) < 0.95) {
+      if (!remove && Math.abs(orb.z - playerZ) <= orb.radius + 0.35) {
         const hits = this.callbacks.onHitArea(orb.x, orb.z, orb.radius, this.palette.primary);
         if (hits > 0) {
           this.callbacks.onTelemetryHit();
+          remove = true;
         }
-        remove = true;
       }
       if (remove) {
         this.worldGroup?.remove(orb.mesh);
