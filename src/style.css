@@ -3293,14 +3293,6 @@ body,
   text-overflow: ellipsis;
 }
 
-.shop-showcase-tagline {
-  font-size: 10px;
-  color: #cbd5e1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .showcase-cta {
   margin-top: 0 !important;
   flex-shrink: 0;
@@ -3470,12 +3462,6 @@ body,
   font-weight: 800;
   line-height: 1.1;
   color: #f8fafc;
-}
-
-.skin-tagline {
-  font-size: 9.5px;
-  color: #94a3b8;
-  line-height: 1.22;
 }
 
 .skin-bonus-pill {
