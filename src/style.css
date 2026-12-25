@@ -3160,6 +3160,8 @@ body,
 }
 
 .shop-scroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -3186,7 +3188,7 @@ body,
 .shop-showcase {
   --showcase-accent: 250, 204, 21;
   position: relative;
-  height: 208px;
+  height: 190px;
   flex-shrink: 0;
   border-radius: 16px;
   border: 1px solid rgba(var(--showcase-accent), 0.65);
@@ -3288,6 +3290,14 @@ body,
   font-weight: 800;
   color: #f8fafc;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-showcase-tagline {
+  font-size: 10px;
+  color: #cbd5e1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

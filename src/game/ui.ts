@@ -175,6 +175,7 @@ export class GameUi {
   private shop3dHost = document.getElementById('shop-3d-canvas-host')!;
   private shopShowcaseRarity = document.getElementById('shop-showcase-rarity')!;
   private shopShowcaseName = document.getElementById('shop-showcase-name')!;
+  private shopShowcaseTagline = document.getElementById('shop-showcase-tagline')!;
   private shopShowcaseBonus = document.getElementById('shop-showcase-bonus')!;
   private shopShowcaseCta = document.getElementById('shop-showcase-cta') as HTMLButtonElement;
   private skinShowcase: SkinShowcase;
@@ -976,6 +977,7 @@ export class GameUi {
     this.shopShowcaseRarity.className = `skin-rarity ${rc}`;
     this.shopShowcaseRarity.textContent = skin.rarity;
     this.shopShowcaseName.textContent = skin.name;
+    this.shopShowcaseTagline.textContent = skin.tagline;
     if (skin.damageBonusPct > 0) {
       this.shopShowcaseBonus.textContent = `⚔ ${skin.bonusLabel}`;
       this.shopShowcaseBonus.className = `skin-bonus-pill${skin.bonusPlanetId === 'all' ? ' legendary' : ''}`;
