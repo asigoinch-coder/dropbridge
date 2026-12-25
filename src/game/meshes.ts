@@ -6,32 +6,53 @@ import {
   getBiomeFloorTextures,
   getBiomeRoadTextures,
   getBiomeSkyTexture,
+  getBunkerConcreteTextures,
+  getCityFacadeTextures,
   getCourtyardTextures,
   getGlowSpriteTexture,
   getLavaPitTexture,
   getRoadCrackTexture,
   getSandTextures,
+  getSciFiArmorTextures,
   getShadowBlobTexture,
-  getSunsetEnvTexture
+  getSunsetEnvTexture,
+  getTechFrameTextures
 } from './textures';
 import type { PlanetBiome, PlanetId } from './campaign';
 import type { BarrelReward, GateOp, TrapKind, WeaponKind } from './types';
 
+const SHARED_ARMOR_TEX = getSciFiArmorTextures();
+const SHARED_FRAME_TEX = getTechFrameTextures();
+const SHARED_CONCRETE_TEX = getBunkerConcreteTextures();
+const SHARED_CITY_TEX = getCityFacadeTextures();
+
 const MAT = {
   marineArmor: new THREE.MeshStandardMaterial({
-    color: 0x1e3a5f,
-    roughness: 0.3,
-    metalness: 0.52
+    color: 0x2a548a,
+    map: SHARED_ARMOR_TEX.map,
+    bumpMap: SHARED_ARMOR_TEX.bumpMap,
+    bumpScale: 0.03,
+    roughnessMap: SHARED_ARMOR_TEX.roughnessMap,
+    roughness: 0.42,
+    metalness: 0.56
   }),
   marineAccent: new THREE.MeshStandardMaterial({
-    color: 0x2563eb,
-    roughness: 0.24,
-    metalness: 0.45
+    color: 0x2d6ee8,
+    map: SHARED_ARMOR_TEX.map,
+    bumpMap: SHARED_ARMOR_TEX.bumpMap,
+    bumpScale: 0.03,
+    roughnessMap: SHARED_ARMOR_TEX.roughnessMap,
+    roughness: 0.36,
+    metalness: 0.48
   }),
   undersuit: new THREE.MeshStandardMaterial({
-    color: 0x1b212c,
+    color: 0x202836,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.025,
+    roughnessMap: SHARED_FRAME_TEX.roughnessMap,
     roughness: 0.72,
-    metalness: 0.2
+    metalness: 0.28
   }),
   visorCyan: new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
@@ -54,14 +75,22 @@ const MAT = {
   }),
 
   droidMetal: new THREE.MeshStandardMaterial({
-    color: 0x27272a,
-    roughness: 0.28,
+    color: 0x323742,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.035,
+    roughnessMap: SHARED_FRAME_TEX.roughnessMap,
+    roughness: 0.38,
     metalness: 0.82
   }),
   droidCrimson: new THREE.MeshStandardMaterial({
-    color: 0x991b1b,
-    roughness: 0.3,
-    metalness: 0.48
+    color: 0xad2222,
+    map: SHARED_ARMOR_TEX.map,
+    bumpMap: SHARED_ARMOR_TEX.bumpMap,
+    bumpScale: 0.035,
+    roughnessMap: SHARED_ARMOR_TEX.roughnessMap,
+    roughness: 0.38,
+    metalness: 0.52
   }),
   visorCrimson: new THREE.MeshStandardMaterial({
     color: 0xff2a2a,
@@ -76,10 +105,34 @@ const MAT = {
     roughness: 0.2
   }),
 
-  gunMetal: new THREE.MeshStandardMaterial({ color: 0x181e29, roughness: 0.26, metalness: 0.85 }),
+  gunMetal: new THREE.MeshStandardMaterial({
+    color: 0x242d3b,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.024,
+    roughnessMap: SHARED_FRAME_TEX.roughnessMap,
+    roughness: 0.34,
+    metalness: 0.85
+  }),
   chrome: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.86 }),
-  motoBody: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.66 }),
-  motoCobalt: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.22, metalness: 0.52 }),
+  motoBody: new THREE.MeshStandardMaterial({
+    color: 0x283548,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.03,
+    roughnessMap: SHARED_FRAME_TEX.roughnessMap,
+    roughness: 0.36,
+    metalness: 0.72
+  }),
+  motoCobalt: new THREE.MeshStandardMaterial({
+    color: 0x0e8fd4,
+    map: SHARED_ARMOR_TEX.map,
+    bumpMap: SHARED_ARMOR_TEX.bumpMap,
+    bumpScale: 0.026,
+    roughnessMap: SHARED_ARMOR_TEX.roughnessMap,
+    roughness: 0.3,
+    metalness: 0.58
+  }),
   windshield: new THREE.MeshStandardMaterial({
     color: 0x0c4a6e,
     roughness: 0.08,
@@ -89,12 +142,47 @@ const MAT = {
   }),
   tire: new THREE.MeshStandardMaterial({ color: 0x141417, roughness: 0.86 }),
   gold: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.65 }),
-  hoopMetal: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.8 }),
-  drumCap: new THREE.MeshStandardMaterial({ color: 0x272e3a, roughness: 0.42, metalness: 0.72 }),
-  guardrail: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.36, metalness: 0.68 }),
+  hoopMetal: new THREE.MeshStandardMaterial({
+    color: 0x425166,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.025,
+    roughness: 0.36,
+    metalness: 0.82
+  }),
+  drumCap: new THREE.MeshStandardMaterial({
+    color: 0x353f4f,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.03,
+    roughness: 0.44,
+    metalness: 0.76
+  }),
+  guardrail: new THREE.MeshStandardMaterial({
+    color: 0x707e92,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.03,
+    roughness: 0.4,
+    metalness: 0.7
+  }),
   hazardRed: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
-  concrete: new THREE.MeshStandardMaterial({ color: 0x8a919c, roughness: 0.88 }),
-  bridgeWall: new THREE.MeshStandardMaterial({ color: 0x3f4652, roughness: 0.78, metalness: 0.25 }),
+  concrete: new THREE.MeshStandardMaterial({
+    color: 0x9aa2ae,
+    map: SHARED_CONCRETE_TEX.map,
+    bumpMap: SHARED_CONCRETE_TEX.bumpMap,
+    bumpScale: 0.06,
+    roughnessMap: SHARED_CONCRETE_TEX.roughnessMap,
+    roughness: 0.88
+  }),
+  bridgeWall: new THREE.MeshStandardMaterial({
+    color: 0x4a5362,
+    map: SHARED_CONCRETE_TEX.map,
+    bumpMap: SHARED_CONCRETE_TEX.bumpMap,
+    bumpScale: 0.06,
+    roughnessMap: SHARED_CONCRETE_TEX.roughnessMap,
+    roughness: 0.8,
+    metalness: 0.25
+  }),
   rock: new THREE.MeshStandardMaterial({ color: 0x9c6b43, roughness: 0.92, flatShading: true })
 };
 
@@ -228,16 +316,34 @@ export function createEnvironment(
 
   const curbGeo = new THREE.BoxGeometry(0.68, 0.22, roadLength);
   const wallGeo = new THREE.BoxGeometry(0.46, 1.7, roadLength);
-  const roadCurbMat = new THREE.MeshStandardMaterial({ color: 0x8a919c, roughness: 0.88 });
+  const wallConcreteMap = SHARED_CONCRETE_TEX.map.clone();
+  wallConcreteMap.repeat.set(22, 1);
+  wallConcreteMap.needsUpdate = true;
+  const wallConcreteBump = SHARED_CONCRETE_TEX.bumpMap.clone();
+  wallConcreteBump.repeat.set(22, 1);
+  wallConcreteBump.needsUpdate = true;
+  const roadCurbMat = new THREE.MeshStandardMaterial({
+    color: 0x9aa2ae,
+    map: wallConcreteMap,
+    bumpMap: wallConcreteBump,
+    bumpScale: 0.06,
+    roughness: 0.86
+  });
   const roadWallMat = new THREE.MeshStandardMaterial({
-    color: 0x3f4652,
+    color: 0x4b5362,
+    map: wallConcreteMap,
+    bumpMap: wallConcreteBump,
+    bumpScale: 0.07,
     roughness: 0.78,
-    metalness: 0.25
+    metalness: 0.28
   });
   const roadGuardrailMat = new THREE.MeshStandardMaterial({
-    color: 0x64748b,
-    roughness: 0.36,
-    metalness: 0.68
+    color: 0x707e92,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.028,
+    roughness: 0.38,
+    metalness: 0.72
   });
   const roadRailTrimMat = new THREE.MeshStandardMaterial({
     color: 0xcbd5e1,
@@ -559,24 +665,41 @@ export function createEnvironment(
     metalness: 0.14
   });
   const basePlateMat = new THREE.MeshStandardMaterial({
-    color: 0x222834,
-    roughness: 0.88,
-    metalness: 0.18
+    color: 0x2c3444,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.06,
+    roughness: 0.84,
+    metalness: 0.25
   });
   const darkSteelMat = new THREE.MeshStandardMaterial({
-    color: 0x1a202c,
-    roughness: 0.45,
-    metalness: 0.7
+    color: 0x242c3a,
+    map: SHARED_FRAME_TEX.map,
+    bumpMap: SHARED_FRAME_TEX.bumpMap,
+    bumpScale: 0.06,
+    roughnessMap: SHARED_FRAME_TEX.roughnessMap,
+    roughness: 0.48,
+    metalness: 0.74
   });
   const bunkerWallMat = new THREE.MeshStandardMaterial({
-    color: 0x384152,
-    roughness: 0.7,
-    metalness: 0.32
+    color: 0x4b5568,
+    map: SHARED_CONCRETE_TEX.map,
+    bumpMap: SHARED_CONCRETE_TEX.bumpMap,
+    bumpScale: 0.08,
+    roughnessMap: SHARED_CONCRETE_TEX.roughnessMap,
+    roughness: 0.78,
+    metalness: 0.26
   });
   const cityTowerMat = new THREE.MeshStandardMaterial({
-    color: 0x161b26,
-    roughness: 0.5,
-    metalness: 0.55
+    color: 0x222a3a,
+    map: SHARED_CITY_TEX.map,
+    bumpMap: SHARED_CITY_TEX.bumpMap,
+    bumpScale: 0.06,
+    emissiveMap: SHARED_CITY_TEX.emissiveMap,
+    emissive: new THREE.Color(0xfb923c),
+    emissiveIntensity: 0.92,
+    roughness: 0.48,
+    metalness: 0.62
   });
   const cityWindowMat = new THREE.MeshBasicMaterial({ color: 0xfb923c });
   const crimsonWindowMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
@@ -869,7 +992,8 @@ export function createEnvironment(
       particleMat.opacity = 0.88;
       basePlateMat.color.setHex(0x1d1413);
       bunkerWallMat.color.setHex(0x38231e);
-      cityTowerMat.color.setHex(0x1a100e);
+      cityTowerMat.color.setHex(0x231614);
+      cityTowerMat.emissive.setHex(0xf97316);
       cityWindowMat.color.setHex(0xf97316);
       crimsonWindowMat.color.setHex(0xfbbf24);
       floodlightMat.color.setHex(0xfdba74);
@@ -893,7 +1017,8 @@ export function createEnvironment(
       particleMat.opacity = 0.84;
       basePlateMat.color.setHex(0x1e2c3d);
       bunkerWallMat.color.setHex(0x3b5169);
-      cityTowerMat.color.setHex(0x142233);
+      cityTowerMat.color.setHex(0x1c3148);
+      cityTowerMat.emissive.setHex(0x7dd3fc);
       cityWindowMat.color.setHex(0x7dd3fc);
       crimsonWindowMat.color.setHex(0x38bdf8);
       floodlightMat.color.setHex(0xe0f2fe);
@@ -917,7 +1042,8 @@ export function createEnvironment(
       particleMat.opacity = 0.78;
       basePlateMat.color.setHex(0x0d1024);
       bunkerWallMat.color.setHex(0x231f47);
-      cityTowerMat.color.setHex(0x0b0e20);
+      cityTowerMat.color.setHex(0x141830);
+      cityTowerMat.emissive.setHex(0xc084fc);
       cityWindowMat.color.setHex(0xc084fc);
       crimsonWindowMat.color.setHex(0x22d3ee);
       floodlightMat.color.setHex(0xe879f9);
@@ -941,7 +1067,8 @@ export function createEnvironment(
       particleMat.opacity = 0.36;
       basePlateMat.color.setHex(0x222834);
       bunkerWallMat.color.setHex(0x384152);
-      cityTowerMat.color.setHex(0x161b26);
+      cityTowerMat.color.setHex(0x222a3a);
+      cityTowerMat.emissive.setHex(0xfb923c);
       cityWindowMat.color.setHex(0xfb923c);
       crimsonWindowMat.color.setHex(0xef4444);
       floodlightMat.color.setHex(0xfef08a);
@@ -1116,6 +1243,8 @@ export function createEnvironment(
       particleGeo.attributes.position.needsUpdate = true;
     },
     dispose() {
+      wallConcreteMap.dispose();
+      wallConcreteBump.dispose();
       for (const rt of envRtCache.values()) {
         rt.dispose();
       }
@@ -1316,12 +1445,12 @@ function drawNumberBadge(canvas: HTMLCanvasElement, value: number): void {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const text = String(Math.max(0, Math.ceil(value)));
-  ctx.font = '900 108px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '700 112px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 20;
-  ctx.strokeStyle = '#111827';
+  ctx.strokeStyle = 'rgba(8, 13, 24, 0.94)';
   ctx.strokeText(text, canvas.width / 2, canvas.height / 2 + 4);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4);
@@ -1554,15 +1683,36 @@ function drawGateCanvas(canvas: HTMLCanvasElement, text: string, positive: boole
   }
 
   ctx.strokeStyle = positive ? '#bae6fd' : '#fecaca';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
 
-  ctx.font = '900 118px "Segoe UI", system-ui, sans-serif';
+  // Crisp holographic corner L-brackets
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 10;
+  const br = 36;
+  const cw = canvas.width;
+  const ch = canvas.height;
+  ctx.beginPath();
+  ctx.moveTo(14, 14 + br);
+  ctx.lineTo(14, 14);
+  ctx.lineTo(14 + br, 14);
+  ctx.moveTo(cw - 14 - br, 14);
+  ctx.lineTo(cw - 14, 14);
+  ctx.lineTo(cw - 14, 14 + br);
+  ctx.moveTo(14, ch - 14 - br);
+  ctx.lineTo(14, ch - 14);
+  ctx.lineTo(14 + br, ch - 14);
+  ctx.moveTo(cw - 14 - br, ch - 14);
+  ctx.lineTo(cw - 14, ch - 14);
+  ctx.lineTo(cw - 14, ch - 14 - br);
+  ctx.stroke();
+
+  ctx.font = '700 120px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 18;
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.strokeStyle = 'rgba(10, 16, 30, 0.92)';
   ctx.strokeText(text, canvas.width / 2, canvas.height / 2 + 4);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4);
@@ -1706,23 +1856,37 @@ export function createBastionMesh(
 
   const hullMat = new THREE.MeshStandardMaterial({
     color: isCitadel ? theme.hullCitadel : theme.hullOutpost,
-    roughness: 0.42,
-    metalness: 0.65
+    map: SHARED_ARMOR_TEX.map,
+    bumpMap: SHARED_ARMOR_TEX.bumpMap,
+    bumpScale: 0.06,
+    roughnessMap: SHARED_ARMOR_TEX.roughnessMap,
+    roughness: 0.48,
+    metalness: 0.68
   });
   const bunkerConcrete = new THREE.MeshStandardMaterial({
-    color: planetId === 'kryos' ? 0x64748b : planetId === 'pyros' ? 0x3f3332 : 0x4b5563,
-    roughness: 0.82,
+    color: planetId === 'kryos' ? 0x7b8ea3 : planetId === 'pyros' ? 0x4f4140 : 0x5c6676,
+    map: SHARED_CONCRETE_TEX.map,
+    bumpMap: SHARED_CONCRETE_TEX.bumpMap,
+    bumpScale: 0.08,
+    roughnessMap: SHARED_CONCRETE_TEX.roughnessMap,
+    roughness: 0.84,
     metalness: 0.18
   });
   const armorRed = new THREE.MeshStandardMaterial({
     color: isCitadel ? theme.armorCitadel : theme.armorOutpost,
-    roughness: 0.36,
-    metalness: 0.48
+    map: SHARED_ARMOR_TEX.map,
+    bumpMap: SHARED_ARMOR_TEX.bumpMap,
+    bumpScale: 0.06,
+    roughnessMap: SHARED_ARMOR_TEX.roughnessMap,
+    roughness: 0.42,
+    metalness: 0.54
   });
   const goldTrim = new THREE.MeshStandardMaterial({
     color: theme.trimColor,
+    bumpMap: SHARED_ARMOR_TEX.bumpMap,
+    bumpScale: 0.03,
     roughness: 0.25,
-    metalness: 0.85,
+    metalness: 0.86,
     emissive: new THREE.Color(theme.trimEmissive),
     emissiveIntensity: 0.45
   });

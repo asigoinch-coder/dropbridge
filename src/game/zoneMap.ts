@@ -50,6 +50,11 @@ function fbm2(x: number, y: number, seed: number, octaves = 4): number {
   return sum / norm;
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 function mixRgb(
   a: [number, number, number],
   b: [number, number, number],
@@ -105,8 +110,8 @@ export class ZoneTacticalMapView {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly layerCanvas: HTMLCanvasElement;
-  private readonly layerW = 360;
-  private readonly layerH = 240;
+  private readonly layerW = 640;
+  private readonly layerH = 420;
 
   private ownerMap: Uint8Array;
   private lastSig = '';
@@ -320,38 +325,44 @@ export class ZoneTacticalMapView {
         this.ownerMap[idx] = bestIdx;
 
         const isOuterEdge = px < 2 || py < 2 || px >= w - 2 || py >= h - 2;
-        const isBorder = secondDist - bestDist < 0.015 || isOuterEdge;
+        const gap = isOuterEdge ? 0 : secondDist - bestDist;
         const done = terrDone[bestIdx];
         const unlocked = terrUnlocked[bestIdx];
         const selected = bestIdx === selectedTerritoryIdx;
         const isCapitalDistrict = bestIdx === terrs.length - 1;
         const underAttack = underAttackZoneId === zone.id && isCapitalDistrict;
-        const hatch = ((px + py) % (zone.level >= 4 ? 7 : 9)) < 2;
+        const scan = (py & 3) === 0 ? 0.04 : 0;
         const tier = ZONE_TIER_STYLES[zone.level];
 
-        // Composite Just Cause 3 district fill / borders tiered by Zone Level
-        if (isBorder) {
-          rgb = underAttack
+        // Subtle translucent tactical fill so topographic terrain contours read sharply
+        if (underAttack) {
+          rgb = mixRgb(rgb, [245, 158, 11], 0.28 + scan);
+        } else if (done) {
+          rgb = mixRgb(rgb, [32, 136, 248], (selected ? 0.28 : 0.18) + scan);
+        } else if (!unlocked) {
+          const lockDark = Math.max(14, 28 - zone.level * 3);
+          rgb = mixRgb(rgb, [lockDark, lockDark + 6, lockDark + 20], 0.44 + scan);
+        } else {
+          rgb = mixRgb(rgb, tier.fillRgb, (selected ? 0.30 : 0.18) + scan);
+        }
+
+        // Anti-aliased glowing province borders (core line + soft halo)
+        const core = 1 - smoothstep(0.004, 0.012, gap);
+        const halo = (1 - smoothstep(0.01, 0.026, gap)) * 0.45;
+        const borderMix = Math.min(1, core + halo);
+        if (borderMix > 0.01) {
+          const bCol: [number, number, number] = underAttack
             ? [251, 191, 36]
             : done
               ? [96, 225, 255]
               : !unlocked
                 ? zone.level === 5
-                  ? [160, 128, 64]
-                  : [100, 116, 139]
+                  ? [190, 152, 82]
+                  : [112, 128, 154]
                 : selected
-                  ? [255, 224, 102]
+                  ? [255, 232, 128]
                   : tier.borderRgb;
-        } else if (underAttack) {
-          rgb = mixRgb(rgb, [245, 158, 11], hatch ? 0.52 : 0.36);
-        } else if (done) {
-          rgb = mixRgb(rgb, [32, 130, 246], selected ? 0.44 : 0.3);
-        } else if (!unlocked) {
-          const lockDark = Math.max(14, 28 - zone.level * 3);
-          rgb = mixRgb(rgb, [lockDark, lockDark + 4, lockDark + 16], hatch ? 0.74 : 0.6);
-        } else {
-          const alpha = selected ? (hatch ? 0.56 : 0.36) : hatch ? 0.44 : 0.28;
-          rgb = mixRgb(rgb, tier.fillRgb, alpha);
+          rgb = mixRgb(rgb, bCol, borderMix);
         }
 
         const o = idx * 4;
@@ -431,14 +442,31 @@ export class ZoneTacticalMapView {
         ctx.beginPath();
         ctx.moveTo(fromPt.x, fromPt.y);
         ctx.lineTo(toPt.x, toPt.y);
+        const linkActive = aDone && (bDone || bUnlocked);
+        if (linkActive) {
+          ctx.strokeStyle = bDone ? 'rgba(56, 189, 248, 0.25)' : 'rgba(250, 204, 21, 0.25)';
+          ctx.lineWidth = 6;
+          ctx.stroke();
+        }
         ctx.strokeStyle = aDone && bDone
-          ? 'rgba(56, 189, 248, 0.72)'
+          ? 'rgba(96, 225, 255, 0.85)'
           : aDone && bUnlocked
-            ? 'rgba(250, 204, 21, 0.72)'
-            : 'rgba(148, 163, 184, 0.32)';
-        ctx.lineWidth = aDone && (bDone || bUnlocked) ? 2.2 : 1.4;
+            ? 'rgba(250, 204, 21, 0.85)'
+            : 'rgba(148, 163, 184, 0.3)';
+        ctx.lineWidth = linkActive ? 2.1 : 1.3;
         ctx.setLineDash([6, 5]);
+        if (linkActive) ctx.lineDashOffset = -this.clock * 22;
         ctx.stroke();
+        ctx.setLineDash([]);
+        if (linkActive) {
+          const ptT = (this.clock * 0.48 + tIdx * 0.33) % 1;
+          const px = lerp(fromPt.x, toPt.x, ptT);
+          const py = lerp(fromPt.y, toPt.y, ptT);
+          ctx.fillStyle = bDone ? '#bae6fd' : '#fef08a';
+          ctx.beginPath();
+          ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     });
@@ -488,7 +516,7 @@ export class ZoneTacticalMapView {
         ctx.fill();
 
         const baseLabel = this.zone!.isBaseOrigin ? 'BASE' : 'DESEMBARCO';
-        ctx.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
+        ctx.font = '700 9px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
         const baseHalfW = ctx.measureText(baseLabel).width * 0.5 + 6;
         const baseTextX = Math.max(baseHalfW, Math.min(w - baseHalfW, baseX));
         const baseTextY = totalDistricts >= 6 ? baseY - 12 : baseY + 14;
@@ -516,6 +544,7 @@ export class ZoneTacticalMapView {
             : 'rgba(248, 113, 113, 0.55)';
       ctx.lineWidth = tSelected ? 2.6 : 1.8;
       ctx.setLineDash([4, 4]);
+      if (tSelected || tDone) ctx.lineDashOffset = -this.clock * 16;
       ctx.stroke();
       ctx.restore();
 
@@ -541,11 +570,19 @@ export class ZoneTacticalMapView {
         });
 
         if (selected && unlocked) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 12 * pulse, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(this.clock * 0.8);
+          const rr = 13 * (0.94 + 0.06 * pulse);
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.95)';
           ctx.lineWidth = 2;
-          ctx.stroke();
+          for (let q = 0; q < 4; q++) {
+            const base = q * (Math.PI / 2);
+            ctx.beginPath();
+            ctx.arc(0, 0, rr, base + 0.24, base + Math.PI / 2 - 0.24);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
 
         const isCapital = isPlanetCapitalCity(this.zone!, tIdx, city);
@@ -672,51 +709,55 @@ export class ZoneTacticalMapView {
         : !tUnlocked
           ? `🔒 ${terr.name}`
           : `${terr.name} · ${cCount}/3`;
-      ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+      ctx.font = '700 10px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
       const textW = ctx.measureText(pillText).width;
-      const boxW = textW + 14;
-      const boxH = 19;
+      const boxW = textW + 18;
+      const boxH = 20;
 
       ctx.fillStyle = tDone
-        ? 'rgba(12, 74, 110, 0.92)'
+        ? 'rgba(9, 28, 48, 0.94)'
         : !tUnlocked
-          ? 'rgba(30, 41, 59, 0.92)'
+          ? 'rgba(13, 19, 34, 0.9)'
           : tSelected
-            ? 'rgba(15, 23, 42, 0.96)'
-            : 'rgba(69, 10, 10, 0.9)';
+            ? 'rgba(11, 18, 36, 0.96)'
+            : 'rgba(38, 12, 18, 0.92)';
       ctx.beginPath();
-      ctx.roundRect(labelX - boxW / 2, labelY - boxH / 2, boxW, boxH, 999);
+      ctx.roundRect(labelX - boxW / 2, labelY - boxH / 2, boxW, boxH, 6);
       ctx.fill();
 
-      ctx.lineWidth = tSelected ? 1.8 : 1;
+      ctx.lineWidth = tSelected ? 1.6 : 1;
       ctx.strokeStyle = tDone
         ? '#38bdf8'
         : !tUnlocked
-          ? '#64748b'
+          ? 'rgba(100, 116, 139, 0.6)'
           : tSelected
             ? '#facc15'
             : '#f87171';
       ctx.stroke();
 
-      ctx.fillStyle = tUnlocked || tDone ? '#ffffff' : '#94a3b8';
+      // Left accent bar matching tactical starmap cards
+      ctx.fillStyle = tDone ? '#38bdf8' : !tUnlocked ? '#64748b' : tSelected ? '#facc15' : '#f87171';
+      ctx.fillRect(labelX - boxW / 2 + 1, labelY - boxH / 2 + 4, 2.5, boxH - 8);
+
+      ctx.fillStyle = tUnlocked || tDone ? '#f8fafc' : '#94a3b8';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(pillText, labelX, labelY + 0.5);
+      ctx.fillText(pillText, labelX + 1.5, labelY + 0.5);
     });
 
     // Pass 2: Draw city labels for the active selected territory on top with dark outline
     const activeNodes = nodes.filter((n) => n.territoryIndex === this.selectedTerritoryIdx);
     activeNodes.forEach((n, idx) => {
       const compact = totalDistricts >= 5;
-      const ly = idx === 1 ? n.y - 13 : idx === 2 && compact ? n.y + 27 : n.y + 16;
-      ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+      const ly = idx === 1 ? n.y - 14 : idx === 2 && compact ? n.y + 27 : n.y + 17;
+      ctx.font = '700 9.5px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
       const halfTw = ctx.measureText(n.name).width * 0.5 + 6;
       const rawLx = compact ? (idx === 0 ? n.x - 10 : idx === 2 ? n.x + 8 : n.x) : n.x;
       const lx = Math.max(halfTw, Math.min(w - halfTw, rawLx));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 3.2;
-      ctx.strokeStyle = 'rgba(11, 17, 32, 0.94)';
+      ctx.strokeStyle = 'rgba(8, 12, 24, 0.95)';
       ctx.strokeText(n.name, lx, ly);
       ctx.fillStyle = n.selected ? '#fef08a' : '#e2e8f0';
       ctx.fillText(n.name, lx, ly);
@@ -731,18 +772,18 @@ export class ZoneTacticalMapView {
       : isDefended
         ? `🛡️ NV.${this.zone.level} ${tier.stars} · ASEGURADA`
         : `NV.${this.zone.level} ${tier.stars} · ${tier.label}`;
-    ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+    ctx.font = '700 9.5px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
     const tw = ctx.measureText(threatLabel).width;
-    const bw = tw + 14;
+    const bw = tw + 16;
     const bx = w - bw - 8;
     const by = 8;
     ctx.fillStyle = isAttacked
       ? 'rgba(146, 64, 14, 0.92)'
       : isDefended
         ? 'rgba(12, 74, 110, 0.9)'
-        : 'rgba(15, 23, 42, 0.88)';
+        : 'rgba(10, 16, 32, 0.9)';
     ctx.beginPath();
-    ctx.roundRect(bx, by, bw, 18, 999);
+    ctx.roundRect(bx, by, bw, 19, 6);
     ctx.fill();
     ctx.lineWidth = 1.2;
     ctx.strokeStyle = isAttacked ? '#fbbf24' : isDefended ? '#38bdf8' : tier.hex;
@@ -750,7 +791,7 @@ export class ZoneTacticalMapView {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(threatLabel, bx + bw / 2, by + 9.5);
+    ctx.fillText(threatLabel, bx + bw / 2, by + 10);
 
     this.cityNodes = nodes;
   };

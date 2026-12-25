@@ -3,7 +3,12 @@ import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './a
 import { type PlanetDef, type PlanetId } from './campaign';
 import { createContactShadow } from './meshes';
 import { SoundController } from './audio';
-import { getBiomeFloorTextures } from './textures';
+import {
+  getBiomeFloorTextures,
+  getBunkerConcreteTextures,
+  getSciFiArmorTextures,
+  getTechFrameTextures
+} from './textures';
 import {
   getEffectiveDamageMult,
   getEffectiveFireRateMult,
@@ -439,23 +444,37 @@ function createCityGateVisual(planetId: PlanetId, accentHex: number): CityGateVi
           ? 0xc084fc
           : 0xfacc15;
 
+  const concreteTex = getBunkerConcreteTextures();
+  const frameTex = getTechFrameTextures();
+  const armorTex = getSciFiArmorTextures();
+
   const wallMat = new THREE.MeshStandardMaterial({
     color: wallHex,
-    metalness: 0.65,
-    roughness: 0.42
+    map: concreteTex.map,
+    bumpMap: concreteTex.bumpMap,
+    bumpScale: 0.08,
+    roughnessMap: concreteTex.roughnessMap,
+    metalness: 0.45,
+    roughness: 0.68
   });
   const doorMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
+    color: 0x1b2436,
+    map: frameTex.map,
+    bumpMap: frameTex.bumpMap,
+    bumpScale: 0.06,
+    roughnessMap: frameTex.roughnessMap,
     emissive: accentHex,
-    emissiveIntensity: 0.38,
-    metalness: 0.8,
-    roughness: 0.25
+    emissiveIntensity: 0.42,
+    metalness: 0.82,
+    roughness: 0.3
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: trimHex,
+    bumpMap: armorTex.bumpMap,
+    bumpScale: 0.03,
     emissive: trimHex,
     emissiveIntensity: 0.35,
-    metalness: 0.65,
+    metalness: 0.72,
     roughness: 0.28
   });
 
@@ -1526,10 +1545,15 @@ export class CapitalTowerDefenseController {
     group.rotation.y = pad.rotY;
 
     if (kind === 'barricade') {
+      const frameTex = getTechFrameTextures();
       const metalMat = new THREE.MeshStandardMaterial({
-        color: 0x334155,
-        metalness: 0.72,
-        roughness: 0.35
+        color: 0x455469,
+        map: frameTex.map,
+        bumpMap: frameTex.bumpMap,
+        bumpScale: 0.04,
+        roughnessMap: frameTex.roughnessMap,
+        metalness: 0.76,
+        roughness: 0.42
       });
       const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 0.62), metalMat);
       pillarL.position.set(-0.82, 0.62, 0);
@@ -1569,9 +1593,19 @@ export class CapitalTowerDefenseController {
       };
     }
 
+    const frameTex = getTechFrameTextures();
+    const armorTex = getSciFiArmorTextures();
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(0.62, 0.8, 0.72, 10),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.38 })
+      new THREE.MeshStandardMaterial({
+        color: 0x2c394d,
+        map: frameTex.map,
+        bumpMap: frameTex.bumpMap,
+        bumpScale: 0.04,
+        roughnessMap: frameTex.roughnessMap,
+        metalness: 0.76,
+        roughness: 0.44
+      })
     );
     ped.position.y = 0.36;
     ped.castShadow = true;
@@ -1581,9 +1615,13 @@ export class CapitalTowerDefenseController {
     head.position.y = 0.88;
     const accent = kind === 'gatling' ? 0x38bdf8 : kind === 'cryo' ? 0x7dd3fc : 0xf97316;
     const headMat = new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      metalness: 0.76,
-      roughness: 0.3
+      color: 0x5c6b80,
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.036,
+      roughnessMap: armorTex.roughnessMap,
+      metalness: 0.78,
+      roughness: 0.36
     });
     const glowMat = new THREE.MeshBasicMaterial({ color: accent });
 

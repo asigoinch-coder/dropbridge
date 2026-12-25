@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import type { PlanetId } from './campaign';
 import type { AnimatedRig } from './assets';
 import { PLANET_ENEMY_PALETTES } from './assets';
+import {
+  getSciFiArmorTextures,
+  getTacticalFabricTextures,
+  getTechFrameTextures
+} from './textures';
 
 // Shared geometry cache so 25+ active enemies / marines stay lightweight at 60 FPS
 const sharedGeo = new Map<string, THREE.BufferGeometry>();
@@ -59,21 +64,36 @@ let marineMatsCache: {
 
 function getMarineMats() {
   if (marineMatsCache) return marineMatsCache;
+  const armorTex = getSciFiArmorTextures();
+  const frameTex = getTechFrameTextures();
+  const fabricTex = getTacticalFabricTextures();
   marineMatsCache = {
     cobalt: new THREE.MeshStandardMaterial({
-      color: 0x2d64bf,
-      roughness: 0.34,
-      metalness: 0.44
+      color: 0x3472dc,
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.028,
+      roughnessMap: armorTex.roughnessMap,
+      roughness: 0.44,
+      metalness: 0.54
     }),
     cobaltDark: new THREE.MeshStandardMaterial({
-      color: 0x1b3f82,
-      roughness: 0.38,
-      metalness: 0.5
+      color: 0x214a96,
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.028,
+      roughnessMap: armorTex.roughnessMap,
+      roughness: 0.46,
+      metalness: 0.56
     }),
     charcoal: new THREE.MeshStandardMaterial({
-      color: 0x151c27,
-      roughness: 0.58,
-      metalness: 0.35
+      color: 0x1b2433,
+      map: frameTex.map,
+      bumpMap: frameTex.bumpMap,
+      bumpScale: 0.024,
+      roughnessMap: frameTex.roughnessMap,
+      roughness: 0.62,
+      metalness: 0.42
     }),
     visor: new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
@@ -84,19 +104,25 @@ function getMarineMats() {
     }),
     visorCore: new THREE.MeshBasicMaterial({ color: 0x93f5ff }),
     pouch: new THREE.MeshStandardMaterial({
-      color: 0x85603e,
-      roughness: 0.82,
-      metalness: 0.08
+      color: 0x9a7048,
+      map: fabricTex.map,
+      bumpMap: fabricTex.bumpMap,
+      bumpScale: 0.032,
+      roughness: 0.84,
+      metalness: 0.06
     }),
     pouchDark: new THREE.MeshStandardMaterial({
-      color: 0x5c3f26,
-      roughness: 0.86,
+      color: 0x6b4a2e,
+      map: fabricTex.map,
+      bumpMap: fabricTex.bumpMap,
+      bumpScale: 0.032,
+      roughness: 0.88,
       metalness: 0.05
     }),
     buckle: new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
-      roughness: 0.3,
-      metalness: 0.78
+      roughness: 0.28,
+      metalness: 0.82
     })
   };
   return marineMatsCache;
@@ -376,21 +402,35 @@ function getSpiderMats(planetId: PlanetId): SpiderMats {
   if (cached) return cached;
   const pal = PLANET_ENEMY_PALETTES[planetId];
   const isValkar = planetId === 'valkar';
+  const armorTex = getSciFiArmorTextures();
+  const frameTex = getTechFrameTextures();
   const mats: SpiderMats = {
     carapace: new THREE.MeshStandardMaterial({
-      color: isValkar ? 0xa31c24 : pal.main,
-      roughness: 0.28,
-      metalness: 0.42
+      color: isValkar ? 0xb5202a : pal.main,
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.036,
+      roughnessMap: armorTex.roughnessMap,
+      roughness: 0.36,
+      metalness: 0.52
     }),
     carapaceDark: new THREE.MeshStandardMaterial({
-      color: isValkar ? 0x6b1116 : pal.orange,
-      roughness: 0.34,
-      metalness: 0.5
+      color: isValkar ? 0x7a141c : pal.orange,
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.036,
+      roughnessMap: armorTex.roughnessMap,
+      roughness: 0.4,
+      metalness: 0.56
     }),
     frame: new THREE.MeshStandardMaterial({
-      color: isValkar ? 0x262b34 : pal.bossDark,
-      roughness: 0.42,
-      metalness: 0.72
+      color: isValkar ? 0x2e3542 : pal.bossDark,
+      map: frameTex.map,
+      bumpMap: frameTex.bumpMap,
+      bumpScale: 0.03,
+      roughnessMap: frameTex.roughnessMap,
+      roughness: 0.46,
+      metalness: 0.78
     }),
     eye: new THREE.MeshStandardMaterial({
       color: pal.eye,
@@ -664,21 +704,35 @@ function getMechMats(planetId: PlanetId): MechMats {
   if (cached) return cached;
   const pal = PLANET_ENEMY_PALETTES[planetId];
   const isValkar = planetId === 'valkar';
+  const armorTex = getSciFiArmorTextures();
+  const frameTex = getTechFrameTextures();
   const mats: MechMats = {
     armor: new THREE.MeshStandardMaterial({
-      color: isValkar ? 0x3b424e : pal.bossMain2,
-      roughness: 0.34,
-      metalness: 0.62
-    }),
-    armorLight: new THREE.MeshStandardMaterial({
-      color: isValkar ? 0x566070 : pal.bossGrey,
-      roughness: 0.3,
+      color: isValkar ? 0x4a5364 : pal.bossMain2,
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.048,
+      roughnessMap: armorTex.roughnessMap,
+      roughness: 0.4,
       metalness: 0.68
     }),
-    frame: new THREE.MeshStandardMaterial({
-      color: isValkar ? 0x171b22 : pal.bossDark,
-      roughness: 0.45,
+    armorLight: new THREE.MeshStandardMaterial({
+      color: isValkar ? 0x69768a : pal.bossGrey,
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.048,
+      roughnessMap: armorTex.roughnessMap,
+      roughness: 0.36,
       metalness: 0.72
+    }),
+    frame: new THREE.MeshStandardMaterial({
+      color: isValkar ? 0x222833 : pal.bossDark,
+      map: frameTex.map,
+      bumpMap: frameTex.bumpMap,
+      bumpScale: 0.036,
+      roughnessMap: frameTex.roughnessMap,
+      roughness: 0.48,
+      metalness: 0.78
     }),
     glow: new THREE.MeshStandardMaterial({
       color: pal.eye,

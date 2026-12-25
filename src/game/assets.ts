@@ -7,6 +7,7 @@ import {
   createComicHeavyMechRig,
   createComicSpiderDroidRig
 } from './comicModels';
+import { getSciFiArmorTextures, getTechFrameTextures } from './textures';
 import type { WeaponKind } from './types';
 
 export interface CharacterTemplate {
@@ -101,6 +102,9 @@ function styleMaterials(
   accentColor = 0x38bdf8,
   _planetId: PlanetId = 'valkar'
 ): void {
+  const armorTex = getSciFiArmorTextures();
+  const frameTex = getTechFrameTextures();
+
   root.traverse((obj) => {
     if (obj.name === 'Sword') {
       obj.visible = false;
@@ -116,23 +120,37 @@ function styleMaterials(
 
       if (team === 'player') {
         if (name === 'main') {
-          mat.color.setHex(0x2856a8);
-          mat.roughness = 0.34;
-          mat.metalness = 0.46;
+          mat.color.setHex(0x3166c4);
+          mat.map = armorTex.map;
+          mat.bumpMap = armorTex.bumpMap;
+          mat.bumpScale = 0.025;
+          mat.roughnessMap = armorTex.roughnessMap ?? null;
+          mat.roughness = 0.42;
+          mat.metalness = 0.52;
         } else if (name === 'black' || name === 'material') {
-          mat.color.setHex(0x141b26);
+          mat.color.setHex(0x1b2434);
+          mat.map = frameTex.map;
+          mat.bumpMap = frameTex.bumpMap;
+          mat.bumpScale = 0.022;
+          mat.roughnessMap = frameTex.roughnessMap ?? null;
           mat.roughness = 0.62;
-          mat.metalness = 0.25;
+          mat.metalness = 0.34;
         } else if (name === 'accent' || name === 'blade_edge' || name === 'accent_dark') {
-          mat.color.setHex(0x1b3a73);
+          mat.color.setHex(0x21498f);
+          mat.map = armorTex.map;
+          mat.bumpMap = armorTex.bumpMap;
+          mat.bumpScale = 0.025;
           mat.emissive.setHex(0x000000);
           mat.emissiveIntensity = 0;
-          mat.roughness = 0.38;
-          mat.metalness = 0.48;
+          mat.roughness = 0.4;
+          mat.metalness = 0.52;
         }
       } else if (team === 'gun') {
         if (name === 'main') {
-          mat.color.setHex(0x1d2633);
+          mat.color.setHex(0x283344);
+          mat.bumpMap = frameTex.bumpMap;
+          mat.bumpScale = 0.02;
+          mat.roughnessMap = frameTex.roughnessMap ?? null;
           mat.emissive.setHex(0x000000);
           mat.emissiveIntensity = 0;
         } else if (name === 'accent' || name === 'light') {
@@ -140,8 +158,8 @@ function styleMaterials(
           mat.emissive.setHex(accentColor);
           mat.emissiveIntensity = 1.4;
         }
-        mat.roughness = 0.3;
-        mat.metalness = 0.72;
+        mat.roughness = 0.36;
+        mat.metalness = 0.78;
       }
       return mat;
     });

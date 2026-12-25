@@ -4,6 +4,7 @@ import type { PlanetId } from './campaign';
 export interface TexturePair {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  roughnessMap?: THREE.CanvasTexture;
   emissiveMap?: THREE.CanvasTexture;
 }
 
@@ -1396,4 +1397,437 @@ export function getBiomeCourtyardTextures(planetId: PlanetId): TexturePair {
   const pair: TexturePair = { map, bumpMap };
   cachedBiomeCourtyards.set(planetId, pair);
   return pair;
+}
+
+// =========================================================================
+// Reusable Neutral-Luminance Procedural PBR Kits (Characters, Bosses, Structures)
+// =========================================================================
+
+let cachedSciFiArmor: TexturePair | null = null;
+/** Brushed neutral sci-fi armor plating with beveled panel seams, hex rivets & micro battle scratches. */
+export function getSciFiArmorTextures(): TexturePair {
+  if (cachedSciFiArmor) return cachedSciFiArmor;
+  const size = 512;
+  const diff = document.createElement('canvas');
+  diff.width = size;
+  diff.height = size;
+  const dctx = diff.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bctx = bump.getContext('2d')!;
+
+  const rough = document.createElement('canvas');
+  rough.width = size;
+  rough.height = size;
+  const rctx = rough.getContext('2d')!;
+
+  // Bright neutral alloy base so material .color tints cleanly without darkening
+  dctx.fillStyle = '#dfe4ec';
+  dctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#9a9a9a';
+  bctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#707070'; // glossy painted metal base
+  rctx.fillRect(0, 0, size, size);
+
+  const rand = seededNoise(3301);
+
+  // Subtle directional brushed metal grain
+  for (let i = 0; i < 650; i++) {
+    const y = rand() * size;
+    const x = rand() * size;
+    const w = 24 + rand() * 88;
+    const light = rand() > 0.5;
+    dctx.fillStyle = light ? 'rgba(255,255,255,0.08)' : 'rgba(60,72,92,0.07)';
+    dctx.fillRect(x, y, w, 1.5);
+    rctx.fillStyle = light ? 'rgba(85,85,85,0.22)' : 'rgba(135,135,135,0.22)';
+    rctx.fillRect(x, y, w, 1.5);
+  }
+
+  // Asymmetric sci-fi armor panels with slight tonal variance & beveled highlight edges
+  const panels: Array<[number, number, number, number]> = [
+    [0, 0, 256, 256],
+    [256, 0, 256, 160],
+    [256, 160, 128, 352],
+    [384, 160, 128, 192],
+    [384, 352, 128, 160],
+    [0, 256, 160, 256],
+    [160, 256, 96, 256]
+  ];
+  for (const [px, py, pw, ph] of panels) {
+    const delta = (rand() - 0.5) * 18;
+    dctx.fillStyle = delta >= 0 ? `rgba(255,255,255,${(delta / 255).toFixed(3)})` : `rgba(20,30,45,${(-delta / 255).toFixed(3)})`;
+    dctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+
+    // Recessed panel seam
+    dctx.strokeStyle = 'rgba(42, 52, 68, 0.52)';
+    dctx.lineWidth = 3.5;
+    dctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+
+    bctx.strokeStyle = '#282828';
+    bctx.lineWidth = 4;
+    bctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+
+    rctx.strokeStyle = '#e0e0e0';
+    rctx.lineWidth = 5;
+    rctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+
+    // Specular bevel edge highlight
+    dctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    dctx.lineWidth = 1.5;
+    dctx.beginPath();
+    dctx.moveTo(px + 4, py + ph - 5);
+    dctx.lineTo(px + 4, py + 4);
+    dctx.lineTo(px + pw - 5, py + 4);
+    dctx.stroke();
+
+    // Corner hex rivets
+    const inset = 14;
+    const rivets: Array<[number, number]> = [
+      [px + inset, py + inset],
+      [px + pw - inset, py + inset],
+      [px + inset, py + ph - inset],
+      [px + pw - inset, py + ph - inset]
+    ];
+    for (const [rx, ry] of rivets) {
+      dctx.fillStyle = 'rgba(55, 65, 82, 0.65)';
+      dctx.beginPath();
+      dctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
+      dctx.fill();
+      dctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      dctx.beginPath();
+      dctx.arc(rx - 0.8, ry - 0.8, 2.2, 0, Math.PI * 2);
+      dctx.fill();
+      bctx.fillStyle = '#e8e8e8';
+      bctx.beginPath();
+      bctx.arc(rx, ry, 3.8, 0, Math.PI * 2);
+      bctx.fill();
+      rctx.fillStyle = '#484848';
+      rctx.beginPath();
+      rctx.arc(rx, ry, 3.8, 0, Math.PI * 2);
+      rctx.fill();
+    }
+  }
+
+  // Subtle combat edge wear & fine scratches
+  for (let i = 0; i < 120; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 8 + rand() * 26;
+    const ang = (rand() - 0.5) * 1.4;
+    dctx.strokeStyle = rand() > 0.4 ? 'rgba(255,255,255,0.28)' : 'rgba(52,62,78,0.2)';
+    dctx.lineWidth = 1.1;
+    dctx.beginPath();
+    dctx.moveTo(x, y);
+    dctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    dctx.stroke();
+    rctx.strokeStyle = '#c8c8c8';
+    rctx.lineWidth = 1.2;
+    rctx.beginPath();
+    rctx.moveTo(x, y);
+    rctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    rctx.stroke();
+  }
+
+  cachedSciFiArmor = {
+    map: configureWorldTexture(new THREE.CanvasTexture(diff), 1, 1, true),
+    bumpMap: configureWorldTexture(new THREE.CanvasTexture(bump), 1, 1, false),
+    roughnessMap: configureWorldTexture(new THREE.CanvasTexture(rough), 1, 1, false)
+  };
+  return cachedSciFiArmor;
+}
+
+let cachedTechFrame: TexturePair | null = null;
+/** Industrial ribbed titanium/carbon chassis texture for joints, undersuits, guns, and turret mounts. */
+export function getTechFrameTextures(): TexturePair {
+  if (cachedTechFrame) return cachedTechFrame;
+  const size = 512;
+  const diff = document.createElement('canvas');
+  diff.width = size;
+  diff.height = size;
+  const dctx = diff.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bctx = bump.getContext('2d')!;
+
+  const rough = document.createElement('canvas');
+  rough.width = size;
+  rough.height = size;
+  const rctx = rough.getContext('2d')!;
+
+  dctx.fillStyle = '#c4cbd6';
+  dctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#787878';
+  bctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#909090';
+  rctx.fillRect(0, 0, size, size);
+
+  // Diagonal carbon-ribbed industrial weave
+  const step = 32;
+  for (let y = 0; y < size; y += step) {
+    for (let x = 0; x < size; x += step) {
+      const alt = ((x + y) / step) % 2 === 0;
+      dctx.fillStyle = alt ? 'rgba(255,255,255,0.09)' : 'rgba(20,26,38,0.12)';
+      dctx.fillRect(x, y, step, step);
+      bctx.fillStyle = alt ? '#969696' : '#5c5c5c';
+      bctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+      rctx.fillStyle = alt ? '#787878' : '#b8b8b8';
+      rctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+    }
+  }
+
+  // Horizontal mechanical louver cooling vents
+  for (let row = 0; row < 2; row++) {
+    const vy = 96 + row * 256;
+    for (let s = 0; s < 5; s++) {
+      dctx.fillStyle = 'rgba(18, 24, 34, 0.48)';
+      dctx.fillRect(48, vy + s * 14, size - 96, 6);
+      dctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      dctx.fillRect(48, vy + s * 14 + 6, size - 96, 2);
+      bctx.fillStyle = '#222222';
+      bctx.fillRect(48, vy + s * 14, size - 96, 6);
+    }
+  }
+
+  // Bold structural seam cross
+  dctx.strokeStyle = 'rgba(20, 26, 38, 0.5)';
+  dctx.lineWidth = 4;
+  bctx.strokeStyle = '#202020';
+  bctx.lineWidth = 5;
+  for (const p of [0, size * 0.5]) {
+    dctx.beginPath();
+    dctx.moveTo(0, p);
+    dctx.lineTo(size, p);
+    dctx.moveTo(p, 0);
+    dctx.lineTo(p, size);
+    dctx.stroke();
+    bctx.beginPath();
+    bctx.moveTo(0, p);
+    bctx.lineTo(size, p);
+    bctx.moveTo(p, 0);
+    bctx.lineTo(p, size);
+    bctx.stroke();
+  }
+
+  cachedTechFrame = {
+    map: configureWorldTexture(new THREE.CanvasTexture(diff), 1, 1, true),
+    bumpMap: configureWorldTexture(new THREE.CanvasTexture(bump), 1, 1, false),
+    roughnessMap: configureWorldTexture(new THREE.CanvasTexture(rough), 1, 1, false)
+  };
+  return cachedTechFrame;
+}
+
+let cachedTacticalFabric: TexturePair | null = null;
+/** Woven ballistic nylon / stitched leather texture for marine pouches & webbing. */
+export function getTacticalFabricTextures(): TexturePair {
+  if (cachedTacticalFabric) return cachedTacticalFabric;
+  const size = 256;
+  const diff = document.createElement('canvas');
+  diff.width = size;
+  diff.height = size;
+  const dctx = diff.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bctx = bump.getContext('2d')!;
+
+  dctx.fillStyle = '#dcd4c8';
+  dctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  // Fine cross-hatch ballistic nylon weave
+  for (let y = 0; y < size; y += 6) {
+    dctx.fillStyle = y % 12 === 0 ? 'rgba(60,42,24,0.12)' : 'rgba(255,250,240,0.12)';
+    dctx.fillRect(0, y, size, 3);
+    bctx.fillStyle = y % 12 === 0 ? '#606060' : '#a4a4a4';
+    bctx.fillRect(0, y, size, 3);
+  }
+  for (let x = 0; x < size; x += 6) {
+    dctx.fillStyle = x % 12 === 0 ? 'rgba(60,42,24,0.09)' : 'rgba(255,250,240,0.09)';
+    dctx.fillRect(x, 0, 3, size);
+  }
+
+  // Reinforced border stitch seams
+  dctx.save();
+  dctx.strokeStyle = 'rgba(255, 245, 224, 0.55)';
+  dctx.lineWidth = 2.5;
+  dctx.setLineDash([8, 6]);
+  dctx.strokeRect(14, 14, size - 28, size - 28);
+  dctx.restore();
+
+  cachedTacticalFabric = {
+    map: configureWorldTexture(new THREE.CanvasTexture(diff), 1, 1, true),
+    bumpMap: configureWorldTexture(new THREE.CanvasTexture(bump), 1, 1, false)
+  };
+  return cachedTacticalFabric;
+}
+
+let cachedBunkerConcrete: TexturePair | null = null;
+/** Precast reinforced military concrete with formwork tie-holes, grime streaks & expansion joints. */
+export function getBunkerConcreteTextures(): TexturePair {
+  if (cachedBunkerConcrete) return cachedBunkerConcrete;
+  const size = 512;
+  const diff = document.createElement('canvas');
+  diff.width = size;
+  diff.height = size;
+  const dctx = diff.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bctx = bump.getContext('2d')!;
+
+  const rough = document.createElement('canvas');
+  rough.width = size;
+  rough.height = size;
+  const rctx = rough.getContext('2d')!;
+
+  dctx.fillStyle = '#cfd4dc';
+  dctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#888888';
+  bctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#d8d8d8';
+  rctx.fillRect(0, 0, size, size);
+
+  const rand = seededNoise(6011);
+
+  // Gritty concrete aggregate speckles
+  for (let i = 0; i < 6500; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 1 + rand() * 2.8;
+    const light = rand() > 0.5;
+    dctx.fillStyle = light ? 'rgba(255,255,255,0.11)' : 'rgba(40,46,56,0.12)';
+    dctx.fillRect(x, y, s, s);
+    bctx.fillStyle = light ? 'rgba(210,210,210,0.28)' : 'rgba(55,55,55,0.28)';
+    bctx.fillRect(x, y, s, s);
+  }
+
+  // Subtle vertical weathered rain/grime streaks
+  for (let i = 0; i < 28; i++) {
+    const x = rand() * size;
+    const w = 6 + rand() * 18;
+    const g = dctx.createLinearGradient(0, 0, 0, size * (0.4 + rand() * 0.5));
+    g.addColorStop(0, 'rgba(30, 36, 44, 0.22)');
+    g.addColorStop(1, 'rgba(30, 36, 44, 0)');
+    dctx.fillStyle = g;
+    dctx.fillRect(x, 0, w, size);
+  }
+
+  // Precast slab joints + formwork tie holes
+  const slab = 256;
+  for (let gy = 0; gy < 2; gy++) {
+    for (let gx = 0; gx < 2; gx++) {
+      const px = gx * slab;
+      const py = gy * slab;
+      dctx.strokeStyle = 'rgba(25, 30, 38, 0.58)';
+      dctx.lineWidth = 4;
+      dctx.strokeRect(px + 2, py + 2, slab - 4, slab - 4);
+      bctx.strokeStyle = '#242424';
+      bctx.lineWidth = 6;
+      bctx.strokeRect(px + 2, py + 2, slab - 4, slab - 4);
+
+      for (const [hx, hy] of [
+        [px + 34, py + 34],
+        [px + slab - 34, py + 34],
+        [px + 34, py + slab - 34],
+        [px + slab - 34, py + slab - 34]
+      ]) {
+        dctx.fillStyle = 'rgba(28, 32, 40, 0.6)';
+        dctx.beginPath();
+        dctx.arc(hx, hy, 5, 0, Math.PI * 2);
+        dctx.fill();
+        bctx.fillStyle = '#181818';
+        bctx.beginPath();
+        bctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
+        bctx.fill();
+      }
+    }
+  }
+
+  cachedBunkerConcrete = {
+    map: configureWorldTexture(new THREE.CanvasTexture(diff), 1, 1, true),
+    bumpMap: configureWorldTexture(new THREE.CanvasTexture(bump), 1, 1, false),
+    roughnessMap: configureWorldTexture(new THREE.CanvasTexture(rough), 1, 1, false)
+  };
+  return cachedBunkerConcrete;
+}
+
+let cachedCityFacade: TexturePair | null = null;
+/** Armored sci-fi skyscraper facade with mullions & white-on-black emissive window strips (tinted per planet). */
+export function getCityFacadeTextures(): TexturePair {
+  if (cachedCityFacade) return cachedCityFacade;
+  const size = 512;
+  const diff = document.createElement('canvas');
+  diff.width = size;
+  diff.height = size;
+  const dctx = diff.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bctx = bump.getContext('2d')!;
+
+  const emissive = document.createElement('canvas');
+  emissive.width = size;
+  emissive.height = size;
+  const ectx = emissive.getContext('2d')!;
+
+  dctx.fillStyle = '#9ea8b8';
+  dctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, size, size);
+
+  const rand = seededNoise(9941);
+
+  // Armored floor bands + structural vertical mullions
+  const rows = 16;
+  const cols = 8;
+  const rw = size / cols;
+  const rh = size / rows;
+  for (let r = 0; r < rows; r++) {
+    const py = r * rh;
+    // Heavy metallic floor spandrel
+    dctx.fillStyle = 'rgba(20, 26, 38, 0.42)';
+    dctx.fillRect(0, py, size, 9);
+    bctx.fillStyle = '#b4b4b4';
+    bctx.fillRect(0, py, size, 9);
+
+    for (let c = 0; c < cols; c++) {
+      const px = c * rw;
+      const lit = rand() > 0.46;
+      const bright = 0.55 + rand() * 0.45;
+      // Recessed window bay
+      dctx.fillStyle = lit ? '#e2e8f0' : 'rgba(15, 22, 34, 0.72)';
+      dctx.fillRect(px + 6, py + 12, rw - 12, rh - 16);
+      bctx.fillStyle = '#363636';
+      bctx.fillRect(px + 6, py + 12, rw - 12, rh - 16);
+      if (lit) {
+        const v = Math.round(bright * 255);
+        ectx.fillStyle = `rgb(${v},${v},${v})`;
+        ectx.fillRect(px + 8, py + 14, rw - 16, rh - 20);
+      }
+    }
+  }
+
+  for (let c = 0; c <= cols; c++) {
+    dctx.fillStyle = 'rgba(18, 22, 32, 0.65)';
+    dctx.fillRect(c * rw - 2, 0, 4, size);
+    bctx.fillStyle = '#d0d0d0';
+    bctx.fillRect(c * rw - 2, 0, 4, size);
+  }
+
+  cachedCityFacade = {
+    map: configureWorldTexture(new THREE.CanvasTexture(diff), 1, 2, true),
+    bumpMap: configureWorldTexture(new THREE.CanvasTexture(bump), 1, 2, false),
+    emissiveMap: configureWorldTexture(new THREE.CanvasTexture(emissive), 1, 2, true)
+  };
+  return cachedCityFacade;
 }
