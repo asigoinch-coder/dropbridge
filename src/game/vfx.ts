@@ -56,12 +56,14 @@ export class VfxManager {
 
   private particleGeo = new THREE.BoxGeometry(0.22, 0.16, 0.28);
   private burstMaterials = new Map<number, THREE.MeshStandardMaterial>();
+  public headless = false;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
   }
 
   public spawnMuzzleFlash(x: number, y: number, z: number, color: number): void {
+    if (this.headless) return;
     const mat = new THREE.SpriteMaterial({
       map: getGlowSpriteTexture(),
       color,
@@ -77,6 +79,7 @@ export class VfxManager {
   }
 
   public spawnImpactRing(x: number, y: number, z: number, color = 0xbae6fd, scale = 1.6): void {
+    if (this.headless) return;
     const mat = new THREE.SpriteMaterial({
       map: getImpactRingTexture(),
       color,
@@ -98,6 +101,7 @@ export class VfxManager {
   }
 
   public spawnBurst(x: number, y: number, z: number, color: number, count: number): void {
+    if (this.headless) return;
     let mat = this.burstMaterials.get(color);
     if (!mat) {
       mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
@@ -123,6 +127,7 @@ export class VfxManager {
   }
 
   public spawnPopup(x: number, y: number, z: number, text: string, color = '#ffffff'): void {
+    if (this.headless) return;
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 96;
@@ -155,6 +160,10 @@ export class VfxManager {
   }
 
   public spawnTumble(group: THREE.Group, baseScale = 1): void {
+    if (this.headless) {
+      group.removeFromParent();
+      return;
+    }
     this.tumbles.push({
       group,
       vx: (Math.random() - 0.5) * 5.5,

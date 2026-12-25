@@ -969,11 +969,11 @@ export class PlanetLandingController {
     if (this.stage === 'wilderness') {
       if (descentT < 1) {
         this.desiredCamPos.set(
-          THREE.MathUtils.lerp(1.6, 1.1, ease),
-          THREE.MathUtils.lerp(9.6, 6.2, ease),
-          THREE.MathUtils.lerp(17.6, 12.8, ease)
+          THREE.MathUtils.lerp(2.0, 1.3, ease),
+          THREE.MathUtils.lerp(8.4, 6.0, ease),
+          THREE.MathUtils.lerp(20.5, 13.8, ease)
         );
-        this.desiredCamLook.set(0, THREE.MathUtils.lerp(1.8, 1.1, ease), this.lzZ - 3.5);
+        this.desiredCamLook.set(0, THREE.MathUtils.lerp(3.4, 1.3, ease), this.lzZ - 2.2);
       } else {
         const postT = this.elapsed - TOUCHDOWN_SEC;
         const disembarkDur = DISEMBARK_END_SEC - TOUCHDOWN_SEC;
@@ -1010,14 +1010,14 @@ export class PlanetLandingController {
 
         // Glide smoothly into exact RUNNER_CAM_POS / RUNNER_CAM_LOOK for invisible handoff
         this.desiredCamPos.set(
-          THREE.MathUtils.lerp(1.1, RUNNER_CAM_POS.x, p3),
-          THREE.MathUtils.lerp(6.2, RUNNER_CAM_POS.y, p3),
-          THREE.MathUtils.lerp(12.8, RUNNER_CAM_POS.z, p3)
+          THREE.MathUtils.lerp(1.3, RUNNER_CAM_POS.x, p3),
+          THREE.MathUtils.lerp(6.0, RUNNER_CAM_POS.y, p3),
+          THREE.MathUtils.lerp(13.8, RUNNER_CAM_POS.z, p3)
         );
         this.desiredCamLook.set(
           THREE.MathUtils.lerp(0, RUNNER_CAM_LOOK.x, p3),
-          THREE.MathUtils.lerp(1.1, RUNNER_CAM_LOOK.y, p3),
-          THREE.MathUtils.lerp(this.lzZ - 3.5, RUNNER_CAM_LOOK.z, p3)
+          THREE.MathUtils.lerp(1.3, RUNNER_CAM_LOOK.y, p3),
+          THREE.MathUtils.lerp(this.lzZ - 2.2, RUNNER_CAM_LOOK.z, p3)
         );
       }
     } else {

@@ -194,6 +194,7 @@ interface ActiveTrap {
   damage: number;
   visual: TrapVisual;
   triggered: boolean;
+  hitCooldown: number;
 }
 
 interface SiegeBolt {
@@ -390,8 +391,10 @@ export class LastBridgeEngine {
   private tdStartedZoneId: string | null = null;
   private pendingSpaceTargetIdx = 0;
   private qaCampaign = false;
+  private qaNoAds = false;
   private qaFinished = false;
   private qaMatchGameSec = 0;
+  private qaPassiveCarry = 0;
   private qaLastRenderMs = 0;
   private qaTimerId: number | null = null;
   private qaStats = {
@@ -404,6 +407,8 @@ export class LastBridgeEngine {
     maxConsecutiveLosses: 0,
     adsUsed: 0,
     stalls: 0,
+    totalGameSec: 0,
+    passiveCoinsCollected: 0,
     walls: [] as Array<{
       planet: string;
       zone: number;
@@ -419,7 +424,8 @@ export class LastBridgeEngine {
       losses: 0,
       defensesWon: 0,
       defensesLost: 0,
-      adsUsed: 0
+      adsUsed: 0,
+      gameSec: 0
     }))
   };
   private autoplayThinkTimer = 0;
@@ -569,6 +575,7 @@ export class LastBridgeEngine {
     this.campaign = loadCampaign();
     const params = new URLSearchParams(window.location.search);
     this.qaCampaign = this.isDevMode && params.get('qaCampaign') === '1';
+    this.qaNoAds = this.isDevMode && params.get('qaNoAds') === '1';
     this.previewGalaxy = params.get('previewGalaxy') === '1';
     const rawTd = params.get('previewTd');
     const tdPlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawTd);
@@ -681,6 +688,7 @@ export class LastBridgeEngine {
     this.env = createEnvironment(this.scene, this.renderer);
     this.env.applyBiome(this.getCurrentPlanet().biome);
     this.vfx = new VfxManager(this.scene);
+    this.vfx.headless = this.qaCampaign;
 
     this.capitalTd = new CapitalTowerDefenseController(this.scene, this.vfx, this.sound, {
       onVictory: (bonusCoins, scoreEarned) => {
@@ -880,7 +888,7 @@ export class LastBridgeEngine {
   }
 
   private getCityClearBaseCoins(): number {
-    return Math.round(12 + this.getGlobalCityNumber() * 5.5 + this.campaign.selectedPlanetIndex * 18);
+    return Math.round(16 + this.getGlobalCityNumber() * 7.2 + this.campaign.selectedPlanetIndex * 28);
   }
 
   private getPlanetEnemyColor(): number {
@@ -1208,6 +1216,13 @@ export class LastBridgeEngine {
     const spreadMargin = Math.min(1.4, Math.sqrt(Math.max(0, this.squadCount - 1)) * 0.22);
     const limit = Math.max(1.5, ROAD_LIMIT_X - spreadMargin);
     return Math.max(-limit, Math.min(limit, x));
+  }
+
+  private clearActiveProjectiles(): void {
+    for (const b of this.bullets) this.scene.remove(b.group);
+    for (const sb of this.siegeBolts) this.scene.remove(sb.group);
+    this.bullets = [];
+    this.siegeBolts = [];
   }
 
   private clearEntities(): void {
@@ -2934,7 +2949,8 @@ export class LastBridgeEngine {
             phase: t.kind === 'lavaVent' ? idx * Math.PI : Math.random() * Math.PI * 2,
             damage: t.damage,
             visual,
-            triggered: false
+            triggered: false,
+            hitCooldown: 0
           });
         });
       }
@@ -3443,7 +3459,7 @@ export class LastBridgeEngine {
       rig.setWeapon(this.weapon === 'moto' ? 'rifle' : this.weapon);
     }
 
-    const hpMult = 1 + this.meta.startSquadLevel * 0.054 + this.meta.damageLevel * 0.034;
+    const hpMult = 1 + this.meta.startSquadLevel * 0.068 + this.meta.damageLevel * 0.042;
     const scaledHp = Math.round(cfg.hp * hpMult);
     const damageMult = getEffectiveDamageMult(this.meta);
     const rateMult = getEffectiveFireRateMult(this.meta);
@@ -3478,8 +3494,8 @@ export class LastBridgeEngine {
     const zone = this.getCurrentRegion();
     const g = this.getGlobalCityNumber();
     const pIdx = this.campaign.selectedPlanetIndex;
-    const hpScale = 1 + (g - 1) * 0.036 + (zone.level - 1) * 0.16 + pIdx * 0.22;
-    const dmgScale = 1 + (g - 1) * 0.02 + (zone.level - 1) * 0.085 + pIdx * 0.12;
+    const hpScale = 1 + (g - 1) * 0.028 + (zone.level - 1) * 0.12 + pIdx * 0.18;
+    const dmgScale = 1 + (g - 1) * 0.015 + (zone.level - 1) * 0.065 + pIdx * 0.09;
     const isMech = kind === 'mech';
     const rig = instantiateAnimatedRig(
       isMech ? this.assets.boss : this.assets.droid,
@@ -3818,8 +3834,8 @@ export class LastBridgeEngine {
       vx: (dx / len) * speed,
       vy: (dy / len) * speed,
       vz: (dz / len) * speed,
-      damage: 34 + Math.round(this.getGlobalCityNumber() * 0.65),
-      splashRadius: 2.3,
+      damage: 26 + Math.round(this.getGlobalCityNumber() * 0.45),
+      splashRadius: 1.85,
       side: 'enemy',
       color: 0xf97316,
       life: 2.2
@@ -3843,7 +3859,7 @@ export class LastBridgeEngine {
     if (!isDefense && city.isCitadel) {
       this.citadelCannonTimer -= dt;
       if (this.citadelCannonTimer <= 0) {
-        this.citadelCannonTimer = Math.max(2.1, 2.75 - this.getCurrentRegion().level * 0.13);
+        this.citadelCannonTimer = Math.max(2.6, 3.2 - this.getCurrentRegion().level * 0.12);
         this.fireCitadelCannon();
       }
     }
@@ -3988,6 +4004,7 @@ export class LastBridgeEngine {
 
     for (let i = this.siegeBolts.length - 1; i >= 0; i--) {
       const b = this.siegeBolts[i];
+      if (!b) break;
       b.life -= dt;
       b.group.position.x += b.vx * dt;
       if (b.vy) b.group.position.y = Math.max(0.8, b.group.position.y + b.vy * dt);
@@ -4067,6 +4084,7 @@ export class LastBridgeEngine {
             this.beginCapitalBreachTransition();
           } else {
             this.triggerVictory();
+            break;
           }
         }
       }
@@ -4081,6 +4099,7 @@ export class LastBridgeEngine {
         remove = true;
         if (this.vanguardHp <= 0) {
           this.triggerGameOver();
+          break;
         }
       }
 
@@ -4325,6 +4344,9 @@ export class LastBridgeEngine {
     const wasCapitalTd = this.status === 'capital_td';
     this.status = 'victory';
     this.lastOutcomeKind = 'defense_win';
+    this.clearActiveProjectiles();
+    this.toastText = null;
+    this.toastTimer = 0;
 
     const targetId = this.defenseZoneId ?? this.campaign.underAttackZoneId;
     if (targetId && !this.campaign.defendedZones.includes(targetId)) {
@@ -4426,6 +4448,9 @@ export class LastBridgeEngine {
   private triggerVictory(): void {
     if (this.status !== 'playing' && this.status !== 'boss' && this.status !== 'siege') return;
     this.status = 'victory';
+    this.clearActiveProjectiles();
+    this.toastText = null;
+    this.toastTimer = 0;
 
     const zone = this.getCurrentRegion();
     const city = this.getCurrentCity();
@@ -4499,6 +4524,12 @@ export class LastBridgeEngine {
     ) {
       return;
     }
+    this.clearActiveProjectiles();
+    this.toastText = null;
+    this.toastTimer = 0;
+    if (this.activeTutorial === 'runner_controls' || this.activeTutorial === 'siege_basics') {
+      this.activeTutorial = null;
+    }
     let salvageRatio = 0.25;
     if (this.inCapitalGauntlet) {
       this.inCapitalGauntlet = false;
@@ -4566,6 +4597,7 @@ export class LastBridgeEngine {
   private updateBullets(dt: number): void {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
+      if (!b) break;
       b.life -= dt;
       b.group.position.x += b.vx * dt;
       b.group.position.z += b.vz * dt;
@@ -4674,6 +4706,7 @@ export class LastBridgeEngine {
           }
           if (this.status === 'boss' && !removeBullet) {
             if (this.bossController.handleBulletHit(bx, bz, b.damage, b.hitIds)) {
+              if (this.bullets[i] !== b) break;
               b.pierceLeft--;
               if (b.pierceLeft <= 0) {
                 removeBullet = true;
@@ -4839,6 +4872,7 @@ export class LastBridgeEngine {
     for (let i = this.traps.length - 1; i >= 0; i--) {
       const tr = this.traps[i];
       tr.z += scrollDelta;
+      if (tr.hitCooldown > 0) tr.hitCooldown -= dt;
       tr.visual.update(dt);
 
       if (tr.kind !== 'spinningLaser' && tr.kind !== 'swingingAxe' && tr.speedX > 0 && tr.rangeX > 0) {
@@ -4889,7 +4923,7 @@ export class LastBridgeEngine {
         tr.phase += dt * 2.2;
         const erupting = Math.sin(tr.phase) > -0.05;
         tr.visual.setActive?.(erupting);
-        if (erupting) {
+        if (erupting && tr.hitCooldown <= 0) {
           const hitRadius = tr.width * 0.44 + 0.18;
           const victims = this.findHitSoldiers(
             (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < hitRadius
@@ -4898,40 +4932,47 @@ export class LastBridgeEngine {
             const toast = tr.triggered ? undefined : '🌋 ¡GÉISER DE MAGMA!';
             if (!tr.triggered) this.recordTrapHit('lavaVent');
             tr.triggered = true;
+            tr.hitCooldown = 0.45;
             this.vfx.spawnBurst(tr.x, 0.8, tr.z, 0xf97316, 18);
             this.killSpecificSoldiers(victims, 0xf97316, toast);
           }
         }
       } else if (tr.kind === 'lavaPit') {
-        const hitHalfW = tr.width * 0.45 + 0.14;
-        const victims = this.findHitSoldiers(
-          (mx, mz) => Math.abs(mz - tr.z) < 0.86 && Math.abs(mx - tr.x) < hitHalfW
-        );
-        if (victims.length > 0) {
-          const toast = tr.triggered ? undefined : '🌋 ¡FOSA DE LAVA!';
-          if (!tr.triggered) this.recordTrapHit('lavaPit');
-          tr.triggered = true;
-          this.vfx.spawnBurst(tr.x, 0.45, tr.z, 0xf97316, 16);
-          this.killSpecificSoldiers(victims, 0xf97316, toast);
+        if (tr.hitCooldown <= 0) {
+          const hitHalfW = tr.width * 0.45 + 0.14;
+          const victims = this.findHitSoldiers(
+            (mx, mz) => Math.abs(mz - tr.z) < 0.86 && Math.abs(mx - tr.x) < hitHalfW
+          );
+          if (victims.length > 0) {
+            const toast = tr.triggered ? undefined : '🌋 ¡FOSA DE LAVA!';
+            if (!tr.triggered) this.recordTrapHit('lavaPit');
+            tr.triggered = true;
+            tr.hitCooldown = 0.45;
+            this.vfx.spawnBurst(tr.x, 0.45, tr.z, 0xf97316, 16);
+            this.killSpecificSoldiers(victims, 0xf97316, toast);
+          }
         }
       } else if (tr.kind === 'spinningLaser') {
         tr.phase += dt * (tr.speedX || 2.0);
         tr.visual.setPhase?.(tr.phase);
-        const cosA = Math.cos(tr.phase);
-        const sinA = Math.sin(tr.phase);
-        const halfLen = tr.width * 0.5 + 0.16;
-        const victims = this.findHitSoldiers((mx, mz) => {
-          const dx = mx - tr.x;
-          const dz = mz - tr.z;
-          const proj = dx * cosA - dz * sinA;
-          const perp = Math.abs(dx * sinA + dz * cosA);
-          return (Math.abs(proj) <= halfLen && perp <= 0.34) || Math.hypot(dx, dz) < 0.52;
-        });
-        if (victims.length > 0) {
-          const toast = tr.triggered ? undefined : '⚡ ¡LÁSER ROTATIVO!';
-          if (!tr.triggered) this.recordTrapHit('spinningLaser');
-          tr.triggered = true;
-          this.killSpecificSoldiers(victims, 0xe879f9, toast);
+        if (tr.hitCooldown <= 0) {
+          const cosA = Math.cos(tr.phase);
+          const sinA = Math.sin(tr.phase);
+          const halfLen = tr.width * 0.5 + 0.16;
+          const victims = this.findHitSoldiers((mx, mz) => {
+            const dx = mx - tr.x;
+            const dz = mz - tr.z;
+            const proj = dx * cosA - dz * sinA;
+            const perp = Math.abs(dx * sinA + dz * cosA);
+            return (Math.abs(proj) <= halfLen && perp <= 0.34) || Math.hypot(dx, dz) < 0.52;
+          });
+          if (victims.length > 0) {
+            const toast = tr.triggered ? undefined : '⚡ ¡LÁSER ROTATIVO!';
+            if (!tr.triggered) this.recordTrapHit('spinningLaser');
+            tr.triggered = true;
+            tr.hitCooldown = 0.45;
+            this.killSpecificSoldiers(victims, 0xe879f9, toast);
+          }
         }
       } else if (tr.kind === 'swingingAxe') {
         tr.phase += dt * (tr.speedX || 2.5);
@@ -4939,7 +4980,7 @@ export class LastBridgeEngine {
         tr.visual.setPhase?.(swingAngle);
         const bladeX = tr.x + Math.sin(swingAngle) * 3.55;
         const bladeY = 4.35 - Math.cos(swingAngle) * 3.55;
-        if (bladeY < 2.25) {
+        if (bladeY < 2.25 && tr.hitCooldown <= 0) {
           const victims = this.findHitSoldiers(
             (mx, mz) => Math.abs(mz - tr.z) < 0.54 && Math.abs(mx - bladeX) < 0.92
           );
@@ -4947,38 +4988,46 @@ export class LastBridgeEngine {
             const toast = tr.triggered ? undefined : '🪓 ¡HACHA GLACIAL!';
             if (!tr.triggered) this.recordTrapHit('swingingAxe');
             tr.triggered = true;
+            tr.hitCooldown = 0.45;
             this.vfx.spawnBurst(bladeX, 0.85, tr.z, 0x38bdf8, 16);
             this.killSpecificSoldiers(victims, 0x38bdf8, toast);
           }
         }
       } else if (tr.kind === 'plasmaArc') {
-        const hitHalfW = tr.width * 0.5 + 0.22;
-        const victims = this.findHitSoldiers(
-          (mx, mz) => Math.abs(mz - tr.z) < 0.44 && Math.abs(mx - tr.x) < hitHalfW
-        );
-        if (victims.length > 0) {
-          const toast = tr.triggered ? undefined : '⚡ ¡ARCO DE PLASMA!';
-          if (!tr.triggered) this.recordTrapHit('plasmaArc');
-          tr.triggered = true;
-          this.killSpecificSoldiers(victims, 0xe879f9, toast);
+        if (tr.hitCooldown <= 0) {
+          const hitHalfW = tr.width * 0.5 + 0.22;
+          const victims = this.findHitSoldiers(
+            (mx, mz) => Math.abs(mz - tr.z) < 0.44 && Math.abs(mx - tr.x) < hitHalfW
+          );
+          if (victims.length > 0) {
+            const toast = tr.triggered ? undefined : '⚡ ¡ARCO DE PLASMA!';
+            if (!tr.triggered) this.recordTrapHit('plasmaArc');
+            tr.triggered = true;
+            tr.hitCooldown = 0.45;
+            this.killSpecificSoldiers(victims, 0xe879f9, toast);
+          }
         }
       } else if (tr.kind === 'laserBar') {
-        const hitHalfW = tr.width * 0.5 + 0.22;
-        const victims = this.findHitSoldiers(
-          (mx, mz) => Math.abs(mz - tr.z) < 0.42 && Math.abs(mx - tr.x) < hitHalfW
-        );
-        if (victims.length > 0) {
-          const toast = tr.triggered ? undefined : '⚡ ¡LÁSER!';
-          if (!tr.triggered) this.recordTrapHit('laserBar');
-          tr.triggered = true;
-          this.killSpecificSoldiers(victims, 0xef4444, toast);
+        if (tr.hitCooldown <= 0) {
+          const hitHalfW = tr.width * 0.5 + 0.22;
+          const victims = this.findHitSoldiers(
+            (mx, mz) => Math.abs(mz - tr.z) < 0.42 && Math.abs(mx - tr.x) < hitHalfW
+          );
+          if (victims.length > 0) {
+            const toast = tr.triggered ? undefined : '⚡ ¡LÁSER!';
+            if (!tr.triggered) this.recordTrapHit('laserBar');
+            tr.triggered = true;
+            tr.hitCooldown = 0.45;
+            this.killSpecificSoldiers(victims, 0xef4444, toast);
+          }
         }
-      } else {
+      } else if (tr.hitCooldown <= 0) {
         const victims = this.findHitSoldiers((mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < 1.02);
         if (victims.length > 0) {
           const toast = tr.triggered ? undefined : '⚙️ ¡SIERRA!';
           if (!tr.triggered) this.recordTrapHit('sawBlade');
           tr.triggered = true;
+          tr.hitCooldown = 0.45;
           this.killSpecificSoldiers(victims, 0xef4444, toast);
         }
       }
@@ -5228,6 +5277,14 @@ export class LastBridgeEngine {
     this.qaStats.matches += 1;
     pStat.matches += 1;
 
+    // Credit realistic x1 passive tribute accrued naturally during active play (zero ads)
+    const passiveGain = Math.floor(this.qaPassiveCarry);
+    if (passiveGain > 0) {
+      this.qaPassiveCarry -= passiveGain;
+      this.qaStats.passiveCoinsCollected += passiveGain;
+      this.meta.coins += passiveGain;
+    }
+
     // Spend earned coins greedily on cheapest upgrade (human-style balancing)
     const upgradeKeys: UpgradeKey[] = ['squad', 'damage', 'fireRate'];
     let bought = true;
@@ -5272,7 +5329,51 @@ export class LastBridgeEngine {
           match: this.qaStats.matches
         });
       }
-      if (this.qaStats.consecutiveLosses >= 6) {
+      if (this.qaNoAds) {
+        const streak = this.qaStats.consecutiveLosses;
+        if (streak === 6 || streak === 15 || streak === 30) {
+          const wallEntry = {
+            planet: pStat.id,
+            zone: region.index + 1,
+            city: city.name,
+            streak,
+            upgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel]
+          };
+          this.qaStats.walls.push(wallEntry);
+          this.postCampaignQa({
+            event: 'HARD_WALL',
+            ...wallEntry,
+            zoneLevel: region.level,
+            mode: isDefenseMatch ? 'defense' : 'city',
+            coins: this.meta.coins,
+            match: this.qaStats.matches,
+            totalGameSec: Math.round(this.qaStats.totalGameSec)
+          });
+        }
+        if (streak >= 50) {
+          this.postCampaignQa({
+            event: 'UNBEATABLE_WALL',
+            planet: pStat.id,
+            zone: region.index + 1,
+            zoneLevel: region.level,
+            city: city.name,
+            mode: isDefenseMatch ? 'defense' : 'city',
+            streak,
+            upgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel],
+            coins: this.meta.coins,
+            match: this.qaStats.matches,
+            totalGameSec: Math.round(this.qaStats.totalGameSec),
+            passiveCoinsCollected: this.qaStats.passiveCoinsCollected,
+            planetStats: this.qaStats.planetStats.map((ps) => ({
+              ...ps,
+              gameSec: Math.round(ps.gameSec)
+            }))
+          });
+          this.qaFinished = true;
+          this.emitHud();
+          return;
+        }
+      } else if (this.qaStats.consecutiveLosses >= 6) {
         const wallEntry = {
           planet: pStat.id,
           zone: region.index + 1,
@@ -5337,8 +5438,10 @@ export class LastBridgeEngine {
         this.postCampaignQa({
           event: 'PLANET_CLEARED',
           planet: pStat.id,
-          planetStats: { ...pStat },
+          planetStats: { ...pStat, gameSec: Math.round(pStat.gameSec) },
           totalMatches: this.qaStats.matches,
+          totalGameSec: Math.round(this.qaStats.totalGameSec),
+          passiveCoinsCollected: this.qaStats.passiveCoinsCollected,
           upgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel],
           coins: this.meta.coins
         });
@@ -5365,6 +5468,11 @@ export class LastBridgeEngine {
       this.postCampaignQa({
         event: 'CAMPAIGN_COMPLETE',
         ...this.qaStats,
+        totalGameSec: Math.round(this.qaStats.totalGameSec),
+        planetStats: this.qaStats.planetStats.map((ps) => ({
+          ...ps,
+          gameSec: Math.round(ps.gameSec)
+        })),
         finalUpgrades: [this.meta.startSquadLevel, this.meta.damageLevel, this.meta.fireRateLevel],
         finalCoins: this.meta.coins
       });
@@ -5626,7 +5734,7 @@ export class LastBridgeEngine {
       }
       const frameStart = performance.now();
       let substeps = 0;
-      while (!this.qaFinished && substeps < 4800 && performance.now() - frameStart < 110) {
+      while (!this.qaFinished && substeps < 9600 && performance.now() - frameStart < 145) {
         if (
           this.status === 'playing' ||
           this.status === 'boss' ||
@@ -5638,6 +5746,13 @@ export class LastBridgeEngine {
         ) {
           this.stepSimulation(1 / 60);
           this.qaMatchGameSec += 1 / 60;
+          this.qaStats.totalGameSec += 1 / 60;
+          const activePStat = this.qaStats.planetStats[this.campaign.selectedPlanetIndex];
+          if (activePStat) activePStat.gameSec += 1 / 60;
+          for (let pi = 0; pi < CAMPAIGN_PLANETS.length; pi++) {
+            const hr = this.getPlanetPassiveState(pi).hourlyRate;
+            if (hr > 0) this.qaPassiveCarry += (hr / 3600) * (1 / 60);
+          }
           substeps++;
           if (this.qaMatchGameSec > 180) {
             this.qaStats.stalls += 1;

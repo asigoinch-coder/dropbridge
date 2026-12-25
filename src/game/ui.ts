@@ -1460,7 +1460,7 @@ export class GameUi {
       const lvlEl = btn.querySelector<HTMLElement>(`[data-upg-lvl="${key}"]`);
       const costEl = btn.querySelector<HTMLElement>(`[data-upg-cost="${key}"]`);
       if (lvlEl) lvlEl.textContent = `Nv.${lvl}`;
-      if (costEl) costEl.textContent = canAfford ? String(cost) : `📺 Nv.${lvl + 1}`;
+      if (costEl) costEl.textContent = canAfford ? String(cost) : `${cost} $ · 📺`;
       btn.classList.toggle('ad-upgrade', !canAfford);
       btn.disabled = false;
       btn.title = canAfford
@@ -1514,7 +1514,7 @@ export class GameUi {
           ? '💥 ¡NAVE DAÑADA POR ASTEROIDES!'
           : snapshot.lastOutcomeKind === 'defense_loss'
             ? '⚠️ ¡CAPITAL PERDIDA! RECUPÉRALA'
-            : 'PUESTO SUPERADO';
+            : 'ESCUADRÓN CAÍDO';
       this.retryBtn.textContent =
         snapshot.lastOutcomeKind === 'space_loss'
           ? 'REINTENTAR VIAJE'

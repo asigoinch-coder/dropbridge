@@ -2453,7 +2453,7 @@ body,
   width: min(92%, 372px);
   padding: 12px 14px;
   border-radius: 16px;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 26, 0.98));
+  background: linear-gradient(180deg, #111c33, #0a1020);
   border: 2px solid rgba(56, 189, 248, 0.85);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.72), 0 0 26px rgba(56, 189, 248, 0.28);
   pointer-events: auto;
@@ -2477,7 +2477,7 @@ body,
 }
 
 .tut-coach-card[data-step='exit_to_map'] {
-  top: 56px;
+  top: 118px;
   bottom: auto;
   border-color: rgba(250, 204, 21, 0.9);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.75), 0 0 28px rgba(250, 204, 21, 0.3);

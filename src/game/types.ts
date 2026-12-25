@@ -307,7 +307,7 @@ export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
       : key === 'damage'
         ? meta.damageLevel
         : meta.fireRateLevel;
-  return Math.round(90 + lvl * 75 + Math.pow(lvl, 2.02) * 15.5);
+  return Math.round(90 + lvl * 60 + Math.pow(lvl, 1.65) * 14);
 }
 
 export function getAdCoinsReward(meta: MetaUpgrades): number {
@@ -327,18 +327,14 @@ export function getEffectiveStartSquad(meta: MetaUpgrades): number {
 }
 
 export function getEffectiveDamageMult(meta: MetaUpgrades): number {
-  return (
-    1 +
-    Math.min(8, meta.damageLevel) * 0.075 +
-    Math.max(0, meta.damageLevel - 8) * 0.054
-  );
+  return 1 + meta.damageLevel * 0.085;
 }
 
 export function getEffectiveFireRateMult(meta: MetaUpgrades): number {
   return (
     1 +
     Math.min(8, meta.fireRateLevel) * 0.05 +
-    Math.max(0, meta.fireRateLevel - 8) * 0.031
+    Math.max(0, meta.fireRateLevel - 8) * 0.038
   );
 }
 
