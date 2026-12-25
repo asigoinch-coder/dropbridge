@@ -391,6 +391,7 @@ export class LastBridgeEngine {
   private campaign: CampaignSave;
   private previewPlanet: PlanetId | null = null;
   private previewPlanetIdx: number = -1;
+  private previewSkin: MarineSkinId | null = null;
   private previewGalaxy: boolean = false;
   private previewTd: PlanetId | null = null;
   private previewTdEntrance: number | undefined = undefined;
@@ -674,6 +675,10 @@ export class LastBridgeEngine {
         seenSectorComics: CAMPAIGN_PLANETS.map((p) => p.id)
       };
     }
+    const rawPreviewSkin = params.get('previewSkin');
+    if (rawPreviewSkin && VALID_SKIN_IDS.has(rawPreviewSkin)) {
+      this.previewSkin = rawPreviewSkin as MarineSkinId;
+    }
     const rawPreview = params.get('previewPlanet');
     const previewIdx = CAMPAIGN_PLANETS.findIndex((p) => p.id === rawPreview);
     if (previewIdx >= 0) {
@@ -843,7 +848,7 @@ export class LastBridgeEngine {
 
     void loadGameAssets().then((loaded) => {
       this.assets = loaded;
-      applyMarineSkin(this.meta.equippedSkin);
+      applyMarineSkin(this.previewSkin ?? this.meta.equippedSkin);
       for (let i = 0; i < MAX_VISIBLE_SOLDIERS; i++) {
         const rig = instantiateAnimatedRig(loaded.marine, loaded.guns, 'player');
         rig.root.add(createContactShadow(0.46));

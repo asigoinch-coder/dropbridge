@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlanetId } from './campaign';
 import type { AnimatedRig } from './assets';
-import type { MarineSkinId } from './types';
+import type { MarineSkinId, WeaponKind } from './types';
 import { PLANET_ENEMY_PALETTES } from './assets';
 import {
   getSciFiArmorTextures,
@@ -335,519 +335,567 @@ export function applyMarineSkin(skinId: MarineSkinId): void {
 }
 
 /**
- * Replaces the robotic GLB body meshes with sculpted human anatomy (visible skin arms,
- * neck, hands, cloth tactical trousers, combat boots) + modular tactical armor & skins,
- * preserving CharacterArmature's smooth skeletal Run_Shoot / Idle_Gun_Pointing animations.
+ * Purpose-built 1.85m Procedural Human Tactical Marine facing local -Z, grounded at y = 0.0.
+ * Zero Quaternius bone-twist bugs: muscular exposed human arms cleanly gripped on the rifle,
+ * athletic cloth tactical trousers with forward knee pads, forward-pointing combat boots,
+ * human neck/nape/jaw, and all 6 live-swappable skin accessories.
  */
-function findBone(root: THREE.Object3D, name: string): THREE.Object3D | undefined {
-  return root.getObjectByName(name) || root.getObjectByName(name.replace(/\./g, ''));
-}
-
-export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
+export function createComicHumanMarineRig(
+  guns: Record<WeaponKind, THREE.Group> | null
+): AnimatedRig {
   const m = getMarineMats();
+  const root = new THREE.Group();
+  const modelWrapper = new THREE.Group();
+  root.add(modelWrapper);
 
-  // Hide ALL robotic GLB meshes (GLTFLoader strips dots, e.g. Cube.009 -> Cube009); keep only CharacterArmature bones
-  clonedGlb.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      obj.visible = false;
-    }
-  });
+  // --- Pelvis / Hips (y = 0.92) ---
+  const pelvis = new THREE.Group();
+  pelvis.position.set(0, 0.92, 0);
+  modelWrapper.add(pelvis);
 
-  // Bone space sits inside CharacterArmature scaled 100x -> 0.01 inverse scale ≈ raw meters
-  const INV_SCALE = 0.01;
+  const pelvisMesh = shadowMesh(
+    new THREE.Mesh(geo('hm_pelvis', () => new THREE.SphereGeometry(0.165, 12, 10)), m.fatiguesDark)
+  );
+  pelvisMesh.scale.set(1.12, 0.72, 0.88);
+  pelvisMesh.position.set(0, -0.02, 0);
+  pelvis.add(pelvisMesh);
 
-  // --- Neck: Visible Warm Human Skin Neck ---
-  const neckBone = findBone(clonedGlb, 'Neck');
-  if (neckBone) {
-    const nWrap = new THREE.Group();
-    nWrap.scale.setScalar(INV_SCALE);
-    const neckMesh = shadowMesh(
-      new THREE.Mesh(geo('human_neck', () => new THREE.CylinderGeometry(0.064, 0.072, 0.145, 10)), m.skin)
+  const belt = shadowMesh(
+    new THREE.Mesh(geo('hm_belt', () => new THREE.CylinderGeometry(0.158, 0.162, 0.072, 12)), m.charcoal)
+  );
+  belt.scale.set(1.14, 1.0, 0.88);
+  belt.position.set(0, 0.04, 0);
+  pelvis.add(belt);
+
+  const buckle = shadowMesh(
+    new THREE.Mesh(geo('hm_buckle', () => new THREE.BoxGeometry(0.082, 0.058, 0.038)), m.buckle)
+  );
+  buckle.position.set(0, 0.04, -0.142);
+  pelvis.add(buckle);
+
+  // 5 warm-tan tactical ammo pouches around belt (front, sides & back)
+  for (const ang of [-1.95, -0.95, 0.95, 1.95, 0]) {
+    const pGroup = new THREE.Group();
+    pGroup.position.set(Math.sin(ang) * 0.16, 0.03, Math.cos(ang) * 0.13);
+    pGroup.rotation.y = ang;
+    const body = shadowMesh(
+      new THREE.Mesh(geo('hm_pouch_body', () => new THREE.BoxGeometry(0.074, 0.094, 0.052)), m.pouch)
     );
-    neckMesh.position.set(0, 0.055, 0);
-    nWrap.add(neckMesh);
-    neckBone.add(nWrap);
+    const flap = shadowMesh(
+      new THREE.Mesh(geo('hm_pouch_flap', () => new THREE.BoxGeometry(0.078, 0.032, 0.056)), m.pouchDark)
+    );
+    flap.position.set(0, 0.036, 0.004);
+    pGroup.add(body, flap);
+    pelvis.add(pGroup);
   }
 
-  // --- Head: Sculpted Tactical Combat Helmet + Visible Human Jaw/Nape + Skin Accessories ---
-  const headBone = findBone(clonedGlb, 'Head');
-  if (headBone) {
-    const wrap = new THREE.Group();
-    wrap.scale.setScalar(INV_SCALE);
-    wrap.position.set(0, 0.00115, 0.00005);
+  // --- Athletic Human Legs (grounded cleanly at y = 0.0, facing -Z) ---
+  const buildLeg = (side: -1 | 1) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.125, 0.90, 0);
+    modelWrapper.add(hip);
 
-    // Visible human lower jaw & nape of neck beneath the combat helmet rim
-    const nape = shadowMesh(
-      new THREE.Mesh(geo('human_nape', () => new THREE.CylinderGeometry(0.095, 0.078, 0.095, 10)), m.skin)
+    const hipCap = shadowMesh(
+      new THREE.Mesh(geo('hm_hip_cap', () => new THREE.SphereGeometry(0.096, 10, 8)), m.fatiguesDark)
     );
-    nape.position.set(0, -0.088, -0.02);
-    wrap.add(nape);
+    hip.add(hipCap);
 
-    const jaw = shadowMesh(
-      new THREE.Mesh(geo('human_jaw', () => new THREE.SphereGeometry(0.095, 10, 8)), m.skin)
+    const thigh = shadowMesh(
+      new THREE.Mesh(geo('hm_thigh', () => new THREE.CylinderGeometry(0.098, 0.078, 0.4, 12)), m.fatigues)
     );
-    jaw.scale.set(0.95, 0.65, 1.0);
-    jaw.position.set(0, -0.068, 0.062);
-    wrap.add(jaw);
+    thigh.position.set(0, -0.2, 0);
+    hip.add(thigh);
 
-    const dome = shadowMesh(
-      new THREE.Mesh(geo('marine_helm_dome', () => new THREE.SphereGeometry(0.142, 14, 12)), m.cobalt)
+    const holsterStrap = new THREE.Mesh(
+      geo('hm_thigh_strap', () => new THREE.CylinderGeometry(0.093, 0.09, 0.038, 12)),
+      m.pouchDark
     );
-    dome.scale.set(0.98, 1.04, 1.08);
-    dome.position.set(0, 0.025, -0.008);
+    holsterStrap.position.set(0, -0.18, 0);
+    hip.add(holsterStrap);
 
-    const brow = shadowMesh(
-      new THREE.Mesh(geo('marine_helm_brow', () => new THREE.BoxGeometry(0.245, 0.068, 0.14)), m.cobalt)
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.4, 0);
+    hip.add(knee);
+
+    const kneeJoint = shadowMesh(
+      new THREE.Mesh(geo('hm_knee_joint', () => new THREE.SphereGeometry(0.074, 10, 8)), m.fatiguesDark)
     );
-    brow.position.set(0, 0.062, 0.088);
-    brow.rotation.x = 0.14;
+    knee.add(kneeJoint);
 
-    const topCrest = shadowMesh(
-      new THREE.Mesh(geo('marine_helm_crest', () => new THREE.BoxGeometry(0.068, 0.048, 0.25)), m.cobaltDark)
+    // Armored knee pad cleanly facing FORWARD (-Z)
+    const kneePad = shadowMesh(
+      new THREE.Mesh(geo('hm_knee_pad', () => new THREE.BoxGeometry(0.115, 0.115, 0.068)), m.charcoal)
     );
-    topCrest.position.set(0, 0.162, -0.012);
+    kneePad.position.set(0, 0, -0.056);
+    knee.add(kneePad);
 
-    const faceRecess = new THREE.Mesh(
-      geo('marine_helm_face', () => new THREE.BoxGeometry(0.19, 0.12, 0.06)),
+    const calf = shadowMesh(
+      new THREE.Mesh(geo('hm_calf', () => new THREE.CylinderGeometry(0.076, 0.058, 0.36, 10)), m.fatigues)
+    );
+    calf.position.set(0, -0.18, 0);
+    knee.add(calf);
+
+    const bootShaft = shadowMesh(
+      new THREE.Mesh(geo('hm_boot_shaft', () => new THREE.CylinderGeometry(0.065, 0.062, 0.13, 10)), m.boot)
+    );
+    bootShaft.position.set(0, -0.375, 0);
+    knee.add(bootShaft);
+
+    const bootToe = shadowMesh(
+      new THREE.Mesh(geo('hm_boot_toe', () => new THREE.BoxGeometry(0.116, 0.088, 0.22)), m.boot)
+    );
+    bootToe.position.set(0, -0.436, -0.048);
+    knee.add(bootToe);
+
+    const bootSole = shadowMesh(
+      new THREE.Mesh(geo('hm_boot_sole', () => new THREE.BoxGeometry(0.126, 0.04, 0.238)), m.charcoal)
+    );
+    bootSole.position.set(0, -0.48, -0.048);
+    knee.add(bootSole);
+
+    return { hip, knee };
+  };
+
+  const legL = buildLeg(-1);
+  const legR = buildLeg(1);
+
+  // --- Torso (y = 0.96 relative to modelWrapper) ---
+  const torso = new THREE.Group();
+  torso.position.set(0, 0.96, 0);
+  modelWrapper.add(torso);
+
+  const waist = shadowMesh(
+    new THREE.Mesh(geo('hm_waist', () => new THREE.CylinderGeometry(0.155, 0.142, 0.26, 12)), m.fatigues)
+  );
+  waist.scale.set(1.08, 1.0, 0.84);
+  waist.position.set(0, 0.12, 0);
+  torso.add(waist);
+
+  const chestCore = shadowMesh(
+    new THREE.Mesh(geo('hm_chest_core', () => new THREE.BoxGeometry(0.35, 0.29, 0.22)), m.cobalt)
+  );
+  chestCore.position.set(0, 0.32, 0);
+  torso.add(chestCore);
+
+  for (const sx of [-1, 1]) {
+    const pec = shadowMesh(
+      new THREE.Mesh(geo('hm_pec', () => new THREE.BoxGeometry(0.15, 0.15, 0.07)), m.cobalt)
+    );
+    pec.position.set(sx * 0.09, 0.35, -0.12);
+    pec.rotation.y = sx * 0.16;
+    pec.rotation.x = 0.1;
+    torso.add(pec);
+  }
+
+  const sternum = new THREE.Mesh(
+    geo('hm_sternum', () => new THREE.BoxGeometry(0.048, 0.22, 0.05)),
+    m.charcoal
+  );
+  sternum.position.set(0, 0.33, -0.135);
+  torso.add(sternum);
+
+  const collar = shadowMesh(
+    new THREE.Mesh(geo('hm_collar', () => new THREE.CylinderGeometry(0.138, 0.172, 0.068, 10)), m.cobaltDark)
+  );
+  collar.position.set(0, 0.475, 0);
+  torso.add(collar);
+
+  // Armored Back Power-Pack facing +Z (iconic rear-runner silhouette)
+  const packBody = shadowMesh(
+    new THREE.Mesh(
+      geo('hm_pack_body', () =>
+        beveledPlate(
+          [
+            [-0.125, -0.125],
+            [0.125, -0.125],
+            [0.145, 0.085],
+            [0.092, 0.145],
+            [-0.092, 0.145],
+            [-0.145, 0.085]
+          ],
+          0.1,
+          0.022,
+          0.022
+        )
+      ),
+      m.cobalt
+    )
+  );
+  packBody.position.set(0, 0.33, 0.155);
+  torso.add(packBody);
+
+  const packCoreFrame = new THREE.Mesh(
+    geo('hm_pack_frame', () => new THREE.BoxGeometry(0.072, 0.18, 0.028)),
+    m.charcoal
+  );
+  packCoreFrame.position.set(0, 0.33, 0.225);
+  torso.add(packCoreFrame);
+
+  const packCore = new THREE.Mesh(
+    geo('hm_pack_core', () => new THREE.BoxGeometry(0.036, 0.13, 0.022)),
+    m.visor
+  );
+  packCore.position.set(0, 0.33, 0.233);
+  torso.add(packCore);
+
+  for (const sx of [-1, 1]) {
+    const vent = shadowMesh(
+      new THREE.Mesh(geo('hm_pack_vent', () => new THREE.BoxGeometry(0.064, 0.22, 0.078)), m.cobaltDark)
+    );
+    vent.position.set(sx * 0.105, 0.34, 0.175);
+    vent.rotation.z = sx * -0.08;
+    const exhaust = new THREE.Mesh(
+      geo('hm_pack_exhaust', () => new THREE.CylinderGeometry(0.028, 0.04, 0.056, 8)),
       m.charcoal
     );
-    faceRecess.position.set(0, 0.006, 0.118);
-
-    // Glowing cyan T/diamond visor
-    const visorBar = new THREE.Mesh(
-      geo('marine_visor_bar', () => new THREE.BoxGeometry(0.175, 0.048, 0.03)),
-      m.visor
-    );
-    visorBar.position.set(0, 0.022, 0.138);
-
-    const visorMid = new THREE.Mesh(
-      geo('marine_visor_mid', () => new THREE.BoxGeometry(0.072, 0.084, 0.03)),
-      m.visorCore
-    );
-    visorMid.position.set(0, 0.005, 0.142);
-
-    // Cheek & chin breather armor
-    for (const sx of [-1, 1]) {
-      const cheek = shadowMesh(
-        new THREE.Mesh(geo('marine_helm_cheek', () => new THREE.BoxGeometry(0.062, 0.095, 0.11)), m.cobalt)
-      );
-      cheek.position.set(sx * 0.115, -0.032, 0.078);
-      cheek.rotation.y = sx * -0.25;
-      wrap.add(cheek);
-
-      const earPod = shadowMesh(
-        new THREE.Mesh(geo('marine_helm_ear', () => new THREE.CylinderGeometry(0.048, 0.048, 0.036, 8)), m.cobaltDark)
-      );
-      earPod.rotation.z = Math.PI / 2;
-      earPod.position.set(sx * 0.142, 0.008, 0.0);
-      wrap.add(earPod);
-    }
-
-    const chinGuard = shadowMesh(
-      new THREE.Mesh(geo('marine_helm_chin', () => new THREE.BoxGeometry(0.11, 0.055, 0.095)), m.charcoal)
-    );
-    chinGuard.position.set(0, -0.072, 0.105);
-
-    // Rear helmet vent pack (heroic silhouette from behind in runner camera)
-    const rearVent = shadowMesh(
-      new THREE.Mesh(geo('marine_helm_rear', () => new THREE.BoxGeometry(0.14, 0.1, 0.068)), m.cobaltDark)
-    );
-    rearVent.position.set(0, 0.015, -0.14);
-    const rearLight = new THREE.Mesh(
-      geo('marine_helm_rear_light', () => new THREE.BoxGeometry(0.068, 0.014, 0.014)),
-      m.visor
-    );
-    rearLight.position.set(0, 0.036, -0.174);
-
-    wrap.add(dome, brow, topCrest, faceRecess, visorBar, visorMid, chinGuard, rearVent, rearLight);
-
-    // Skin-exclusive helmet accessories
-    const crimsonNvg = new THREE.Group();
-    for (const ox of [-0.072, -0.024, 0.024, 0.072]) {
-      const lens = new THREE.Mesh(
-        geo('nvg_lens', () => new THREE.CylinderGeometry(0.018, 0.018, 0.05, 8)),
-        m.visor
-      );
-      lens.rotation.x = Math.PI / 2;
-      lens.position.set(ox, 0.088, 0.165);
-      crimsonNvg.add(lens);
-    }
-    registerSkinAccessory(crimsonNvg, 'crimson_ops');
-    wrap.add(crimsonNvg);
-
-    const roninFin = new THREE.Mesh(
-      geo('ronin_fin', () => new THREE.BoxGeometry(0.022, 0.16, 0.24)),
-      m.visor
-    );
-    roninFin.position.set(0, 0.21, -0.04);
-    roninFin.rotation.x = -0.25;
-    registerSkinAccessory(roninFin, 'cyber_ronin');
-    wrap.add(roninFin);
-
-    const goldPlume = new THREE.Mesh(
-      geo('gold_plume', () => new THREE.BoxGeometry(0.045, 0.095, 0.26)),
-      m.visor
-    );
-    goldPlume.position.set(0, 0.2, -0.025);
-    goldPlume.rotation.x = -0.14;
-    registerSkinAccessory(goldPlume, 'golden_commander');
-    wrap.add(goldPlume);
-
-    headBone.add(wrap);
+    exhaust.position.set(sx * 0.105, 0.205, 0.175);
+    torso.add(vent, exhaust);
   }
 
-  // --- Abdomen / Torso: Fitted Cloth Tactical Shirt connecting belt to chestplate ---
-  const abdomenBone = findBone(clonedGlb, 'Abdomen');
-  if (abdomenBone) {
-    const aWrap = new THREE.Group();
-    aWrap.scale.setScalar(INV_SCALE);
-    const waist = shadowMesh(
-      new THREE.Mesh(geo('human_waist', () => new THREE.CylinderGeometry(0.145, 0.132, 0.24, 12)), m.fatigues)
-    );
-    waist.scale.set(1.06, 1.0, 0.84);
-    waist.position.set(0, 0.075, 0);
-    aWrap.add(waist);
-    abdomenBone.add(aWrap);
-  }
-
-  // --- Chest: Angular Cobalt Chestplate + Armored Back Power-Pack + Layered Pauldrons ---
-  const chestBone = findBone(clonedGlb, 'Chest');
-  if (chestBone) {
-    const wrap = new THREE.Group();
-    wrap.scale.setScalar(INV_SCALE);
-
-    // Front chestplate
-    const chestCore = shadowMesh(
-      new THREE.Mesh(geo('marine_chest_core', () => new THREE.BoxGeometry(0.32, 0.25, 0.12)), m.cobalt)
-    );
-    chestCore.position.set(0, 0.04, 0.095);
-
-    for (const sx of [-1, 1]) {
-      const pec = shadowMesh(
-        new THREE.Mesh(geo('marine_chest_pec', () => new THREE.BoxGeometry(0.145, 0.14, 0.065)), m.cobalt)
-      );
-      pec.position.set(sx * 0.088, 0.075, 0.15);
-      pec.rotation.y = sx * -0.18;
-      pec.rotation.x = -0.12;
-      wrap.add(pec);
-    }
-
-    const sternum = new THREE.Mesh(
-      geo('marine_sternum', () => new THREE.BoxGeometry(0.045, 0.21, 0.045)),
-      m.charcoal
-    );
-    sternum.position.set(0, 0.055, 0.155);
-
-    const collar = shadowMesh(
-      new THREE.Mesh(geo('marine_collar', () => new THREE.CylinderGeometry(0.14, 0.17, 0.065, 10)), m.cobaltDark)
-    );
-    collar.position.set(0, 0.175, 0.015);
-
-    // Armored Back Power-Pack (sculpted twin vents + thin cyan energy slit, prominent in runner mode)
-    const packBody = shadowMesh(
+  // Compact shoulder pauldrons capping shoulder joints cleanly without hiding the muscular arms
+  for (const sx of [-1, 1]) {
+    const pauldron = new THREE.Group();
+    pauldron.position.set(sx * 0.235, 0.415, 0);
+    pauldron.rotation.z = sx * -0.32;
+    const shell = shadowMesh(
       new THREE.Mesh(
-        geo('marine_pack_body_v2', () =>
-          beveledPlate(
-            [
-              [-0.12, -0.12],
-              [0.12, -0.12],
-              [0.14, 0.08],
-              [0.09, 0.14],
-              [-0.09, 0.14],
-              [-0.14, 0.08]
-            ],
-            0.095,
-            0.022,
-            0.022
-          )
+        geo('hm_pauldron_shell', () =>
+          new THREE.SphereGeometry(0.112, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58)
         ),
         m.cobalt
       )
     );
-    packBody.position.set(0, 0.056, -0.145);
-
-    const packCoreFrame = new THREE.Mesh(
-      geo('marine_pack_frame', () => new THREE.BoxGeometry(0.068, 0.17, 0.026)),
-      m.charcoal
+    shell.scale.set(0.95, 0.78, 1.04);
+    const trim = shadowMesh(
+      new THREE.Mesh(geo('hm_pauldron_trim', () => new THREE.BoxGeometry(0.195, 0.032, 0.21)), m.charcoal)
     );
-    packCoreFrame.position.set(0, 0.052, -0.212);
+    trim.position.y = -0.02;
+    pauldron.add(shell, trim);
+    torso.add(pauldron);
+  }
 
-    const packCore = new THREE.Mesh(
-      geo('marine_pack_core_v2', () => new THREE.BoxGeometry(0.032, 0.125, 0.022)),
+  // Skin-exclusive torso accessories
+  const desertScarf = new THREE.Mesh(
+    geo('hm_desert_scarf', () => new THREE.TorusGeometry(0.155, 0.048, 8, 14)),
+    m.accentTrim
+  );
+  desertScarf.rotation.x = Math.PI / 2;
+  desertScarf.position.set(0, 0.485, 0);
+  registerSkinAccessory(desertScarf, 'desert_commando');
+  torso.add(desertScarf);
+
+  const arcticCollar = new THREE.Mesh(
+    geo('hm_arctic_collar', () => new THREE.TorusGeometry(0.175, 0.058, 8, 14)),
+    m.accentTrim
+  );
+  arcticCollar.rotation.x = Math.PI / 2;
+  arcticCollar.position.set(0, 0.485, 0.01);
+  registerSkinAccessory(arcticCollar, 'arctic_ghost');
+  torso.add(arcticCollar);
+
+  const crimsonFins = new THREE.Group();
+  for (const sx of [-1, 1]) {
+    const fin = new THREE.Mesh(
+      geo('hm_crimson_fin', () => new THREE.BoxGeometry(0.026, 0.24, 0.13)),
       m.visor
     );
-    packCore.position.set(0, 0.052, -0.22);
+    fin.position.set(sx * 0.25, 0.5, 0.09);
+    fin.rotation.z = sx * -0.28;
+    fin.rotation.x = 0.32;
+    crimsonFins.add(fin);
+  }
+  registerSkinAccessory(crimsonFins, 'crimson_ops');
+  torso.add(crimsonFins);
 
-    for (const sx of [-1, 1]) {
-      const vent = shadowMesh(
-        new THREE.Mesh(geo('marine_pack_vent_v2', () => new THREE.BoxGeometry(0.062, 0.21, 0.075)), m.cobaltDark)
-      );
-      vent.position.set(sx * 0.098, 0.064, -0.168);
-      vent.rotation.z = sx * 0.08;
-      const exhaust = new THREE.Mesh(
-        geo('marine_pack_exhaust', () => new THREE.CylinderGeometry(0.028, 0.038, 0.055, 8)),
-        m.charcoal
-      );
-      exhaust.position.set(sx * 0.098, -0.062, -0.168);
-      wrap.add(vent, exhaust);
-    }
+  // Flowing royal crimson cape pivot (Golden Commander) — clear of power-pack & fluttering backward (+Z)
+  const capePivot = new THREE.Group();
+  capePivot.position.set(0, 0.44, 0.256);
+  const commanderCape = new THREE.Mesh(
+    geo('hm_commander_cape', () => new THREE.PlaneGeometry(0.42, 0.78, 2, 2)),
+    m.accentTrim
+  );
+  commanderCape.position.set(0, -0.39, 0.01);
+  capePivot.add(commanderCape);
+  registerSkinAccessory(capePivot, 'golden_commander');
+  torso.add(capePivot);
 
-    wrap.add(packCoreFrame);
+  // --- Human Neck & Head (facing -Z) ---
+  const neckMesh = shadowMesh(
+    new THREE.Mesh(geo('hm_neck', () => new THREE.CylinderGeometry(0.068, 0.076, 0.13, 10)), m.skin)
+  );
+  neckMesh.position.set(0, 0.525, 0);
+  torso.add(neckMesh);
 
-    // Compact Layered Shoulder Pauldrons so muscular human arms show clearly below
-    for (const sx of [-1, 1]) {
-      const pauldron = new THREE.Group();
-      pauldron.position.set(sx * 0.205, 0.072, 0.005);
-      pauldron.rotation.z = sx * -0.28;
+  const head = new THREE.Group();
+  head.position.set(0, 0.65, 0);
+  torso.add(head);
 
-      const shell = shadowMesh(
-        new THREE.Mesh(
-          geo('marine_pauldron_shell', () => new THREE.SphereGeometry(0.118, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)),
-          m.cobalt
-        )
-      );
-      shell.scale.set(0.92, 0.8, 1.0);
+  const nape = shadowMesh(
+    new THREE.Mesh(geo('hm_nape', () => new THREE.CylinderGeometry(0.094, 0.078, 0.092, 10)), m.skin)
+  );
+  nape.position.set(0, -0.078, 0.02);
+  head.add(nape);
 
-      const trim = shadowMesh(
-        new THREE.Mesh(geo('marine_pauldron_trim', () => new THREE.BoxGeometry(0.21, 0.036, 0.225)), m.charcoal)
-      );
-      trim.position.y = -0.024;
+  const jaw = shadowMesh(
+    new THREE.Mesh(geo('hm_jaw', () => new THREE.SphereGeometry(0.094, 10, 8)), m.skin)
+  );
+  jaw.scale.set(0.95, 0.66, 1.0);
+  jaw.position.set(0, -0.062, -0.056);
+  head.add(jaw);
 
-      const ridge = shadowMesh(
-        new THREE.Mesh(geo('marine_pauldron_ridge', () => new THREE.BoxGeometry(0.165, 0.036, 0.072)), m.cobaltDark)
-      );
-      ridge.position.set(0, 0.06, 0);
+  const dome = shadowMesh(
+    new THREE.Mesh(geo('hm_helm_dome', () => new THREE.SphereGeometry(0.148, 14, 12)), m.cobalt)
+  );
+  dome.scale.set(0.98, 1.04, 1.08);
+  dome.position.set(0, 0.025, 0.008);
 
-      pauldron.add(shell, trim, ridge);
-      wrap.add(pauldron);
-    }
+  const brow = shadowMesh(
+    new THREE.Mesh(geo('hm_helm_brow', () => new THREE.BoxGeometry(0.245, 0.068, 0.14)), m.cobalt)
+  );
+  brow.position.set(0, 0.062, -0.088);
+  brow.rotation.x = -0.14;
 
-    wrap.add(chestCore, sternum, collar, packBody, packCore);
+  const topCrest = shadowMesh(
+    new THREE.Mesh(geo('hm_helm_crest', () => new THREE.BoxGeometry(0.068, 0.048, 0.25)), m.cobaltDark)
+  );
+  topCrest.position.set(0, 0.168, 0.012);
 
-    // Skin-exclusive torso / shoulder accessories
-    const desertScarf = new THREE.Mesh(
-      geo('desert_scarf', () => new THREE.TorusGeometry(0.155, 0.046, 8, 14)),
-      m.accentTrim
+  const faceRecess = new THREE.Mesh(
+    geo('hm_helm_face', () => new THREE.BoxGeometry(0.19, 0.12, 0.06)),
+    m.charcoal
+  );
+  faceRecess.position.set(0, 0.006, -0.118);
+
+  const visorBar = new THREE.Mesh(
+    geo('hm_visor_bar', () => new THREE.BoxGeometry(0.175, 0.048, 0.03)),
+    m.visor
+  );
+  visorBar.position.set(0, 0.022, -0.14);
+
+  const visorMid = new THREE.Mesh(
+    geo('hm_visor_mid', () => new THREE.BoxGeometry(0.072, 0.084, 0.03)),
+    m.visorCore
+  );
+  visorMid.position.set(0, 0.005, -0.144);
+
+  for (const sx of [-1, 1]) {
+    const cheek = shadowMesh(
+      new THREE.Mesh(geo('hm_helm_cheek', () => new THREE.BoxGeometry(0.062, 0.095, 0.11)), m.cobalt)
     );
-    desertScarf.rotation.x = Math.PI / 2;
-    desertScarf.position.set(0, 0.165, 0.01);
-    registerSkinAccessory(desertScarf, 'desert_commando');
-    wrap.add(desertScarf);
+    cheek.position.set(sx * 0.115, -0.03, -0.076);
+    cheek.rotation.y = sx * 0.25;
+    head.add(cheek);
 
-    const arcticCollar = new THREE.Mesh(
-      geo('arctic_collar', () => new THREE.TorusGeometry(0.172, 0.056, 8, 14)),
-      m.accentTrim
+    const earPod = shadowMesh(
+      new THREE.Mesh(geo('hm_helm_ear', () => new THREE.CylinderGeometry(0.048, 0.048, 0.036, 8)), m.cobaltDark)
     );
-    arcticCollar.rotation.x = Math.PI / 2;
-    arcticCollar.position.set(0, 0.165, 0.005);
-    registerSkinAccessory(arcticCollar, 'arctic_ghost');
-    wrap.add(arcticCollar);
-
-    const crimsonFins = new THREE.Group();
-    for (const sx of [-1, 1]) {
-      const fin = new THREE.Mesh(
-        geo('crimson_fin', () => new THREE.BoxGeometry(0.025, 0.22, 0.12)),
-        m.visor
-      );
-      fin.position.set(sx * 0.24, 0.18, -0.08);
-      fin.rotation.z = sx * -0.3;
-      fin.rotation.x = -0.35;
-      crimsonFins.add(fin);
-    }
-    registerSkinAccessory(crimsonFins, 'crimson_ops');
-    wrap.add(crimsonFins);
-
-    const commanderCape = new THREE.Mesh(
-      geo('commander_cape', () => new THREE.PlaneGeometry(0.38, 0.72, 2, 2)),
-      m.accentTrim
-    );
-    commanderCape.position.set(0, -0.19, -0.24);
-    commanderCape.rotation.x = 0.26;
-    registerSkinAccessory(commanderCape, 'golden_commander');
-    wrap.add(commanderCape);
-
-    chestBone.add(wrap);
+    earPod.rotation.z = Math.PI / 2;
+    earPod.position.set(sx * 0.144, 0.008, 0);
+    head.add(earPod);
   }
 
-  // --- Hips: Tactical Utility Belt with Warm-Tan Ammo Pouches ---
-  const hipsBone = findBone(clonedGlb, 'Hips') || findBone(clonedGlb, 'Abdomen');
-  if (hipsBone) {
-    const wrap = new THREE.Group();
-    wrap.scale.setScalar(INV_SCALE);
-    wrap.position.set(0, 0.00045, 0);
+  const rearVent = shadowMesh(
+    new THREE.Mesh(geo('hm_helm_rear', () => new THREE.BoxGeometry(0.14, 0.1, 0.068)), m.cobaltDark)
+  );
+  rearVent.position.set(0, 0.018, 0.14);
+  const rearLight = new THREE.Mesh(
+    geo('hm_helm_rear_light', () => new THREE.BoxGeometry(0.068, 0.016, 0.016)),
+    m.visor
+  );
+  rearLight.position.set(0, 0.038, 0.174);
+  head.add(dome, brow, topCrest, faceRecess, visorBar, visorMid, rearVent, rearLight);
 
-    const belt = shadowMesh(
-      new THREE.Mesh(geo('marine_belt', () => new THREE.CylinderGeometry(0.148, 0.152, 0.068, 12)), m.charcoal)
+  // Skin-exclusive helmet accessories
+  const crimsonNvg = new THREE.Group();
+  for (const ox of [-0.072, -0.024, 0.024, 0.072]) {
+    const lens = new THREE.Mesh(
+      geo('hm_nvg_lens', () => new THREE.CylinderGeometry(0.018, 0.018, 0.05, 8)),
+      m.visor
     );
-    belt.scale.set(1.12, 1.0, 0.88);
-    wrap.add(belt);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(ox, 0.09, -0.165);
+    crimsonNvg.add(lens);
+  }
+  registerSkinAccessory(crimsonNvg, 'crimson_ops');
+  head.add(crimsonNvg);
 
-    const buckle = shadowMesh(
-      new THREE.Mesh(geo('marine_belt_buckle', () => new THREE.BoxGeometry(0.082, 0.058, 0.036)), m.buckle)
+  const roninFin = new THREE.Mesh(
+    geo('hm_ronin_fin', () => new THREE.BoxGeometry(0.024, 0.17, 0.25)),
+    m.visor
+  );
+  roninFin.position.set(0, 0.22, 0.04);
+  roninFin.rotation.x = 0.24;
+  registerSkinAccessory(roninFin, 'cyber_ronin');
+  head.add(roninFin);
+
+  const goldPlume = new THREE.Mesh(
+    geo('hm_gold_plume', () => new THREE.BoxGeometry(0.048, 0.1, 0.27)),
+    m.visor
+  );
+  goldPlume.position.set(0, 0.205, 0.025);
+  goldPlume.rotation.x = 0.14;
+  registerSkinAccessory(goldPlume, 'golden_commander');
+  head.add(goldPlume);
+
+  // --- Heroic Two-Handed Human Arms (clearly visible exposed biceps & forearms on both sides) ---
+  const buildArm = (side: -1 | 1) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.255, 0.365, 0);
+    torso.add(shoulder);
+
+    const sleeve = shadowMesh(
+      new THREE.Mesh(geo('hm_sleeve', () => new THREE.CylinderGeometry(0.072, 0.066, 0.11, 10)), m.fatigues)
     );
-    buckle.position.set(0, 0, 0.138);
-    wrap.add(buckle);
+    sleeve.position.set(0, -0.055, 0);
 
-    // 5 warm-tan/brown rectangular ammo pouches wrapping front, sides & rear
-    const pouchAngles = [-1.95, -0.95, 0.95, 1.95, Math.PI];
-    for (const ang of pouchAngles) {
-      const pGroup = new THREE.Group();
-      const rx = 0.15;
-      const rz = 0.122;
-      pGroup.position.set(Math.sin(ang) * rx, -0.008, Math.cos(ang) * rz);
-      pGroup.rotation.y = ang;
-
-      const body = shadowMesh(
-        new THREE.Mesh(geo('marine_pouch_body', () => new THREE.BoxGeometry(0.072, 0.092, 0.052)), m.pouch)
-      );
-      const flap = shadowMesh(
-        new THREE.Mesh(geo('marine_pouch_flap', () => new THREE.BoxGeometry(0.076, 0.032, 0.056)), m.pouchDark)
-      );
-      flap.position.set(0, 0.036, 0.004);
-      pGroup.add(body, flap);
-      wrap.add(pGroup);
-    }
-
-    // Solid cloth tactical pelvis beneath the belt so hips look human & seamless
-    const pelvisMesh = shadowMesh(
-      new THREE.Mesh(geo('human_pelvis', () => new THREE.SphereGeometry(0.155, 12, 10)), m.fatiguesDark)
+    const bicep = shadowMesh(
+      new THREE.Mesh(geo('hm_bicep', () => new THREE.CylinderGeometry(0.062, 0.054, 0.19, 10)), m.skin)
     );
-    pelvisMesh.scale.set(1.06, 0.78, 0.85);
-    pelvisMesh.position.set(0, -0.045, 0);
-    wrap.add(pelvisMesh);
+    bicep.position.set(0, -0.19, 0);
 
-    hipsBone.add(wrap);
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.29, 0);
+
+    const elbowJoint = shadowMesh(
+      new THREE.Mesh(geo('hm_elbow', () => new THREE.SphereGeometry(0.053, 10, 8)), m.skin)
+    );
+
+    const forearm = shadowMesh(
+      new THREE.Mesh(geo('hm_forearm', () => new THREE.CylinderGeometry(0.052, 0.042, 0.25, 10)), m.skin)
+    );
+    forearm.position.set(0, -0.125, 0);
+
+    const bracer = shadowMesh(
+      new THREE.Mesh(geo('hm_bracer', () => new THREE.CylinderGeometry(0.048, 0.044, 0.072, 10)), m.glove)
+    );
+    bracer.position.set(0, -0.215, 0);
+
+    const palm = shadowMesh(
+      new THREE.Mesh(geo('hm_palm', () => new THREE.BoxGeometry(0.068, 0.064, 0.052)), m.glove)
+    );
+    palm.position.set(0, -0.27, 0);
+
+    const fingers = shadowMesh(
+      new THREE.Mesh(geo('hm_fingers', () => new THREE.BoxGeometry(0.062, 0.046, 0.046)), m.skin)
+    );
+    fingers.position.set(0, -0.305, 0);
+
+    const roninRing = new THREE.Mesh(
+      geo('hm_ronin_ring', () => new THREE.TorusGeometry(0.054, 0.009, 6, 12)),
+      m.visor
+    );
+    roninRing.rotation.x = Math.PI / 2;
+    roninRing.position.set(0, -0.16, 0);
+    registerSkinAccessory(roninRing, 'cyber_ronin');
+
+    elbow.add(elbowJoint, forearm, bracer, palm, fingers, roninRing);
+    shoulder.add(sleeve, bicep, elbow);
+    return { shoulder, elbow };
+  };
+
+  // Left arm (-X), Right arm (+X) when facing forward (-Z)
+  const armL = buildArm(-1);
+  const armR = buildArm(1);
+
+  // Rifle mounted straight forward (-Z) from torso/right hand so it never twists sideways
+  const weaponSocket = new THREE.Group();
+  weaponSocket.position.set(0.24, 0.25, -0.34);
+  torso.add(weaponSocket);
+  let currentWeapon: WeaponKind = 'rifle';
+  if (guns?.rifle) {
+    weaponSocket.add(guns.rifle.clone());
   }
 
-  // --- Human Arms (short tactical sleeve + exposed skin bicep & forearm + fingerless glove) ---
-  for (const side of ['L', 'R'] as const) {
-    const upperArm = findBone(clonedGlb, `UpperArm.${side}`);
-    if (upperArm) {
-      const wrap = new THREE.Group();
-      wrap.scale.setScalar(INV_SCALE);
+  let activeMode: 'run' | 'mount' | 'idle' = 'run';
+  let gaitClock = Math.random() * Math.PI * 2;
+  const mixer = new THREE.AnimationMixer(modelWrapper);
 
-      const sleeve = shadowMesh(
-        new THREE.Mesh(geo('human_sleeve', () => new THREE.CylinderGeometry(0.072, 0.068, 0.1, 10)), m.fatigues)
-      );
-      sleeve.position.set(0, 0.05, 0);
+  const poseReadyArms = (bob = 0) => {
+    // Right arm outward slightly + angled forward gripping rifle
+    armR.shoulder.rotation.set(0.46 + bob * 0.4, 0, 0.22);
+    armR.elbow.rotation.set(1.12 - bob * 0.3, 0, -0.12);
+    // Left arm outward clearly + forearm angled forward-inward to support foregrip
+    armL.shoulder.rotation.set(0.54 - bob * 0.4, 0, -0.26);
+    armL.elbow.rotation.set(1.06 + bob * 0.3, 0, 0.56);
+    weaponSocket.position.set(0.23, 0.245 + bob * 0.03, -0.34);
+  };
 
-      const bicep = shadowMesh(
-        new THREE.Mesh(geo('human_bicep', () => new THREE.CylinderGeometry(0.064, 0.056, 0.145, 10)), m.skin)
-      );
-      bicep.position.set(0, 0.17, 0);
+  poseReadyArms(0);
 
-      const elbow = shadowMesh(
-        new THREE.Mesh(geo('human_elbow', () => new THREE.SphereGeometry(0.055, 10, 8)), m.skin)
-      );
-      elbow.position.set(0, 0.24, 0);
+  return {
+    root,
+    modelWrapper,
+    mixer,
+    setMode(mode: 'run' | 'mount' | 'idle') {
+      activeMode = mode;
+    },
+    setWeapon(kind: WeaponKind) {
+      if (!guns || kind === currentWeapon) return;
+      currentWeapon = kind;
+      weaponSocket.clear();
+      if (guns[kind]) {
+        weaponSocket.add(guns[kind].clone());
+      }
+    },
+    update(dt: number) {
+      if (activeMode === 'run') {
+        gaitClock += dt * 11.2;
+        const s = Math.sin(gaitClock);
+        const bob = Math.abs(Math.cos(gaitClock));
 
-      wrap.add(sleeve, bicep, elbow);
-      upperArm.add(wrap);
+        // Athletic forward sprint with realistic human knee bend (knee.x <= 0 bends backward!)
+        pelvis.position.y = 0.92 + bob * 0.045;
+        torso.position.y = 0.96 + bob * 0.045;
+        torso.rotation.x = 0.1 + bob * 0.03;
+        torso.rotation.y = s * 0.085;
+
+        legL.hip.position.y = 0.9 + bob * 0.045;
+        legR.hip.position.y = 0.9 + bob * 0.045;
+        legL.hip.rotation.x = s * 0.62;
+        legR.hip.rotation.x = -s * 0.62;
+        legL.knee.rotation.x = -Math.max(0.08, -s * 0.95);
+        legR.knee.rotation.x = -Math.max(0.08, s * 0.95);
+
+        // Negative rotation.x swings downward cape backward (+Z) cleanly away from the power-pack
+        capePivot.rotation.x = -(0.18 + bob * 0.16 + Math.sin(gaitClock * 1.6) * 0.07);
+        poseReadyArms(s * 0.06);
+      } else if (activeMode === 'mount') {
+        gaitClock += dt * 4.5;
+        const sway = Math.sin(gaitClock) * 0.02;
+        pelvis.position.y = 0.88;
+        torso.position.y = 0.92;
+        torso.rotation.x = 0.24 + sway;
+        torso.rotation.y = 0;
+
+        legL.hip.position.y = 0.86;
+        legR.hip.position.y = 0.86;
+        legL.hip.rotation.x = 0.95;
+        legR.hip.rotation.x = 0.95;
+        legL.knee.rotation.x = -1.15;
+        legR.knee.rotation.x = -1.15;
+
+        capePivot.rotation.x = -(0.52 + sway * 1.5);
+        poseReadyArms(sway);
+      } else {
+        gaitClock += dt * 2.4;
+        const breath = Math.sin(gaitClock) * 0.014;
+        pelvis.position.y = 0.92;
+        torso.position.y = 0.96 + breath;
+        torso.rotation.x = 0.04;
+        torso.rotation.y = 0;
+
+        legL.hip.position.y = 0.9;
+        legR.hip.position.y = 0.9;
+        legL.hip.rotation.x = 0.08;
+        legR.hip.rotation.x = -0.06;
+        legL.knee.rotation.x = -0.14;
+        legR.knee.rotation.x = -0.1;
+
+        capePivot.rotation.x = -(0.1 + breath * 2.2);
+        poseReadyArms(breath);
+      }
     }
-
-    const lowerArm = findBone(clonedGlb, `LowerArm.${side}`);
-    if (lowerArm) {
-      const wrap = new THREE.Group();
-      wrap.scale.setScalar(INV_SCALE);
-
-      const forearm = shadowMesh(
-        new THREE.Mesh(geo('human_forearm', () => new THREE.CylinderGeometry(0.054, 0.043, 0.23, 10)), m.skin)
-      );
-      forearm.position.set(0, 0.11, 0);
-
-      const bracer = shadowMesh(
-        new THREE.Mesh(geo('human_bracer', () => new THREE.CylinderGeometry(0.049, 0.045, 0.072, 10)), m.glove)
-      );
-      bracer.position.set(0, 0.235, 0);
-
-      const roninRing = new THREE.Mesh(
-        geo('ronin_arm_ring', () => new THREE.TorusGeometry(0.052, 0.009, 6, 12)),
-        m.visor
-      );
-      roninRing.rotation.x = Math.PI / 2;
-      roninRing.position.set(0, 0.175, 0);
-      registerSkinAccessory(roninRing, 'cyber_ronin');
-
-      wrap.add(forearm, bracer, roninRing);
-      lowerArm.add(wrap);
-    }
-
-    const hand = findBone(clonedGlb, `Hand.${side}`);
-    if (hand) {
-      const wrap = new THREE.Group();
-      wrap.scale.setScalar(INV_SCALE);
-
-      const palm = shadowMesh(
-        new THREE.Mesh(geo('human_palm', () => new THREE.BoxGeometry(0.072, 0.068, 0.052)), m.glove)
-      );
-      palm.position.set(0, 0.03, 0);
-
-      const fingers = shadowMesh(
-        new THREE.Mesh(geo('human_fingers', () => new THREE.BoxGeometry(0.066, 0.054, 0.044)), m.skin)
-      );
-      fingers.position.set(0, 0.078, 0.006);
-
-      wrap.add(palm, fingers);
-      hand.add(wrap);
-    }
-  }
-
-  // --- Human Legs (athletic cloth tactical trousers + knee pads + military combat boots) ---
-  for (const side of ['L', 'R'] as const) {
-    const upperLeg = findBone(clonedGlb, `UpperLeg.${side}`);
-    if (upperLeg) {
-      const wrap = new THREE.Group();
-      wrap.scale.setScalar(INV_SCALE);
-
-      const hipCap = shadowMesh(
-        new THREE.Mesh(geo('human_hip_cap', () => new THREE.SphereGeometry(0.1, 10, 8)), m.fatiguesDark)
-      );
-      hipCap.position.set(0, 0.02, 0);
-
-      const thigh = shadowMesh(
-        new THREE.Mesh(geo('human_thigh', () => new THREE.CylinderGeometry(0.102, 0.08, 0.305, 12)), m.fatigues)
-      );
-      thigh.position.set(0, 0.168, 0);
-
-      const holsterStrap = new THREE.Mesh(
-        geo('human_thigh_strap', () => new THREE.CylinderGeometry(0.094, 0.09, 0.038, 12)),
-        m.pouchDark
-      );
-      holsterStrap.position.set(0, 0.145, 0);
-
-      wrap.add(hipCap, thigh, holsterStrap);
-      upperLeg.add(wrap);
-    }
-
-    const lowerLeg = findBone(clonedGlb, `LowerLeg.${side}`);
-    if (lowerLeg) {
-      const wrap = new THREE.Group();
-      wrap.scale.setScalar(INV_SCALE);
-
-      const kneePad = shadowMesh(
-        new THREE.Mesh(geo('human_knee_pad', () => new THREE.SphereGeometry(0.082, 10, 8)), m.charcoal)
-      );
-      kneePad.position.set(0, 0.015, 0);
-
-      const calf = shadowMesh(
-        new THREE.Mesh(geo('human_calf', () => new THREE.CylinderGeometry(0.078, 0.06, 0.22, 10)), m.fatigues)
-      );
-      calf.position.set(0, 0.13, 0);
-
-      const bootShaft = shadowMesh(
-        new THREE.Mesh(geo('human_boot_shaft', () => new THREE.CylinderGeometry(0.066, 0.066, 0.13, 10)), m.boot)
-      );
-      bootShaft.position.set(0, 0.275, 0);
-
-      const bootSole = shadowMesh(
-        new THREE.Mesh(geo('human_boot_sole_round', () => new THREE.CylinderGeometry(0.068, 0.084, 0.065, 10)), m.charcoal)
-      );
-      bootSole.position.set(0, 0.345, 0);
-
-      wrap.add(kneePad, calf, bootShaft, bootSole);
-      lowerLeg.add(wrap);
-    }
-  }
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { PlanetId } from './campaign';
 import {
-  attachComicMarineArmor,
   createComicHeavyMechRig,
+  createComicHumanMarineRig,
   createComicSpiderDroidRig
 } from './comicModels';
 import { getSciFiArmorTextures, getTechFrameTextures } from './textures';
@@ -168,13 +167,6 @@ function styleMaterials(
   });
 }
 
-function measureModelHeight(scene: THREE.Object3D): number {
-  scene.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(scene);
-  const h = box.max.y - box.min.y;
-  return Number.isFinite(h) && h > 0.05 ? h : 1.8;
-}
-
 function normalizeGun(gltf: GLTF, accentColor: number): THREE.Group {
   const wrap = new THREE.Group();
   const model = gltf.scene;
@@ -219,17 +211,12 @@ export function loadGameAssets(): Promise<LoadedAssets> {
   if (cachedAssetsPromise) return cachedAssetsPromise;
 
   cachedAssetsPromise = Promise.all([
-    loadGlb('./models/marine_cyber.glb'),
     loadGlb('./models/gun_rifle.glb'),
     loadGlb('./models/gun_twin.glb'),
     loadGlb('./models/gun_shotgun.glb'),
     loadGlb('./models/gun_minigun.glb'),
     loadGlb('./models/gun_laser.glb')
-  ]).then(([marineGltf, rifleG, twinG, shotgunG, minigunG, laserG]) => {
-    styleMaterials(marineGltf.scene, 'player');
-
-    const marineH = measureModelHeight(marineGltf.scene);
-
+  ]).then(([rifleG, twinG, shotgunG, minigunG, laserG]) => {
     const rifleMesh = normalizeGun(rifleG, 0x38bdf8);
     const twinMesh = normalizeGun(twinG, 0x67e8f9);
     const shotgunMesh = normalizeGun(shotgunG, 0xf59e0b);
@@ -237,12 +224,12 @@ export function loadGameAssets(): Promise<LoadedAssets> {
     const laserMesh = normalizeGun(laserG, 0xc084fc);
 
     return {
+      // Unused placeholders preserved for LoadedAssets compatibility; all rigs are procedural
       marine: {
-        scene: marineGltf.scene,
-        animations: marineGltf.animations,
-        normScale: 1.85 / marineH
+        scene: new THREE.Group(),
+        animations: [],
+        normScale: 1
       },
-      // Unused placeholders preserved for LoadedAssets compatibility; comic rigs are procedural
       droid: {
         scene: new THREE.Group(),
         animations: [],
@@ -276,18 +263,8 @@ export interface AnimatedRig {
   update: (dt: number) => void;
 }
 
-function findClip(clips: THREE.AnimationClip[], candidates: string[]): THREE.AnimationClip | null {
-  for (const cand of candidates) {
-    const exact = clips.find((c) => c.name === cand);
-    if (exact) return exact;
-    const partial = clips.find((c) => c.name.toLowerCase().includes(cand.toLowerCase()));
-    if (partial) return partial;
-  }
-  return clips[0] ?? null;
-}
-
 export function instantiateAnimatedRig(
-  template: CharacterTemplate,
+  _template: CharacterTemplate,
   guns: Record<WeaponKind, THREE.Group> | null,
   team: 'player' | 'enemy' | 'boss',
   planetId: PlanetId = 'valkar'
@@ -298,86 +275,5 @@ export function instantiateAnimatedRig(
   if (team === 'boss') {
     return createComicHeavyMechRig(planetId);
   }
-
-  const root = new THREE.Group();
-  const modelWrapper = new THREE.Group();
-  const cloned = SkeletonUtils.clone(template.scene) as THREE.Group;
-
-  attachComicMarineArmor(cloned);
-
-  cloned.scale.setScalar(template.normScale);
-  // Quaternius glTF characters face +Z; rotate PI so local -Z is forward
-  cloned.rotation.y = Math.PI;
-  modelWrapper.add(cloned);
-  root.add(modelWrapper);
-
-  const mixer = new THREE.AnimationMixer(cloned);
-
-  const runClip = findClip(template.animations, [
-    'CharacterArmature|Run_Shoot',
-    'CharacterArmature|Run',
-    'Run',
-    'Walk'
-  ]);
-  const idleClip = findClip(template.animations, [
-    'CharacterArmature|Idle_Gun_Pointing',
-    'CharacterArmature|Idle_Gun_Shoot',
-    'Idle'
-  ]);
-
-  const runAction = runClip ? mixer.clipAction(runClip) : null;
-  const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
-
-  if (runAction) {
-    runAction.play();
-    runAction.time = Math.random() * (runClip?.duration || 1);
-  }
-
-  let activeMode: 'run' | 'mount' | 'idle' = 'run';
-
-  // Optional weapon swap mount inside chest/hand
-  const weaponSocket = new THREE.Group();
-  let currentWeapon: WeaponKind = 'rifle';
-  if (guns) {
-    const handNode =
-      cloned.getObjectByName('Weapon') ||
-      cloned.getObjectByName('Hand.R') ||
-      cloned.getObjectByName('HandR');
-    if (handNode) {
-      // Weapon bone sits inside scaled-100 armature, so adjust inverse armature scale
-      const invScale = 0.011;
-      weaponSocket.scale.setScalar(invScale);
-      weaponSocket.rotation.set(0, Math.PI / 2, -Math.PI / 2);
-      handNode.add(weaponSocket);
-      weaponSocket.add(guns.rifle.clone());
-    }
-  }
-
-  return {
-    root,
-    modelWrapper,
-    mixer,
-    setMode(mode: 'run' | 'mount' | 'idle') {
-      if (mode === activeMode) return;
-      activeMode = mode;
-      if (mode === 'run') {
-        idleAction?.fadeOut(0.15);
-        runAction?.reset().fadeIn(0.15).play();
-      } else {
-        runAction?.fadeOut(0.15);
-        idleAction?.reset().fadeIn(0.15).play();
-      }
-    },
-    setWeapon(kind: WeaponKind) {
-      if (!guns || kind === currentWeapon) return;
-      currentWeapon = kind;
-      if (weaponSocket.parent) {
-        weaponSocket.clear();
-        weaponSocket.add(guns[kind].clone());
-      }
-    },
-    update(dt: number) {
-      mixer.update(dt);
-    }
-  };
+  return createComicHumanMarineRig(guns);
 }
