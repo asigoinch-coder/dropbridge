@@ -7,6 +7,20 @@ export interface TexturePair {
   emissiveMap?: THREE.CanvasTexture;
 }
 
+function configureWorldTexture(
+  tex: THREE.CanvasTexture,
+  repeatX: number,
+  repeatY: number,
+  isColor = true
+): THREE.CanvasTexture {
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 8;
+  return tex;
+}
+
 function seededNoise(seed: number): () => number {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -89,16 +103,8 @@ export function getAsphaltTextures(): TexturePair {
     bctx.fillRect(0, jy, w, 4);
   }
 
-  const map = new THREE.CanvasTexture(diff);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(1, 14);
-
-  const bumpMap = new THREE.CanvasTexture(bump);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(1, 14);
+  const map = configureWorldTexture(new THREE.CanvasTexture(diff), 1, 14, true);
+  const bumpMap = configureWorldTexture(new THREE.CanvasTexture(bump), 1, 14, false);
 
   cachedAsphalt = { map, bumpMap };
   return cachedAsphalt;
@@ -143,16 +149,8 @@ export function getSandTextures(): TexturePair {
     dctx.fillRect(x, y, r, r);
   }
 
-  const map = new THREE.CanvasTexture(diff);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(16, 20);
-
-  const bumpMap = new THREE.CanvasTexture(bump);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(16, 20);
+  const map = configureWorldTexture(new THREE.CanvasTexture(diff), 16, 20, true);
+  const bumpMap = configureWorldTexture(new THREE.CanvasTexture(bump), 16, 20, false);
 
   cachedSand = { map, bumpMap };
   return cachedSand;
@@ -246,10 +244,12 @@ export function getMilitaryDrumTextures(): TexturePair {
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = 8;
 
   const bumpMap = new THREE.CanvasTexture(bump);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.anisotropy = 8;
 
   cachedDrum = { map, bumpMap };
   return cachedDrum;
@@ -526,16 +526,8 @@ export function getCourtyardTextures(): TexturePair {
     bctx.fillRect(x, y, s, s);
   }
 
-  const map = new THREE.CanvasTexture(diff);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(1, 4);
-
-  const bumpMap = new THREE.CanvasTexture(bump);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(1, 4);
+  const map = configureWorldTexture(new THREE.CanvasTexture(diff), 1, 4, true);
+  const bumpMap = configureWorldTexture(new THREE.CanvasTexture(bump), 1, 4, false);
 
   cachedCourtyard = { map, bumpMap };
   return cachedCourtyard;
@@ -544,8 +536,8 @@ export function getCourtyardTextures(): TexturePair {
 let cachedSunsetEnv: THREE.CanvasTexture | null = null;
 export function getSunsetEnvTexture(): THREE.CanvasTexture {
   if (cachedSunsetEnv) return cachedSunsetEnv;
-  const w = 512;
-  const h = 256;
+  const w = 1024;
+  const h = 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -553,25 +545,68 @@ export function getSunsetEnvTexture(): THREE.CanvasTexture {
 
   // Smooth equirectangular sky-to-sand gradient (no discrete ceiling lights!)
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0.0, '#7dd3fc'); // zenith sky blue
-  grad.addColorStop(0.38, '#fef3c7'); // warm golden upper horizon
-  grad.addColorStop(0.5, '#fdba74'); // sunset peach horizon
+  grad.addColorStop(0.0, '#38bdf8'); // zenith sky blue
+  grad.addColorStop(0.28, '#93c5fd');
+  grad.addColorStop(0.42, '#fef3c7'); // warm golden upper horizon
+  grad.addColorStop(0.51, '#fdba74'); // sunset peach horizon
   grad.addColorStop(0.62, '#d4a373'); // desert sand bounce
-  grad.addColorStop(1.0, '#9c734b'); // warm ground shadow
+  grad.addColorStop(1.0, '#8f653e'); // warm ground shadow
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
   // Soft solar highlight on the upper-left horizon for clean glossy helmet rim reflection
-  const sunGlow = ctx.createRadialGradient(w * 0.28, h * 0.3, 4, w * 0.28, h * 0.3, 95);
-  sunGlow.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
-  sunGlow.addColorStop(0.45, 'rgba(254, 240, 199, 0.4)');
+  const sunGlow = ctx.createRadialGradient(w * 0.28, h * 0.3, 8, w * 0.28, h * 0.3, 190);
+  sunGlow.addColorStop(0, 'rgba(255, 251, 235, 0.96)');
+  sunGlow.addColorStop(0.42, 'rgba(254, 240, 199, 0.44)');
   sunGlow.addColorStop(1, 'rgba(254, 240, 199, 0)');
   ctx.fillStyle = sunGlow;
   ctx.fillRect(0, 0, w, h);
 
+  // Warm sunlit cirrus clouds
+  const rand = seededNoise(1927);
+  for (let i = 0; i < 18; i++) {
+    const cx = rand() * w;
+    const cy = h * (0.18 + rand() * 0.24);
+    const rw = 55 + rand() * 120;
+    const rh = 10 + rand() * 20;
+    const cGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, rw);
+    cGrad.addColorStop(0, 'rgba(255, 247, 237, 0.48)');
+    cGrad.addColorStop(1, 'rgba(255, 237, 213, 0)');
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, rh / rw);
+    ctx.fillStyle = cGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rw, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Distant layered canyon mesas & silhouette ridges along the horizon band
+  const drawRidge = (baseY: number, color: string, stepW: number, maxH: number) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.62);
+    let x = 0;
+    while (x < w) {
+      const peakH = (0.28 + rand() * 0.72) * maxH;
+      const flatW = stepW * (0.4 + rand() * 0.6);
+      ctx.lineTo(x + stepW * 0.25, baseY - peakH);
+      ctx.lineTo(x + stepW * 0.25 + flatW, baseY - peakH);
+      x += stepW * 0.55 + flatW;
+      ctx.lineTo(x, baseY - peakH * 0.25);
+    }
+    ctx.lineTo(w, h * 0.62);
+    ctx.closePath();
+    ctx.fill();
+  };
+  drawRidge(h * 0.535, 'rgba(180, 120, 74, 0.42)', 72, 34);
+  drawRidge(h * 0.555, 'rgba(138, 84, 48, 0.55)', 54, 24);
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.mapping = THREE.EquirectangularReflectionMapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   cachedSunsetEnv = tex;
   return tex;
 }
@@ -706,11 +741,7 @@ export function getBiomeFloorTextures(planetId: PlanetId): TexturePair {
       drawVein(bctx, pts, 10, '#282828');
     }
 
-    emissiveMap = new THREE.CanvasTexture(emissive);
-    emissiveMap.colorSpace = THREE.SRGBColorSpace;
-    emissiveMap.wrapS = THREE.RepeatWrapping;
-    emissiveMap.wrapT = THREE.RepeatWrapping;
-    emissiveMap.repeat.set(14, 18);
+    emissiveMap = configureWorldTexture(new THREE.CanvasTexture(emissive), 14, 18, true);
   } else {
     // 'nexo': Orbital cyber-grid & glowing circuit deck
     const emissive = document.createElement('canvas');
@@ -773,26 +804,14 @@ export function getBiomeFloorTextures(planetId: PlanetId): TexturePair {
       }
     }
 
-    emissiveMap = new THREE.CanvasTexture(emissive);
-    emissiveMap.colorSpace = THREE.SRGBColorSpace;
-    emissiveMap.wrapS = THREE.RepeatWrapping;
-    emissiveMap.wrapT = THREE.RepeatWrapping;
-    emissiveMap.repeat.set(14, 18);
+    emissiveMap = configureWorldTexture(new THREE.CanvasTexture(emissive), 14, 18, true);
   }
 
   const repeatX = planetId === 'kryos' ? 16 : 14;
   const repeatY = planetId === 'kryos' ? 20 : 18;
 
-  const map = new THREE.CanvasTexture(diff);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(repeatX, repeatY);
-
-  const bumpMap = new THREE.CanvasTexture(bump);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(repeatX, repeatY);
+  const map = configureWorldTexture(new THREE.CanvasTexture(diff), repeatX, repeatY, true);
+  const bumpMap = configureWorldTexture(new THREE.CanvasTexture(bump), repeatX, repeatY, false);
 
   const pair: TexturePair = { map, bumpMap, emissiveMap };
   cachedBiomeFloors.set(planetId, pair);
@@ -805,8 +824,8 @@ export function getBiomeSkyTexture(planetId: PlanetId): THREE.CanvasTexture {
   const existing = cachedBiomeSkies.get(planetId);
   if (existing) return existing;
 
-  const w = 512;
-  const h = 256;
+  const w = 1024;
+  const h = 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -814,7 +833,7 @@ export function getBiomeSkyTexture(planetId: PlanetId): THREE.CanvasTexture {
 
   if (planetId === 'kryos') {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0.0, '#0c4a6e');
+    grad.addColorStop(0.0, '#082f49');
     grad.addColorStop(0.28, '#0284c7');
     grad.addColorStop(0.48, '#bae6fd');
     grad.addColorStop(0.6, '#e0f2fe');
@@ -822,30 +841,62 @@ export function getBiomeSkyTexture(planetId: PlanetId): THREE.CanvasTexture {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Aurora borealis ribbons in upper sky
-    const aur1 = ctx.createLinearGradient(0, h * 0.08, w, h * 0.36);
+    // Rich multi-ribbon aurora borealis in upper sky
+    const aur1 = ctx.createLinearGradient(0, h * 0.06, w, h * 0.34);
     aur1.addColorStop(0, 'rgba(52, 211, 153, 0)');
-    aur1.addColorStop(0.3, 'rgba(52, 211, 153, 0.42)');
-    aur1.addColorStop(0.65, 'rgba(103, 232, 249, 0.46)');
+    aur1.addColorStop(0.3, 'rgba(52, 211, 153, 0.46)');
+    aur1.addColorStop(0.65, 'rgba(103, 232, 249, 0.5)');
     aur1.addColorStop(1, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = aur1;
     ctx.beginPath();
     ctx.moveTo(0, h * 0.22);
-    ctx.bezierCurveTo(w * 0.25, h * 0.06, w * 0.7, h * 0.3, w, h * 0.12);
+    ctx.bezierCurveTo(w * 0.25, h * 0.05, w * 0.7, h * 0.28, w, h * 0.12);
     ctx.lineTo(w, h * 0.3);
     ctx.bezierCurveTo(w * 0.65, h * 0.4, w * 0.3, h * 0.16, 0, h * 0.34);
     ctx.closePath();
     ctx.fill();
 
-    const polarSun = ctx.createRadialGradient(w * 0.3, h * 0.36, 4, w * 0.3, h * 0.36, 95);
-    polarSun.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-    polarSun.addColorStop(0.45, 'rgba(224, 242, 254, 0.45)');
+    const aur2 = ctx.createLinearGradient(0, h * 0.16, w, h * 0.4);
+    aur2.addColorStop(0, 'rgba(167, 139, 250, 0)');
+    aur2.addColorStop(0.4, 'rgba(56, 189, 248, 0.34)');
+    aur2.addColorStop(0.75, 'rgba(110, 231, 183, 0.38)');
+    aur2.addColorStop(1, 'rgba(167, 139, 250, 0)');
+    ctx.fillStyle = aur2;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.3);
+    ctx.bezierCurveTo(w * 0.35, h * 0.18, w * 0.62, h * 0.38, w, h * 0.22);
+    ctx.lineTo(w, h * 0.36);
+    ctx.bezierCurveTo(w * 0.68, h * 0.45, w * 0.28, h * 0.26, 0, h * 0.4);
+    ctx.closePath();
+    ctx.fill();
+
+    const polarSun = ctx.createRadialGradient(w * 0.3, h * 0.36, 8, w * 0.3, h * 0.36, 185);
+    polarSun.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
+    polarSun.addColorStop(0.45, 'rgba(224, 242, 254, 0.46)');
     polarSun.addColorStop(1, 'rgba(224, 242, 254, 0)');
     ctx.fillStyle = polarSun;
     ctx.fillRect(0, 0, w, h);
+
+    // Distant jagged glacial mountain peaks along horizon
+    const rand = seededNoise(3191);
+    const drawPeaks = (baseY: number, color: string, maxH: number, segs: number) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.64);
+      for (let i = 0; i <= segs; i++) {
+        const px = (i / segs) * w;
+        const py = baseY - (i % 2 === 0 ? rand() * 0.28 : 0.45 + rand() * 0.55) * maxH;
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(w, h * 0.64);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawPeaks(h * 0.54, 'rgba(56, 130, 184, 0.46)', 64, 26);
+    drawPeaks(h * 0.56, 'rgba(30, 88, 138, 0.56)', 40, 32);
   } else if (planetId === 'pyros') {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0.0, '#160705');
+    grad.addColorStop(0.0, '#140504');
     grad.addColorStop(0.28, '#451206');
     grad.addColorStop(0.47, '#c2410c');
     grad.addColorStop(0.55, '#fb923c');
@@ -855,26 +906,39 @@ export function getBiomeSkyTexture(planetId: PlanetId): THREE.CanvasTexture {
     ctx.fillRect(0, 0, w, h);
 
     // Glowing caldera haze + volcanic ash plumes
-    const calderaGlow = ctx.createRadialGradient(w * 0.5, h * 0.52, 8, w * 0.5, h * 0.52, 160);
-    calderaGlow.addColorStop(0, 'rgba(253, 224, 71, 0.55)');
-    calderaGlow.addColorStop(0.45, 'rgba(249, 115, 22, 0.38)');
+    const calderaGlow = ctx.createRadialGradient(w * 0.5, h * 0.52, 16, w * 0.5, h * 0.52, 320);
+    calderaGlow.addColorStop(0, 'rgba(253, 224, 71, 0.62)');
+    calderaGlow.addColorStop(0.45, 'rgba(249, 115, 22, 0.42)');
     calderaGlow.addColorStop(1, 'rgba(249, 115, 22, 0)');
     ctx.fillStyle = calderaGlow;
     ctx.fillRect(0, 0, w, h);
 
     const rand = seededNoise(8801);
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 24; i++) {
       const sx = rand() * w;
       const sy = rand() * h * 0.44;
-      const sr = 24 + rand() * 52;
-      const smoke = ctx.createRadialGradient(sx, sy, 2, sx, sy, sr);
-      smoke.addColorStop(0, 'rgba(18, 9, 8, 0.45)');
+      const sr = 42 + rand() * 98;
+      const smoke = ctx.createRadialGradient(sx, sy, 4, sx, sy, sr);
+      smoke.addColorStop(0, 'rgba(18, 9, 8, 0.48)');
       smoke.addColorStop(1, 'rgba(18, 9, 8, 0)');
       ctx.fillStyle = smoke;
       ctx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
     }
+
+    // Distant volcanic cones & obsidian caldera silhouettes
+    ctx.fillStyle = 'rgba(28, 12, 10, 0.72)';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.65);
+    for (let i = 0; i <= 20; i++) {
+      const px = (i / 20) * w;
+      const peak = i % 3 === 1 ? 48 + rand() * 38 : 10 + rand() * 18;
+      ctx.lineTo(px, h * 0.55 - peak);
+    }
+    ctx.lineTo(w, h * 0.65);
+    ctx.closePath();
+    ctx.fill();
   } else {
-    // 'nexo': Deep orbital starfield + purple/cyan nebula
+    // 'nexo': Deep orbital starfield + dual-tone nebula + colossal mega-ring silhouettes
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0.0, '#020617');
     grad.addColorStop(0.35, '#0f172a');
@@ -886,26 +950,49 @@ export function getBiomeSkyTexture(planetId: PlanetId): THREE.CanvasTexture {
 
     const nebula = ctx.createLinearGradient(0, h * 0.14, w, h * 0.48);
     nebula.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    nebula.addColorStop(0.35, 'rgba(192, 132, 252, 0.34)');
-    nebula.addColorStop(0.7, 'rgba(34, 211, 238, 0.3)');
+    nebula.addColorStop(0.32, 'rgba(192, 132, 252, 0.4)');
+    nebula.addColorStop(0.68, 'rgba(34, 211, 238, 0.36)');
     nebula.addColorStop(1, 'rgba(192, 132, 252, 0)');
     ctx.fillStyle = nebula;
-    ctx.fillRect(0, h * 0.1, w, h * 0.42);
+    ctx.fillRect(0, h * 0.08, w, h * 0.44);
+
+    // Subtle colossal orbital mega-ring arc across the horizon sky
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.24)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, h * 0.56, w * 0.68, h * 0.34, -0.1, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
 
     const rand = seededNoise(4242);
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 420; i++) {
       const sx = rand() * w;
-      const sy = rand() * h * 0.65;
-      const r = rand() > 0.85 ? 1.8 : 1.0;
+      const sy = rand() * h * 0.66;
+      const r = rand() > 0.88 ? 2.4 : rand() > 0.6 ? 1.5 : 1.0;
       ctx.fillStyle =
-        rand() > 0.7 ? 'rgba(125, 211, 252, 0.9)' : rand() > 0.4 ? 'rgba(232, 121, 249, 0.85)' : 'rgba(255,255,255,0.85)';
+        rand() > 0.7 ? 'rgba(125, 211, 252, 0.92)' : rand() > 0.4 ? 'rgba(232, 121, 249, 0.88)' : 'rgba(255,255,255,0.9)';
       ctx.fillRect(sx, sy, r, r);
+    }
+
+    // Distant cybernetic spire silhouettes along the horizon
+    ctx.fillStyle = 'rgba(8, 12, 32, 0.72)';
+    for (let x = 0; x < w; x += 26 + rand() * 34) {
+      const bw = 12 + rand() * 24;
+      const bh = 20 + rand() * 64;
+      ctx.fillRect(x, h * 0.56 - bh, bw, bh + h * 0.1);
+      if (rand() > 0.45) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(34, 211, 238, 0.55)' : 'rgba(192, 132, 252, 0.55)';
+        ctx.fillRect(x + bw * 0.35, h * 0.56 - bh + 6, Math.max(2, bw * 0.3), 3);
+        ctx.fillStyle = 'rgba(8, 12, 32, 0.72)';
+      }
     }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.mapping = THREE.EquirectangularReflectionMapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   cachedBiomeSkies.set(planetId, tex);
   return tex;
 }
@@ -1094,23 +1181,11 @@ export function getBiomeRoadTextures(planetId: PlanetId): TexturePair {
       ectx.fillRect(w * 0.12, py - 1.5, w * 0.76, 3);
     }
 
-    emissiveMap = new THREE.CanvasTexture(emissive);
-    emissiveMap.colorSpace = THREE.SRGBColorSpace;
-    emissiveMap.wrapS = THREE.RepeatWrapping;
-    emissiveMap.wrapT = THREE.RepeatWrapping;
-    emissiveMap.repeat.set(1, 14);
+    emissiveMap = configureWorldTexture(new THREE.CanvasTexture(emissive), 1, 14, true);
   }
 
-  const map = new THREE.CanvasTexture(diff);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(1, 14);
-
-  const bumpMap = new THREE.CanvasTexture(bump);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(1, 14);
+  const map = configureWorldTexture(new THREE.CanvasTexture(diff), 1, 14, true);
+  const bumpMap = configureWorldTexture(new THREE.CanvasTexture(bump), 1, 14, false);
 
   const pair: TexturePair = { map, bumpMap, emissiveMap };
   cachedBiomeRoads.set(planetId, pair);
@@ -1230,10 +1305,12 @@ export function getBiomeBarrelTextures(planetId: PlanetId): TexturePair {
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = 8;
 
   const bumpMap = new THREE.CanvasTexture(bump);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.anisotropy = 8;
 
   const pair: TexturePair = { map, bumpMap, emissiveMap };
   cachedBiomeBarrels.set(planetId, pair);
@@ -1313,16 +1390,8 @@ export function getBiomeCourtyardTextures(planetId: PlanetId): TexturePair {
     }
   }
 
-  const map = new THREE.CanvasTexture(diff);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(1, 4);
-
-  const bumpMap = new THREE.CanvasTexture(bump);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(1, 4);
+  const map = configureWorldTexture(new THREE.CanvasTexture(diff), 1, 4, true);
+  const bumpMap = configureWorldTexture(new THREE.CanvasTexture(bump), 1, 4, false);
 
   const pair: TexturePair = { map, bumpMap };
   cachedBiomeCourtyards.set(planetId, pair);

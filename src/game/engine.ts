@@ -678,7 +678,7 @@ export class LastBridgeEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.06;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.5, 160);
@@ -772,7 +772,7 @@ export class LastBridgeEngine {
     const initH = Math.max(1, canvas.clientHeight || 800);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.34, 0.3, 0.85);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.4, 0.36, 0.8);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 

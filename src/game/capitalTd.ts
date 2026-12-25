@@ -365,8 +365,13 @@ function getTdEntranceRoadTexture(
   ctx.lineWidth = roadPx + 18;
   traceRoads();
 
+  // Subtle top curb highlight bevel
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = roadPx + 11;
+  traceRoads();
+
   // 3. Inner curb shadow bevel
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
   ctx.lineWidth = roadPx + 4;
   traceRoads();
 
@@ -374,6 +379,22 @@ function getTdEntranceRoadTexture(
   ctx.strokeStyle = asphaltHex;
   ctx.lineWidth = roadPx;
   traceRoads();
+
+  // Subtle asphalt micro-speckle grit clipped strictly to painted road surface
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  let seed = (entranceIdx + 1) * 9137 + planetId.charCodeAt(0) * 131;
+  const rand = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 4200; i++) {
+    const sx = rand() * W;
+    const sy = rand() * H;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.09)';
+    ctx.fillRect(sx, sy, 2.2, 2.2);
+  }
+  ctx.restore();
 
   // 5. Continuous rounded center dashes
   ctx.save();
@@ -386,7 +407,7 @@ function getTdEntranceRoadTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   tdEntranceTexCache.set(key, tex);
   return tex;
@@ -456,53 +477,96 @@ function createCityGateVisual(planetId: PlanetId, accentHex: number): CityGateVi
   }
 
   // Twin armored gatehouse towers flanking the 2.2m archway
+  const visorMat = new THREE.MeshBasicMaterial({ color: trimHex });
   for (const sx of [-1.85, 1.85]) {
     const tower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.5, 1.8), wallMat);
     tower.position.set(sx, 1.75, 0);
     tower.castShadow = true;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.35, 1.98), trimMat);
-    cap.position.set(sx, 3.6, 0);
-    const beacon = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 10, 8),
-      new THREE.MeshBasicMaterial({ color: trimHex })
-    );
-    beacon.position.set(sx, 4.05, 0);
-    group.add(tower, cap, beacon);
+    const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.5, 2.25), wallMat);
+    buttress.position.set(sx + Math.sign(sx) * 0.56, 1.25, 0.08);
+    buttress.castShadow = true;
+    // Sloped upper armor cowl + glowing vertical visor slit
+    const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 1.08, 0.72, 4), wallMat);
+    cowl.rotation.y = Math.PI / 4;
+    cowl.position.set(sx, 3.82, 0);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.45, 0.14), visorMat);
+    visor.position.set(sx, 2.05, 0.92);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.28, 1.98), trimMat);
+    cap.position.set(sx, 3.52, 0);
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), visorMat);
+    beacon.position.set(sx, 4.38, 0);
+    group.add(tower, buttress, cowl, visor, cap, beacon);
   }
 
-  // Gate overhead lintel bridge & armored blast doors
+  // Gate overhead lintel bridge & armored blast doors + translucent energy barrier
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 1.65), wallMat);
   lintel.position.set(0, 3.05, 0);
   const doorL = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.45, 0.42), doorMat);
   doorL.position.set(-0.58, 1.24, 0.05);
   const doorR = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.45, 0.42), doorMat);
   doorR.position.set(0.58, 1.24, 0.05);
-  const seam = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 2.4, 0.48),
-    new THREE.MeshBasicMaterial({ color: trimHex })
+  const shieldBarrier = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.38, 2.48),
+    new THREE.MeshBasicMaterial({
+      color: trimHex,
+      transparent: true,
+      opacity: 0.18,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
   );
+  shieldBarrier.position.set(0, 1.26, 0.3);
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.4, 0.48), visorMat);
   seam.position.set(0, 1.24, 0.06);
 
-  // Rotating 3D Golden Crown over the City Gate
+  // Rotating sculpted 3D dual-ring Golden Crown with glowing core crystal over the City Gate
   const crownPivot = new THREE.Group();
-  crownPivot.position.set(0, 4.35, 0);
+  crownPivot.position.set(0, 4.52, 0);
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xfacc15,
     emissive: 0xf59e0b,
-    emissiveIntensity: 0.6,
-    metalness: 0.85,
-    roughness: 0.2
+    emissiveIntensity: 0.58,
+    metalness: 0.9,
+    roughness: 0.16
   });
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.78, 0.38, 8), goldMat);
-  crownPivot.add(band);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.66, 5), goldMat);
-    spike.position.set(Math.cos(a) * 0.8, 0.46, Math.sin(a) * 0.8);
+  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.11, 8, 18), goldMat);
+  baseRing.rotation.x = Math.PI / 2;
+  baseRing.position.y = -0.14;
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.96, 0.78, 0.34, 8, 1, true),
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.58,
+      metalness: 0.9,
+      roughness: 0.16,
+      side: THREE.DoubleSide
+    })
+  );
+  const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.075, 8, 18), goldMat);
+  topRing.rotation.x = Math.PI / 2;
+  topRing.position.y = 0.18;
+  const coreCrystal = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.32, 0),
+    new THREE.MeshStandardMaterial({
+      color: accentHex,
+      emissive: accentHex,
+      emissiveIntensity: 1.25,
+      metalness: 0.3,
+      roughness: 0.1
+    })
+  );
+  coreCrystal.position.y = 0.24;
+  crownPivot.add(baseRing, band, topRing, coreCrystal);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.62, 4), goldMat);
+    spike.position.set(Math.cos(a) * 0.84, 0.48, Math.sin(a) * 0.84);
     crownPivot.add(spike);
   }
 
-  group.add(wallL, wallR, lintel, doorL, doorR, seam, crownPivot);
+  group.add(wallL, wallR, lintel, doorL, doorR, shieldBarrier, seam, crownPivot);
 
   let flashTimer = 0;
   let clock = 0;
@@ -517,7 +581,7 @@ function createCityGateVisual(planetId: PlanetId, accentHex: number): CityGateVi
     update(dt: number) {
       clock += dt;
       crownPivot.rotation.y += dt * 1.45;
-      crownPivot.position.y = 4.35 + Math.sin(clock * 2.6) * 0.16;
+      crownPivot.position.y = 4.52 + Math.sin(clock * 2.6) * 0.16;
       if (flashTimer > 0) {
         flashTimer -= dt;
         if (flashTimer <= 0) {

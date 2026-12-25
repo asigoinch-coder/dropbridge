@@ -20,13 +20,13 @@ import type { BarrelReward, GateOp, TrapKind, WeaponKind } from './types';
 const MAT = {
   marineArmor: new THREE.MeshStandardMaterial({
     color: 0x1e3a5f,
-    roughness: 0.36,
-    metalness: 0.44
+    roughness: 0.3,
+    metalness: 0.52
   }),
   marineAccent: new THREE.MeshStandardMaterial({
     color: 0x2563eb,
-    roughness: 0.28,
-    metalness: 0.38
+    roughness: 0.24,
+    metalness: 0.45
   }),
   undersuit: new THREE.MeshStandardMaterial({
     color: 0x1b212c,
@@ -55,8 +55,8 @@ const MAT = {
 
   droidMetal: new THREE.MeshStandardMaterial({
     color: 0x27272a,
-    roughness: 0.34,
-    metalness: 0.78
+    roughness: 0.28,
+    metalness: 0.82
   }),
   droidCrimson: new THREE.MeshStandardMaterial({
     color: 0x991b1b,
@@ -76,7 +76,7 @@ const MAT = {
     roughness: 0.2
   }),
 
-  gunMetal: new THREE.MeshStandardMaterial({ color: 0x181e29, roughness: 0.3, metalness: 0.8 }),
+  gunMetal: new THREE.MeshStandardMaterial({ color: 0x181e29, roughness: 0.26, metalness: 0.85 }),
   chrome: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.86 }),
   motoBody: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.66 }),
   motoCobalt: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.22, metalness: 0.52 }),
@@ -133,9 +133,17 @@ export function createEnvironment(
 
   const sunsetTex = getSunsetEnvTexture();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromEquirectangular(sunsetTex).texture;
-  scene.environment = envTex;
-  scene.environmentIntensity = 0.88;
+  const envRtCache = new Map<PlanetId, THREE.WebGLRenderTarget>();
+  const getOrBuildEnvRt = (planetId: PlanetId, skyTex: THREE.CanvasTexture): THREE.WebGLRenderTarget => {
+    let rt = envRtCache.get(planetId);
+    if (!rt) {
+      rt = pmrem.fromEquirectangular(skyTex);
+      envRtCache.set(planetId, rt);
+    }
+    return rt;
+  };
+  scene.environment = getOrBuildEnvRt('valkar', sunsetTex).texture;
+  scene.environmentIntensity = 1.02;
 
   // Atmospheric 3D sky dome
   const skyMat = new THREE.MeshBasicMaterial({
@@ -143,14 +151,14 @@ export function createEnvironment(
     side: THREE.BackSide,
     depthWrite: false
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(130, 24, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(130, 32, 20), skyMat);
   skyDome.position.set(0, -10, -35);
   group.add(skyDome);
 
   const hemi = new THREE.HemisphereLight(0xdbeafe, 0xc99663, 0.82);
   group.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff0d4, 2.2);
+  const sun = new THREE.DirectionalLight(0xfff0d4, 2.25);
   sun.position.set(-15, 24, 14);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -160,8 +168,14 @@ export function createEnvironment(
   sun.shadow.camera.right = 15;
   sun.shadow.camera.top = 38;
   sun.shadow.camera.bottom = -20;
-  sun.shadow.bias = -0.0004;
+  sun.shadow.bias = -0.0003;
+  sun.shadow.normalBias = 0.03;
   group.add(sun);
+
+  // Biome-tinted directional rim light so marines, mechs & bosses pop crisply
+  const rimLight = new THREE.DirectionalLight(0xfde68a, 0.85);
+  rimLight.position.set(14, 12, -22);
+  group.add(rimLight);
 
   // Wind-rippled desert canyon floor (runner outer floor)
   const sandTex = getSandTextures();
@@ -816,6 +830,8 @@ export function createEnvironment(
       skyMat.map = skyTex;
       skyMat.needsUpdate = true;
     }
+    scene.environment = getOrBuildEnvRt(planetId, skyTex).texture;
+    scene.environmentIntensity = planetId === 'nexo' ? 1.15 : 1.02;
 
     const roadTex = getBiomeRoadTextures(planetId);
     activeRoadTex = roadTex;
@@ -949,7 +965,23 @@ export function createEnvironment(
       hemi.intensity = 0.72;
       sun.color.setHex(0xf8fafc);
       sun.intensity = 2.05;
+      rimLight.color.setHex(0x60a5fa);
+      rimLight.intensity = 1.0;
       return;
+    }
+
+    if (planetId === 'kryos') {
+      rimLight.color.setHex(0x38bdf8);
+      rimLight.intensity = 1.15;
+    } else if (planetId === 'pyros') {
+      rimLight.color.setHex(0xf97316);
+      rimLight.intensity = 1.25;
+    } else if (planetId === 'nexo') {
+      rimLight.color.setHex(0xc084fc);
+      rimLight.intensity = 1.25;
+    } else {
+      rimLight.color.setHex(0xfde68a);
+      rimLight.intensity = 0.85;
     }
 
     if (activeMode === 'runner' || activeMode === 'landing') {
@@ -1084,7 +1116,10 @@ export function createEnvironment(
       particleGeo.attributes.position.needsUpdate = true;
     },
     dispose() {
-      envTex.dispose();
+      for (const rt of envRtCache.values()) {
+        rt.dispose();
+      }
+      envRtCache.clear();
       pmrem.dispose();
     }
   };
