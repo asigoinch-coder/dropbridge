@@ -31,6 +31,7 @@ import {
 } from './campaign';
 import { GalaxyMapView } from './galaxyMap';
 import { PlanetGlobeView } from './planetMap';
+import { SkinShowcase } from './skinShowcase';
 import {
   computeAdminRecommendedMeta,
   getAdCoinsReward,
@@ -168,6 +169,15 @@ export class GameUi {
   private shopSkinsGrid = document.getElementById('shop-skins-grid')!;
   private shopCoinsGrid = document.getElementById('shop-coins-grid')!;
   private shopVideoSub = document.getElementById('shop-video-sub')!;
+  private shopShowcaseEl = document.getElementById('shop-showcase')!;
+  private shop3dHost = document.getElementById('shop-3d-canvas-host')!;
+  private shopShowcaseRarity = document.getElementById('shop-showcase-rarity')!;
+  private shopShowcaseName = document.getElementById('shop-showcase-name')!;
+  private shopShowcaseTagline = document.getElementById('shop-showcase-tagline')!;
+  private shopShowcaseCta = document.getElementById('shop-showcase-cta') as HTMLButtonElement;
+  private skinShowcase: SkinShowcase;
+  private inspectedSkinId: MarineSkinId | null = null;
+  private skinPortraitCache: Map<MarineSkinId, string> | null = null;
   private navCampaignBtn = document.getElementById('nav-campaign-btn') as HTMLButtonElement;
   private navShopBtn = document.getElementById('nav-shop-btn') as HTMLButtonElement;
   private navShopDot = document.getElementById('nav-shop-dot')!;
@@ -313,6 +323,26 @@ export class GameUi {
     const galaxyCanvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
     this.galaxyMapView = new GalaxyMapView(galaxyCanvas, (planetIdx) => {
       this.handleGalaxyPlanetClick(planetIdx);
+    });
+    this.skinShowcase = new SkinShowcase(this.shop3dHost);
+
+    this.shopShowcaseCta.addEventListener('click', () => {
+      if (!this.lastSnapshot || !this.inspectedSkinId) return;
+      const skin = MARINE_SKINS.find((s) => s.id === this.inspectedSkinId);
+      if (!skin) return;
+      const owned = this.lastSnapshot.meta.ownedSkins.includes(skin.id);
+      const equipped = this.lastSnapshot.meta.equippedSkin === skin.id;
+      if (equipped) return;
+      if (owned) {
+        this.handlers.onEquipSkin(skin.id);
+      } else {
+        this.openIapModal(
+          skin.name,
+          `${skin.tagline} · Se aplica a todo tu escuadrón`,
+          skin.priceEur ?? '1,99 €',
+          () => this.handlers.onPurchaseSkin(skin.id)
+        );
+      }
     });
 
     this.navCampaignBtn.addEventListener('click', () => {
@@ -892,27 +922,45 @@ export class GameUi {
     this.mapSettingsBtn.setAttribute('aria-expanded', 'false');
   }
 
-  private buildSkinPreviewSvg(skin: MarineSkinDef): string {
-    return `<svg class="skin-preview-svg" viewBox="0 0 64 72" aria-hidden="true">
-      <rect x="26" y="18" width="12" height="8" rx="3" fill="${skin.skinToneHex}" />
-      <rect x="12" y="25" width="9" height="10" rx="3" fill="${skin.fatiguesHex}" />
-      <rect x="12" y="34" width="8" height="18" rx="3.5" fill="${skin.skinToneHex}" />
-      <rect x="12" y="47" width="8" height="7" rx="2.5" fill="#1e2430" />
-      <rect x="43" y="25" width="9" height="10" rx="3" fill="${skin.fatiguesHex}" />
-      <rect x="44" y="34" width="8" height="18" rx="3.5" fill="${skin.skinToneHex}" />
-      <rect x="44" y="47" width="8" height="7" rx="2.5" fill="#1e2430" />
-      <rect x="21" y="44" width="9" height="18" rx="3" fill="${skin.fatiguesHex}" />
-      <rect x="34" y="44" width="9" height="18" rx="3" fill="${skin.fatiguesHex}" />
-      <rect x="20" y="60" width="11" height="8" rx="2" fill="#2a221d" />
-      <rect x="33" y="60" width="11" height="8" rx="2" fill="#2a221d" />
-      <rect x="20" y="23" width="24" height="21" rx="4" fill="${skin.primaryHex}" />
-      <rect x="19" y="22" width="10" height="8" rx="4" fill="${skin.secondaryHex}" />
-      <rect x="35" y="22" width="10" height="8" rx="4" fill="${skin.secondaryHex}" />
-      <rect x="20" y="40" width="24" height="5" rx="1.5" fill="#1b2433" />
-      <rect x="22" y="3" width="20" height="17" rx="8" fill="${skin.primaryHex}" />
-      <rect x="25" y="9" width="14" height="5" rx="2" fill="${skin.accentHex}" />
-      <rect x="29" y="14" width="6" height="4" rx="1" fill="${skin.skinToneHex}" />
-    </svg>`;
+  private getRarityClass(rarity: MarineSkinDef['rarity']): string {
+    if (rarity === 'RARA') return 'rarity-rara';
+    if (rarity === 'ÉPICA') return 'rarity-epica';
+    if (rarity === 'LEGENDARIA') return 'rarity-legendaria';
+    return 'rarity-comun';
+  }
+
+  private getInspectedSkin(ownedSkins: MarineSkinId[], equippedSkin: MarineSkinId): MarineSkinDef {
+    if (this.inspectedSkinId) {
+      const found = MARINE_SKINS.find((s) => s.id === this.inspectedSkinId);
+      if (found) return found;
+    }
+    const heroId: MarineSkinId = ownedSkins.includes('golden_commander')
+      ? equippedSkin
+      : 'golden_commander';
+    this.inspectedSkinId = heroId;
+    return MARINE_SKINS.find((s) => s.id === heroId) ?? MARINE_SKINS[0];
+  }
+
+  private updateShopShowcaseMeta(
+    skin: MarineSkinDef,
+    ownedSkins: MarineSkinId[],
+    equippedSkin: MarineSkinId
+  ): void {
+    const owned = ownedSkins.includes(skin.id);
+    const equipped = equippedSkin === skin.id;
+    const rc = this.getRarityClass(skin.rarity);
+    this.shopShowcaseEl.dataset.rarity = skin.rarity;
+    this.shopShowcaseRarity.className = `skin-rarity ${rc}`;
+    this.shopShowcaseRarity.textContent = skin.rarity;
+    this.shopShowcaseName.textContent = skin.name;
+    this.shopShowcaseTagline.textContent = skin.tagline;
+    this.shopShowcaseCta.textContent = equipped
+      ? '✓ EQUIPADA'
+      : owned
+        ? 'EQUIPAR'
+        : `COMPRAR · ${skin.priceEur ?? 'Gratis'}`;
+    this.shopShowcaseCta.className = `skin-action-btn showcase-cta${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+    this.shopShowcaseCta.disabled = equipped;
   }
 
   private openIapModal(title: string, desc: string, priceEur: string, onConfirm: () => void): void {
@@ -953,42 +1001,53 @@ export class GameUi {
   }
 
   private renderShopSkins(ownedSkins: MarineSkinId[], equippedSkin: MarineSkinId): void {
-    const sig = `${equippedSkin}|${ownedSkins.join(',')}`;
+    const inspected = this.getInspectedSkin(ownedSkins, equippedSkin);
+    const sig = `${equippedSkin}|${inspected.id}|${ownedSkins.join(',')}|${this.skinPortraitCache ? '3d' : 'loading'}`;
     if (sig === this.lastShopSig) return;
     this.lastShopSig = sig;
+    this.updateShopShowcaseMeta(inspected, ownedSkins, equippedSkin);
     this.shopSkinsGrid.innerHTML = '';
 
     for (const skin of MARINE_SKINS) {
       const owned = ownedSkins.includes(skin.id);
       const equipped = equippedSkin === skin.id;
-      const rarityClass =
-        skin.rarity === 'RARA'
-          ? 'rarity-rara'
-          : skin.rarity === 'ÉPICA'
-            ? 'rarity-epica'
-            : skin.rarity === 'LEGENDARIA'
-              ? 'rarity-legendaria'
-              : '';
+      const isInspecting = inspected.id === skin.id;
+      const rarityClass = this.getRarityClass(skin.rarity);
+      const portrait = this.skinPortraitCache?.get(skin.id);
 
       const card = document.createElement('div');
-      card.className = `skin-card${equipped ? ' equipped' : ''}`;
+      card.className = `skin-card ${rarityClass}${equipped ? ' equipped' : ''}${isInspecting ? ' inspecting' : ''}`;
       const btnLabel = equipped
         ? '✓ EQUIPADA'
         : owned
           ? 'EQUIPAR'
           : `COMPRAR · ${skin.priceEur ?? 'Gratis'}`;
       const btnClass = `skin-action-btn${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+      const previewContent = portrait
+        ? `<img class="skin-portrait-img" src="${portrait}" alt="${skin.name}" draggable="false" />`
+        : `<div class="skin-portrait-loading" aria-hidden="true"></div>`;
+      const featuredBadge =
+        skin.id === 'golden_commander' ? `<span class="skin-featured-badge">★ TOP</span>` : '';
       card.innerHTML = `
-        <div class="skin-preview-box">
+        <div class="skin-preview-box ${rarityClass}">
           <span class="skin-rarity ${rarityClass}">${skin.rarity}</span>
-          ${this.buildSkinPreviewSvg(skin)}
+          ${featuredBadge}
+          ${previewContent}
         </div>
         <div class="skin-name">${skin.name}</div>
         <div class="skin-tagline">${skin.tagline}</div>
         <button type="button" class="${btnClass}" ${equipped ? 'disabled' : ''}>${btnLabel}</button>
       `;
+      card.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        this.inspectedSkinId = skin.id;
+        this.skinShowcase.setSkin(skin);
+        this.renderShopSkins(ownedSkins, equippedSkin);
+      });
       const actionBtn = card.querySelector('button')!;
       actionBtn.addEventListener('click', () => {
+        this.inspectedSkinId = skin.id;
+        this.skinShowcase.setSkin(skin);
         if (equipped) return;
         if (owned) {
           this.handlers.onEquipSkin(skin.id);
@@ -1009,6 +1068,28 @@ export class GameUi {
     this.shopSheetOpen = open;
     this.shopSheet.classList.toggle('hidden', !open);
     this.syncBottomNavState();
+    const owned = this.lastSnapshot?.meta.ownedSkins ?? ['vanguard'];
+    const equipped = this.lastSnapshot?.meta.equippedSkin ?? 'vanguard';
+    if (open) {
+      const inspected = this.getInspectedSkin(owned, equipped);
+      this.updateShopShowcaseMeta(inspected, owned, equipped);
+      this.skinShowcase.open(inspected);
+      this.lastShopSig = '';
+      this.renderShopSkins(owned, equipped);
+      if (!this.skinPortraitCache) {
+        void this.skinShowcase.getPortraits().then((map) => {
+          if (map.size === 0) return;
+          this.skinPortraitCache = map;
+          this.lastShopSig = '';
+          const snap = this.lastSnapshot;
+          if (snap) {
+            this.renderShopSkins(snap.meta.ownedSkins, snap.meta.equippedSkin);
+          }
+        });
+      }
+    } else {
+      this.skinShowcase.close(equipped);
+    }
   }
 
   private syncBottomNavState(): void {
@@ -1019,8 +1100,9 @@ export class GameUi {
 
   private setMapLevel(level: 'galaxy' | 'globe' | 'zone'): void {
     this.mapLevel = level;
-    this.shopSheetOpen = false;
-    this.shopSheet.classList.add('hidden');
+    if (this.shopSheetOpen) {
+      this.setShopSheetOpen(false);
+    }
     this.syncBottomNavState();
     this.lastMapSignature = '';
     this.mapLockNotice.classList.add('hidden');

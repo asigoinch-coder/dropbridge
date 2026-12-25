@@ -353,6 +353,11 @@ function buildScarfTailGeo(): THREE.PlaneGeometry {
   return g;
 }
 
+/** Returns the skin ID currently applied to Marine materials & accessories. */
+export function getActiveMarineSkinId(): MarineSkinId {
+  return activeMarineSkinId;
+}
+
 /** Instantly swaps colors & skin-exclusive 3D accessories across all pooled & spawned Marines. */
 export function applyMarineSkin(skinId: MarineSkinId): void {
   activeMarineSkinId = MARINE_SKIN_PALETTES[skinId] ? skinId : 'vanguard';
