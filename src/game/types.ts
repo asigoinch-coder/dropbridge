@@ -124,6 +124,7 @@ export interface CinematicBanner {
     | 'siege_city'
     | 'siege_capital'
     | 'capital_breach'
+    | 'boss_death'
     | 'defense_alert'
     | 'capital_war';
   tag: string;

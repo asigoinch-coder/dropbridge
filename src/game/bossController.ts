@@ -197,6 +197,7 @@ export class BossEncounterController {
   private zoneLevel = 1;
   private cityName = '';
   private baseScale = 0.9;
+  private isPlanetFinal = false;
 
   public bossX = 0;
   public bossZ = -16.2;
@@ -246,6 +247,7 @@ export class BossEncounterController {
     this.palette = BOSS_BIOME_PALETTE[planetId];
     this.zoneLevel = zoneLevel;
     this.cityName = cityName;
+    this.isPlanetFinal = isPlanetFinal;
     this.baseScale = (0.85 + zoneLevel * 0.05) * (isPlanetFinal ? 1.32 : 1);
     this.bossX = 0;
     this.bossZ = -16.2;
@@ -1137,11 +1139,15 @@ export class BossEncounterController {
       }
 
       if (this.hp <= 0) {
-        const deadBoss = this.rig;
-        this.rig = null;
-        this.vfx.spawnBurst(this.bossX, 1.8, this.bossZ, 0xfacc15, 28);
-        this.vfx.spawnTumble(deadBoss.root, 1.45);
-        this.callbacks.onBossDefeated();
+        if (this.isPlanetFinal) {
+          this.callbacks.onBossDefeated();
+        } else {
+          const deadBoss = this.rig;
+          this.rig = null;
+          this.vfx.spawnBurst(this.bossX, 1.8, this.bossZ, 0xfacc15, 28);
+          this.vfx.spawnTumble(deadBoss.root, 1.45);
+          this.callbacks.onBossDefeated();
+        }
       }
       return true;
     }
@@ -1219,6 +1225,63 @@ export class BossEncounterController {
       bossX: this.bossX,
       bossZ: this.bossZ
     };
+  }
+
+  public beginDeathSequence(): void {
+    const wg = this.worldGroup;
+    if (wg) {
+      for (const orb of this.orbs) wg.remove(orb.mesh);
+      for (const m of this.mortars) wg.remove(m.rocket, m.reticle);
+      for (const s of this.shields) wg.remove(s.mesh);
+      for (const arm of this.arms) wg.remove(arm.group, arm.laneWarn);
+    }
+    this.orbs = [];
+    this.mortars = [];
+    this.shields = [];
+    this.arms = [];
+    this.sweepState = 'idle';
+    if (this.laserBeam) this.laserBeam.visible = false;
+    if (this.laserWarn) this.laserWarn.visible = false;
+    if (this.rig) {
+      this.rig.root.rotation.set(0, Math.PI, 0);
+      this.rig.root.position.set(this.bossX, 0, this.bossZ);
+      this.rig.root.scale.setScalar(this.baseScale);
+      this.rig.root.visible = true;
+    }
+  }
+
+  public updateDeathSequence(dt: number, progress: number, animClock: number): void {
+    if (!this.rig) return;
+    const p = Math.max(0, Math.min(1, progress));
+    if (p < 0.44) {
+      const ramp = p / 0.44;
+      const amp = 0.08 + ramp * 0.28;
+      this.rig.update(dt * (0.4 + ramp * 1.4));
+      this.rig.root.position.set(
+        this.bossX + Math.sin(animClock * 46) * amp,
+        Math.abs(Math.cos(animClock * 32)) * amp * 0.35,
+        this.bossZ + Math.cos(animClock * 51) * amp * 0.6
+      );
+      this.rig.root.rotation.set(
+        Math.sin(animClock * 24) * 0.08 * ramp,
+        Math.PI + Math.sin(animClock * 30) * 0.14 * ramp,
+        Math.cos(animClock * 27) * 0.12 * ramp
+      );
+      const pulse = 1 + Math.sin(animClock * 38) * 0.05 * ramp;
+      this.rig.root.scale.setScalar(this.baseScale * pulse);
+    } else if (p < 0.64) {
+      const fall = (p - 0.44) / 0.2;
+      const ease = fall * fall;
+      this.rig.root.position.set(
+        this.bossX + Math.sin(animClock * 55) * 0.18 * (1 - fall),
+        -ease * 0.85,
+        this.bossZ - ease * 1.1
+      );
+      this.rig.root.rotation.set(-ease * 1.25, Math.PI + ease * 0.18, ease * 0.22);
+      this.rig.root.scale.setScalar(this.baseScale * (1 - ease * 0.12));
+    } else {
+      this.rig.root.visible = false;
+    }
   }
 
   public stop(): void {

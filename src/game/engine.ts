@@ -364,7 +364,7 @@ export class LastBridgeEngine {
   private previewSectorComic: PlanetId | null = null;
   private previewCapital: {
     planetId: Exclude<PlanetId, 'nexo'>;
-    stage: 'breach' | 'boss' | 'alert' | 'victory';
+    stage: 'breach' | 'boss' | 'death' | 'alert' | 'victory';
   } | null = null;
   private inCapitalGauntlet = false;
   private capitalBossPhase = false;
@@ -471,7 +471,7 @@ export class LastBridgeEngine {
   private toastText: string | null = null;
   private toastTimer = 0;
 
-  private transitionStage: 'exit_horizon' | 'to_siege_cam' | 'capital_breach' = 'exit_horizon';
+  private transitionStage: 'exit_horizon' | 'to_siege_cam' | 'capital_breach' | 'boss_death' = 'exit_horizon';
   private transitionTimer = 0;
   private breachBurstStep = 0;
   private siegeTransitionIsCapital = false;
@@ -589,11 +589,11 @@ export class LastBridgeEngine {
     }
     const rawPreviewCap = params.get('previewCapital');
     if (this.isDevMode && rawPreviewCap) {
-      const m = rawPreviewCap.match(/^(valkar|kryos|pyros)_(breach|boss|alert|victory)$/);
+      const m = rawPreviewCap.match(/^(valkar|kryos|pyros)_(breach|boss|death|alert|victory)$/);
       if (m) {
         this.previewCapital = {
           planetId: m[1] as Exclude<PlanetId, 'nexo'>,
-          stage: m[2] as 'breach' | 'boss' | 'alert' | 'victory'
+          stage: m[2] as 'breach' | 'boss' | 'death' | 'alert' | 'victory'
         };
       }
     }
@@ -1261,7 +1261,18 @@ export class LastBridgeEngine {
     this.camera.lookAt(this.camLookAt);
     this.score = 0;
     this.lastOutcomeKind = 'city';
-    this.capitalTd.start(planet, zone.level, this.meta, this.assets, this.previewTdEntrance);
+    const tdMeta =
+      this.meta.startSquadLevel === 0 && this.meta.damageLevel === 0 && this.meta.fireRateLevel === 0
+        ? computeAdminRecommendedMeta(planetIdx, 5, true)
+        : this.meta;
+    this.capitalTd.start(
+      planet,
+      zone.level,
+      tdMeta,
+      this.assets,
+      this.previewTdEntrance,
+      !this.qaCampaign
+    );
     this.status = 'capital_td';
     this.emitHud();
   }
@@ -2251,7 +2262,7 @@ export class LastBridgeEngine {
 
   private launchCapitalPreview(
     planetId: Exclude<PlanetId, 'nexo'>,
-    stage: 'breach' | 'boss' | 'alert' | 'victory'
+    stage: 'breach' | 'boss' | 'death' | 'alert' | 'victory'
   ): void {
     const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === planetId));
     const planet = CAMPAIGN_PLANETS[pIdx];
@@ -2274,6 +2285,12 @@ export class LastBridgeEngine {
     }
     if (stage === 'boss') {
       this.startPlanetFinalBoss();
+      return;
+    }
+    if (stage === 'death') {
+      this.startPlanetFinalBoss();
+      this.bossIntroTimer = 0;
+      this.handlePlanetBossDefeated();
       return;
     }
     this.startCity();
@@ -2320,9 +2337,11 @@ export class LastBridgeEngine {
     this.camLookAt.copy(TD_CAM_LOOK);
     this.camera.lookAt(this.camLookAt);
     this.lastOutcomeKind = 'city';
+    this.resetTelemetry('defense');
     this.capitalTd.start(planet, zone.level, this.meta, this.assets, undefined, !this.qaCampaign);
     this.status = 'capital_td';
-    this.cinematicVeilOpacity = 0;
+    this.cinematicVeilOpacity = this.qaCampaign ? 0 : 1.0;
+    this.cinematicVeilPlanetId = planet.id;
     this.sound.playWarTrumpet(true);
     this.emitHud();
   }
@@ -2431,7 +2450,13 @@ export class LastBridgeEngine {
       this.startCapitalTdForGauntlet();
       return;
     }
-    this.startCapitalComic(planet.id, 'capital_alert', 'capital_alert');
+    this.bossController.beginDeathSequence();
+    this.transitionStage = 'boss_death';
+    this.transitionTimer = 0;
+    this.breachBurstStep = 0;
+    this.status = 'transition';
+    this.shakeTime = 0.25;
+    this.emitHud();
   }
 
   private finishIntroComic(): void {
@@ -2483,6 +2508,8 @@ export class LastBridgeEngine {
       this.planetLanding.skip();
     } else if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && this.transitionTimer >= 0.45) {
       this.transitionTimer = this.siegeTransitionDuration;
+    } else if (this.status === 'transition' && this.transitionStage === 'boss_death' && this.transitionTimer >= 0.8) {
+      this.transitionTimer = 3.2;
     } else if (this.status === 'defense' && this.defenseIntroTimer > 0 && this.defenseIntroTimer < 1.9) {
       this.defenseIntroTimer = 0;
       this.camera.position.copy(DEFENSE_CAM_POS);
@@ -3558,6 +3585,75 @@ export class LastBridgeEngine {
 
       if (rawT >= 1) {
         this.startPlanetFinalBoss();
+      }
+      return;
+    }
+
+    if (this.transitionStage === 'boss_death') {
+      const deathDur = 3.2;
+      const rawT = Math.min(1, this.transitionTimer / deathDur);
+      const ease = rawT * rawT * (3 - 2 * rawT);
+      const bx = this.bossController.bossX;
+      const bz = this.bossController.bossZ;
+      this.bossController.updateDeathSequence(dt, rawT, this.animClock);
+
+      // Chain explosions ramping up into mega core detonation
+      if (this.breachBurstStep === 0 && rawT >= 0.05) {
+        this.breachBurstStep = 1;
+        this.vfx.spawnBurst(bx - 1.2, 2.6, bz + 0.8, 0xf97316, 22);
+        this.vfx.spawnImpactRing(bx - 1.0, 2.2, bz + 0.8, 0xfacc15, 3.6);
+        this.sound.playBarrelBreak();
+      } else if (this.breachBurstStep === 1 && rawT >= 0.2) {
+        this.breachBurstStep = 2;
+        this.vfx.spawnBurst(bx + 1.3, 3.1, bz + 0.6, 0xef4444, 26);
+        this.vfx.spawnImpactRing(bx + 1.1, 2.8, bz + 0.6, 0xf97316, 4.2);
+        this.sound.playBarrelBreak();
+        this.shakeTime = 0.28;
+      } else if (this.breachBurstStep === 2 && rawT >= 0.36) {
+        this.breachBurstStep = 3;
+        this.vfx.spawnBurst(bx, 1.8, bz + 1.2, 0xfacc15, 30);
+        this.vfx.spawnImpactRing(bx, 1.6, bz + 1.2, 0x38bdf8, 4.8);
+        this.sound.playBossHit();
+        this.shakeTime = 0.32;
+      } else if (this.breachBurstStep === 3 && rawT >= 0.5) {
+        this.breachBurstStep = 4;
+        this.vfx.spawnBurst(bx - 0.7, 3.8, bz - 0.3, 0xf97316, 28);
+        this.vfx.spawnImpactRing(bx, 3.2, bz, 0xfacc15, 5.4);
+        this.sound.playBarrelBreak();
+      } else if (this.breachBurstStep === 4 && rawT >= 0.62) {
+        this.breachBurstStep = 5;
+        // Mega core detonation
+        this.vfx.spawnBurst(bx, 2.8, bz, 0xfacc15, 38);
+        this.vfx.spawnBurst(bx - 1.1, 3.4, bz + 0.6, 0xf97316, 28);
+        this.vfx.spawnBurst(bx + 1.1, 2.2, bz + 0.8, 0xef4444, 24);
+        this.vfx.spawnImpactRing(bx, 2.6, bz, 0xfacc15, 7.5);
+        this.vfx.spawnImpactRing(bx, 1.8, bz + 0.6, 0xf97316, 5.8);
+        this.vfx.spawnImpactRing(bx, 3.2, bz - 0.4, 0xffffff, 4.5);
+        this.shakeTime = 0.55;
+        this.sound.playBarrelBreak();
+        this.sound.playWarTrumpet(true);
+      }
+
+      // Dramatic camera push-in and slight orbit around the collapsing boss
+      const orbitX = Math.sin(ease * Math.PI * 0.65) * 4.2;
+      this.camera.position.set(
+        THREE.MathUtils.lerp(BOSS_CAM_POS.x, bx + orbitX, ease),
+        THREE.MathUtils.lerp(BOSS_CAM_POS.y, 5.8, ease),
+        THREE.MathUtils.lerp(BOSS_CAM_POS.z, bz + 12.6, ease)
+      );
+      this.camLookAt.set(bx, 2.4, bz);
+      this.camera.lookAt(this.camLookAt);
+
+      this.cinematicVeilPlanetId = this.getCurrentPlanet().id;
+      this.cinematicVeilOpacity = rawT > 0.76 ? Math.min(1, (rawT - 0.76) / 0.24) : 0;
+
+      if (rawT >= 1) {
+        const planet = this.getCurrentPlanet();
+        if (planet.id === 'nexo') {
+          this.startCapitalTdForGauntlet();
+        } else {
+          this.startCapitalComic(planet.id, 'capital_alert', 'capital_alert');
+        }
       }
       return;
     }
@@ -4900,6 +4996,14 @@ export class LastBridgeEngine {
         subtitle: `¡ASALTO AL NÚCLEO DE ${planet.name.toUpperCase()}!`
       };
     }
+    if (this.status === 'transition' && this.transitionStage === 'boss_death' && !this.qaCampaign) {
+      return {
+        stage: 'boss_death',
+        tag: '👑 SOBERANO DERROTADO',
+        title: getPlanetFinalBossConfig(planet.id).name,
+        subtitle: `¡${planet.name.toUpperCase()} CAE — NÚCLEO DESTRUIDO!`
+      };
+    }
     if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && !this.qaCampaign) {
       if (this.siegeTransitionIsCapital) {
         return {
@@ -5400,6 +5504,9 @@ export class LastBridgeEngine {
         if (this.toastTimer <= 0) this.toastText = null;
       }
     } else if (this.status === 'capital_td') {
+      if (this.cinematicVeilOpacity > 0) {
+        this.cinematicVeilOpacity = Math.max(0, this.cinematicVeilOpacity - dt * 2.2);
+      }
       this.capitalTd.update(dt, this.previewAutoplay, this.camera);
       this.vfx.update(dt);
 

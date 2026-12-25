@@ -1027,9 +1027,14 @@ export class CapitalTowerDefenseController {
   public introActive = false;
 
   private introElapsed = 0;
-  private readonly introDuration = 4.6;
+  private readonly introDuration = 3.6;
   private introHordeGroup: THREE.Group | null = null;
-  private introUnits: Array<{ rig: AnimatedRig; speed: number }> = [];
+  private introUnits: Array<{
+    rig: AnimatedRig;
+    speed: number;
+    portalZ: number;
+    baseScale: number;
+  }> = [];
   private introFlareTimer = 0;
   private introDrumPlayed = false;
 
@@ -1062,8 +1067,8 @@ export class CapitalTowerDefenseController {
     this.planetScale = 1 + (planet.order - 1) * 0.5 + Math.max(0, zoneLevel - 5) * 0.15;
     this.active = true;
     this.selectedBuild = 'gatling';
-    this.scrap = 135 + (planet.order - 1) * 10;
-    this.coreMaxHp = 850 + meta.startSquadLevel * 22 + (planet.order - 1) * 140;
+    this.scrap = 125 + (planet.order - 1) * 10;
+    this.coreMaxHp = 600 + meta.startSquadLevel * 12 + (planet.order - 1) * 90;
     this.coreHp = this.coreMaxHp;
     this.wave = 1;
     this.prepTimer = 4.5;
@@ -1094,41 +1099,40 @@ export class CapitalTowerDefenseController {
 
   private buildWarIntroHorde(planet: PlanetDef): void {
     if (!this.root || !this.assets) return;
+    const layout = CITY_ENTRANCES[this.entranceIndex];
     const horde = new THREE.Group();
     horde.userData.skipDispose = true;
     this.introUnits = [];
 
-    // 4 towering mechs leading 14 invading droids marching south from the horizon
-    const mechSpots: Array<[number, number]> = [
-      [-6.5, -24.5],
-      [-2.1, -22.2],
-      [2.2, -23.0],
-      [6.8, -25.2]
-    ];
-    for (const [mx, mz] of mechSpots) {
-      const rig = instantiateAnimatedRig(this.assets.boss, null, 'boss', planet.id);
-      rig.root.add(createContactShadow(1.3));
-      rig.root.scale.setScalar(0.72);
-      rig.root.rotation.y = Math.PI;
-      rig.root.position.set(mx, 0, mz);
-      rig.setMode('run');
-      horde.add(rig.root);
-      this.introUnits.push({ rig, speed: 1.9 + Math.random() * 0.45 });
-    }
-
-    for (let i = 0; i < 14; i++) {
-      const row = Math.floor(i / 5);
-      const col = i % 5;
-      const dx = (col - 2) * 4.4 + (row % 2 === 0 ? -0.9 : 0.9);
-      const dz = -19.5 - row * 3.8 - Math.random() * 1.6;
-      const rig = instantiateAnimatedRig(this.assets.droid, null, 'enemy', planet.id);
-      rig.root.add(createContactShadow(0.45));
-      rig.root.scale.setScalar(1.08);
-      rig.root.rotation.y = Math.PI;
-      rig.root.position.set(dx, 0, dz);
-      rig.setMode('run');
-      horde.add(rig.root);
-      this.introUnits.push({ rig, speed: 2.3 + Math.random() * 0.65 });
+    // Align 2 mechs + 8 droids per road strictly behind each red spawn portal
+    for (const pts of layout.roads) {
+      const [sx, sz] = pts[0];
+      for (let m = 0; m < 2; m++) {
+        const rig = instantiateAnimatedRig(this.assets.boss, null, 'boss', planet.id);
+        rig.root.add(createContactShadow(1.15));
+        const baseScale = 0.62;
+        rig.root.scale.setScalar(baseScale);
+        rig.root.rotation.y = Math.PI;
+        rig.root.position.set(sx + (m === 0 ? -0.52 : 0.52), 0, sz - 2.3 - m * 2.5);
+        rig.setMode('run');
+        horde.add(rig.root);
+        this.introUnits.push({ rig, speed: 2.15 + m * 0.18, portalZ: sz, baseScale });
+      }
+      for (let i = 0; i < 8; i++) {
+        const row = Math.floor(i / 2);
+        const col = i % 2;
+        const dx = sx + (col === 0 ? -0.45 : 0.45) + (row % 2 === 0 ? -0.08 : 0.08);
+        const dz = sz - 1.35 - row * 1.9 - Math.random() * 0.4;
+        const rig = instantiateAnimatedRig(this.assets.droid, null, 'enemy', planet.id);
+        rig.root.add(createContactShadow(0.42));
+        const baseScale = 1.02;
+        rig.root.scale.setScalar(baseScale);
+        rig.root.rotation.y = Math.PI;
+        rig.root.position.set(dx, 0, dz);
+        rig.setMode('run');
+        horde.add(rig.root);
+        this.introUnits.push({ rig, speed: 2.6 + Math.random() * 0.45, portalZ: sz, baseScale });
+      }
     }
 
     this.root.add(horde);
@@ -1308,12 +1312,12 @@ export class CapitalTowerDefenseController {
   private queueWave(w: number, layout: EntranceLayout): void {
     this.waveQueue = [];
     const roadCount = layout.roads.length;
-    const droidCount = 10 + w * 5 + (this.planet ? (this.planet.order - 1) * 2 : 0);
-    const mechCount = w === 1 ? 1 : w === 2 ? 3 : w === 3 ? 6 : 9;
+    const droidCount = 12 + w * 5 + (this.planet ? (this.planet.order - 1) * 2 : 0);
+    const mechCount = w === 1 ? 2 : w === 2 ? 4 : w === 3 ? 8 : 12;
 
     for (let i = 0; i < droidCount; i++) {
       this.waveQueue.push({
-        delay: i === 0 ? 0.1 : Math.max(0.32, 0.92 - w * 0.13),
+        delay: i === 0 ? 0.1 : Math.max(0.24, 0.78 - w * 0.12),
         kind: 'droid',
         roadIndex: i % roadCount
       });
@@ -1446,7 +1450,7 @@ export class CapitalTowerDefenseController {
     st.investedScrap += upCost;
     st.level += 1;
     if (st.kind === 'barricade') {
-      st.maxHp += 240;
+      st.maxHp += 180;
       st.hp = st.maxHp;
       this.updateBarricadeVisual(st);
     } else {
@@ -1501,7 +1505,7 @@ export class CapitalTowerDefenseController {
       hpFill.position.set(0, 1.65, 0.02);
 
       group.add(pillarL, pillarR, beam, shieldMesh, hpBg, hpFill);
-      const maxHp = Math.round(420 + this.metaSnapshot.startSquadLevel * 14);
+      const maxHp = Math.round(340 + this.metaSnapshot.startSquadLevel * 10);
       return {
         kind,
         level: 1,
@@ -1598,8 +1602,8 @@ export class CapitalTowerDefenseController {
     rig.setMode('run');
     this.root.add(rig.root);
 
-    const waveMult = 1 + (this.wave - 1) * 0.34;
-    const hp = Math.round((kind === 'mech' ? 380 : 82) * this.planetScale * waveMult);
+    const waveMult = 1 + (this.wave - 1) * 0.5;
+    const hp = Math.round((kind === 'mech' ? 540 : 105) * this.planetScale * waveMult);
     this.enemies.push({
       id: this.nextEnemyId++,
       kind,
@@ -1609,7 +1613,7 @@ export class CapitalTowerDefenseController {
       z: sz,
       hp,
       maxHp: hp,
-      speed: kind === 'mech' ? 2.65 : 4.15,
+      speed: kind === 'mech' ? 2.95 : 4.45,
       damage: Math.round((kind === 'mech' ? 38 : 18) * this.planetScale),
       attackTimer: 0.35,
       slowTimer: 0,
@@ -1631,7 +1635,7 @@ export class CapitalTowerDefenseController {
     this.wave += 1;
     this.entranceIndex = (this.entranceIndex + 1) % CITY_ENTRANCES.length;
     this.entranceName = CITY_ENTRANCES[this.entranceIndex].name;
-    const transitionRefund = Math.round(refunded * 0.85) + 40;
+    const transitionRefund = Math.round(refunded * 0.75) + 20;
     this.scrap += transitionRefund;
     this.prepTimer = 5.5;
     this.autoplayCooldown = 0.2;
@@ -1661,52 +1665,52 @@ export class CapitalTowerDefenseController {
 
     if (this.introActive) {
       this.introElapsed += dt;
+      const layout = CITY_ENTRANCES[this.entranceIndex];
       for (const u of this.introUnits) {
         u.rig.update(dt * 1.15);
         u.rig.root.position.z += u.speed * dt;
+        // Shrink smoothly into the red spawn portal so units never pop off-road
+        if (u.rig.root.position.z > u.portalZ - 1.1) {
+          const shrink = Math.max(0, 1 - (u.rig.root.position.z - (u.portalZ - 1.1)) / 1.45);
+          u.rig.root.scale.setScalar(u.baseScale * shrink);
+          u.rig.root.visible = shrink > 0.04;
+        }
       }
       this.introFlareTimer -= dt;
       if (this.introFlareTimer <= 0) {
-        this.introFlareTimer = 0.55;
-        const fx = (Math.random() - 0.5) * 20;
-        const fz = -20 - Math.random() * 10;
-        this.vfx.spawnBurst(fx, 4.5, fz, this.planet?.biome.accentColor ?? 0xef4444, 14);
-        this.vfx.spawnImpactRing(fx, 3.8, fz, 0xef4444, 4.2);
+        this.introFlareTimer = 0.6;
+        const pickRoad = layout.roads[Math.floor(Math.random() * layout.roads.length)];
+        const fx = pickRoad[0][0] + (Math.random() - 0.5) * 2.2;
+        const fz = pickRoad[0][1] - 0.5;
+        this.vfx.spawnBurst(fx, 1.8, fz, this.planet?.biome.accentColor ?? 0xef4444, 12);
+        this.vfx.spawnImpactRing(fx, 1.4, fz, 0xef4444, 2.8);
       }
-      if (!this.introDrumPlayed && this.introElapsed >= 1.6) {
+      if (!this.introDrumPlayed && this.introElapsed >= 1.35) {
         this.introDrumPlayed = true;
         this.sound.playBarrelBreak();
       }
 
       if (camera) {
+        // Silky 2-beat crane shot clearing the Golden-Crowned Gate -> continuous rise to TD view
         const t = this.introElapsed;
-        if (t < 1.8) {
-          const p = Math.min(1, t / 1.8);
+        if (t < 1.5) {
+          const p = Math.min(1, t / 1.5);
           const ease = p * p * (3 - 2 * p);
           camera.position.set(
-            THREE.MathUtils.lerp(-4.5, 3.5, ease),
-            THREE.MathUtils.lerp(4.8, 5.4, ease),
-            THREE.MathUtils.lerp(-9.5, -8.5, ease)
+            THREE.MathUtils.lerp(-3.2, 2.2, ease),
+            THREE.MathUtils.lerp(11.2, 12.6, ease),
+            THREE.MathUtils.lerp(15.2, 14.6, ease)
           );
-          camera.lookAt(0, 2.2, -25);
-        } else if (t < 3.3) {
-          const p = Math.min(1, (t - 1.8) / 1.5);
-          const ease = p * p * (3 - 2 * p);
-          camera.position.set(
-            THREE.MathUtils.lerp(3.5, 0, ease),
-            THREE.MathUtils.lerp(5.4, 15.0, ease),
-            THREE.MathUtils.lerp(-8.5, 5.5, ease)
-          );
-          camera.lookAt(0, THREE.MathUtils.lerp(2.2, 1.5, ease), THREE.MathUtils.lerp(-25, -5.0, ease));
+          camera.lookAt(0, 0.8, -6.5);
         } else {
-          const p = Math.min(1, (t - 3.3) / 1.3);
+          const p = Math.min(1, (t - 1.5) / 2.1);
           const ease = p * p * (3 - 2 * p);
           camera.position.set(
-            0,
-            THREE.MathUtils.lerp(15.0, 35.5, ease),
-            THREE.MathUtils.lerp(5.5, 11.5, ease)
+            THREE.MathUtils.lerp(2.2, 0, ease),
+            THREE.MathUtils.lerp(12.6, 35.5, ease),
+            THREE.MathUtils.lerp(14.6, 11.5, ease)
           );
-          camera.lookAt(0, THREE.MathUtils.lerp(1.5, 0, ease), THREE.MathUtils.lerp(-5.0, -0.5, ease));
+          camera.lookAt(0, THREE.MathUtils.lerp(0.8, 0, ease), THREE.MathUtils.lerp(-6.5, -0.5, ease));
         }
       }
 
@@ -1717,7 +1721,7 @@ export class CapitalTowerDefenseController {
     }
 
     const prevScrap = Math.floor(this.scrap);
-    this.scrap += dt * 2.4;
+    this.scrap += dt * 1.35;
     if (Math.floor(this.scrap) !== prevScrap) {
       this.syncPadHighlights();
     }
@@ -1805,7 +1809,7 @@ export class CapitalTowerDefenseController {
       const dx = target[0] - en.x;
       const dz = target[1] - en.z;
       const dist = Math.hypot(dx, dz);
-      const curSpeed = en.speed * (en.slowTimer > 0 ? 0.48 : 1);
+      const curSpeed = en.speed * (en.slowTimer > 0 ? 0.62 : 1);
       if (dist < 0.22) {
         en.waypointIdx += 1;
       } else {
@@ -1817,16 +1821,16 @@ export class CapitalTowerDefenseController {
     }
 
     // Compress meta scaling inside TD so upgrades help without trivializing late planets
-    const tdDmgMult = 1 + (getEffectiveDamageMult(this.metaSnapshot) - 1) * 0.65;
-    const tdRateMult = 1 + (getEffectiveFireRateMult(this.metaSnapshot) - 1) * 0.52;
+    const tdDmgMult = 1 + (getEffectiveDamageMult(this.metaSnapshot) - 1) * 0.42;
+    const tdRateMult = 1 + (getEffectiveFireRateMult(this.metaSnapshot) - 1) * 0.35;
     for (const pad of this.pads) {
       const st = pad.built;
       if (!st || st.kind === 'barricade') continue;
       st.cooldown -= dt;
       const range =
         st.kind === 'mortar'
-          ? 8.2 + (st.level - 1) * 0.75
-          : (st.kind === 'gatling' ? 7.8 : 7.6) + (st.level - 1) * 0.85;
+          ? 6.8 + (st.level - 1) * 0.55
+          : (st.kind === 'gatling' ? 6.0 : 5.8) + (st.level - 1) * 0.55;
 
       let bestEnemy: TdEnemy | null = null;
       let bestProgressScore = -999;
@@ -1844,15 +1848,15 @@ export class CapitalTowerDefenseController {
       if (bestEnemy && st.head) {
         st.head.rotation.y = Math.atan2(pad.def.x - bestEnemy.x, pad.def.z - bestEnemy.z);
         if (st.cooldown <= 0) {
-          const lvlScale = 1 + (st.level - 1) * 0.5;
+          const lvlScale = 1 + (st.level - 1) * 0.38;
           if (st.kind === 'gatling') {
-            st.cooldown = 0.23 / tdRateMult;
+            st.cooldown = 0.27 / tdRateMult;
             this.spawnProjectile(
               pad.def.x,
               1.3,
               pad.def.z,
               bestEnemy,
-              16 * tdDmgMult * lvlScale,
+              13 * tdDmgMult * lvlScale,
               0x38bdf8,
               false,
               false,
@@ -1865,24 +1869,24 @@ export class CapitalTowerDefenseController {
               1.4,
               pad.def.z,
               bestEnemy,
-              11 * tdDmgMult * lvlScale,
+              9 * tdDmgMult * lvlScale,
               0x7dd3fc,
               false,
               true,
               0
             );
           } else {
-            st.cooldown = 2.45 / tdRateMult;
+            st.cooldown = 2.75 / tdRateMult;
             this.spawnProjectile(
               pad.def.x,
               1.6,
               pad.def.z,
               bestEnemy,
-              46 * tdDmgMult * lvlScale,
+              38 * tdDmgMult * lvlScale,
               0xf97316,
               true,
               false,
-              1.95
+              1.7
             );
           }
         }
@@ -1927,8 +1931,8 @@ export class CapitalTowerDefenseController {
           const hitEnemy = this.enemies[directHitIdx];
           if (pr.isCryo && hitEnemy) {
             for (const other of this.enemies) {
-              if (Math.hypot(other.x - hitEnemy.x, other.z - hitEnemy.z) <= 1.45) {
-                other.slowTimer = Math.max(other.slowTimer, 2.2);
+              if (Math.hypot(other.x - hitEnemy.x, other.z - hitEnemy.z) <= 1.05) {
+                other.slowTimer = Math.max(other.slowTimer, 1.8);
               }
             }
           }
@@ -1945,9 +1949,9 @@ export class CapitalTowerDefenseController {
     if (!en || !this.root) return;
     en.hp -= damage;
     en.hitFlash = 0.08;
-    if (applySlow) en.slowTimer = 2.8;
+    if (applySlow) en.slowTimer = 1.8;
     if (en.hp <= 0) {
-      this.scrap += en.kind === 'mech' ? 28 : 9;
+      this.scrap += en.kind === 'mech' ? 18 : 5;
       this.scoreEarned += en.kind === 'mech' ? 120 : 30;
       this.kills += 1;
       this.vfx.spawnBurst(en.x, 1.0, en.z, applySlow ? 0x7dd3fc : 0xf97316, 9);
