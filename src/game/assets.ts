@@ -99,9 +99,8 @@ function styleMaterials(
   root: THREE.Object3D,
   team: 'player' | 'enemy' | 'boss' | 'gun',
   accentColor = 0x38bdf8,
-  planetId: PlanetId = 'valkar'
+  _planetId: PlanetId = 'valkar'
 ): void {
-  const pal = PLANET_ENEMY_PALETTES[planetId];
   root.traverse((obj) => {
     if (obj.name === 'Sword') {
       obj.visible = false;
@@ -130,40 +129,6 @@ function styleMaterials(
           mat.emissiveIntensity = 0;
           mat.roughness = 0.38;
           mat.metalness = 0.48;
-        }
-      } else if (team === 'enemy' || team === 'boss') {
-        if (name === 'main') {
-          mat.color.setHex(pal.main);
-          mat.roughness = 0.36;
-          mat.metalness = 0.38;
-        } else if (name === 'eye') {
-          mat.color.setHex(pal.eye);
-          mat.emissive.setHex(pal.eyeEmissive);
-          mat.emissiveIntensity = 1.8;
-        } else if (name === 'lightgreen') {
-          mat.color.setHex(pal.lightgreen);
-          mat.emissive.setHex(pal.eyeEmissive);
-          mat.emissiveIntensity = 1.5;
-        } else if (name === 'orange') {
-          mat.color.setHex(pal.orange);
-        } else if (team === 'boss') {
-          if (name === 'main2') {
-            mat.color.setHex(pal.bossMain2);
-            mat.roughness = 0.36;
-            mat.metalness = 0.52;
-          } else if (name === 'grey' || name === 'lightgrey') {
-            mat.color.setHex(pal.bossGrey);
-            mat.roughness = 0.35;
-            mat.metalness = 0.55;
-          } else if (name === 'dark') {
-            mat.color.setHex(pal.bossDark);
-            mat.roughness = 0.42;
-            mat.metalness = 0.45;
-          } else if (name === 'edge') {
-            mat.color.setHex(pal.bossEdge);
-            mat.emissive.setHex(pal.bossEdgeEmissive);
-            mat.emissiveIntensity = 0.65;
-          }
         }
       } else if (team === 'gun') {
         if (name === 'main') {

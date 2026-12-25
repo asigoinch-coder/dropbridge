@@ -1009,8 +1009,16 @@ export class PlanetLandingController {
         }
 
         // Glide smoothly into exact RUNNER_CAM_POS / RUNNER_CAM_LOOK for invisible handoff
-        this.desiredCamPos.lerpVectors(new THREE.Vector3(1.1, 6.2, 12.8), RUNNER_CAM_POS, p3);
-        this.desiredCamLook.lerpVectors(new THREE.Vector3(0, 1.1, this.lzZ - 3.5), RUNNER_CAM_LOOK, p3);
+        this.desiredCamPos.set(
+          THREE.MathUtils.lerp(1.1, RUNNER_CAM_POS.x, p3),
+          THREE.MathUtils.lerp(6.2, RUNNER_CAM_POS.y, p3),
+          THREE.MathUtils.lerp(12.8, RUNNER_CAM_POS.z, p3)
+        );
+        this.desiredCamLook.set(
+          THREE.MathUtils.lerp(0, RUNNER_CAM_LOOK.x, p3),
+          THREE.MathUtils.lerp(1.1, RUNNER_CAM_LOOK.y, p3),
+          THREE.MathUtils.lerp(this.lzZ - 3.5, RUNNER_CAM_LOOK.z, p3)
+        );
       }
     } else {
       if (descentT < 1) {
@@ -1031,8 +1039,15 @@ export class PlanetLandingController {
     }
 
     const alpha = 1 - Math.exp(-dt * 7.5);
-    this.camPos.lerp(this.desiredCamPos, alpha);
-    this.camLook.lerp(this.desiredCamLook, alpha);
+    if (this.stage === 'wilderness' && descentT >= 1) {
+      const p3 = Math.min(1, (this.elapsed - TOUCHDOWN_SEC) / (DISEMBARK_END_SEC - TOUCHDOWN_SEC));
+      const snapBlend = Math.min(1, alpha + p3 * p3 * 0.65);
+      this.camPos.lerp(this.desiredCamPos, snapBlend);
+      this.camLook.lerp(this.desiredCamLook, snapBlend);
+    } else {
+      this.camPos.lerp(this.desiredCamPos, alpha);
+      this.camLook.lerp(this.desiredCamLook, alpha);
+    }
 
     let cx = this.camPos.x;
     let cy = this.camPos.y;

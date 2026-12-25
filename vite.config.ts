@@ -5,11 +5,64 @@ import { defineConfig } from 'vite';
 const TELEMETRY_LOG =
   process.env.DROPBRIDGE_TELEMETRY_LOG || path.resolve(process.cwd(), 'telemetry.local.jsonl');
 const CAMPAIGN_QA_LOG = path.resolve(process.cwd(), 'campaign-qa.local.jsonl');
+const MAX_DEV_BODY_BYTES = 64 * 1024;
+
+function isLoopback(remoteAddress?: string): boolean {
+  return (
+    remoteAddress === '127.0.0.1' ||
+    remoteAddress === '::1' ||
+    remoteAddress === '::ffff:127.0.0.1'
+  );
+}
+
+function appendDevLog(
+  filePath: string,
+  req: import('node:http').IncomingMessage,
+  res: import('node:http').ServerResponse
+): void {
+  if (!isLoopback(req.socket.remoteAddress)) {
+    res.statusCode = 403;
+    res.end();
+    return;
+  }
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  let aborted = false;
+  req.on('data', (chunk: Buffer) => {
+    if (aborted) return;
+    bytes += chunk.length;
+    if (bytes > MAX_DEV_BODY_BYTES) {
+      aborted = true;
+      res.statusCode = 413;
+      res.end();
+      req.destroy();
+      return;
+    }
+    chunks.push(chunk);
+  });
+  req.on('end', () => {
+    if (aborted) return;
+    const raw = Buffer.concat(chunks).toString('utf8').trim();
+    if (!raw) {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+    fs.promises
+      .mkdir(path.dirname(filePath), { recursive: true })
+      .then(() => fs.promises.appendFile(filePath, raw + '\n', 'utf8'))
+      .catch(() => {})
+      .finally(() => {
+        res.statusCode = 204;
+        res.end();
+      });
+  });
+}
 
 export default defineConfig({
   base: './',
   server: {
-    host: true,
+    host: process.env.DROPBRIDGE_HOST || '127.0.0.1',
     port: 5173
   },
   plugins: [
@@ -21,53 +74,30 @@ export default defineConfig({
             next();
             return;
           }
-          const chunks: Buffer[] = [];
-          req.on('data', (chunk: Buffer) => chunks.push(chunk));
-          req.on('end', () => {
-            try {
-              const raw = Buffer.concat(chunks).toString('utf8').trim();
-              if (raw) {
-                fs.mkdirSync(path.dirname(TELEMETRY_LOG), { recursive: true });
-                fs.appendFileSync(TELEMETRY_LOG, raw + '\n', 'utf8');
-              }
-            } catch {
-              // Ignore telemetry write failure
-            }
-            res.statusCode = 204;
-            res.end();
-          });
+          appendDevLog(TELEMETRY_LOG, req, res);
         });
 
         server.middlewares.use('/__campaign_qa', (req, res, next) => {
           if (req.method === 'DELETE') {
-            try {
-              if (fs.existsSync(CAMPAIGN_QA_LOG)) fs.unlinkSync(CAMPAIGN_QA_LOG);
-            } catch {
-              // Ignore delete failure
+            if (!isLoopback(req.socket.remoteAddress)) {
+              res.statusCode = 403;
+              res.end();
+              return;
             }
-            res.statusCode = 204;
-            res.end();
+            fs.promises
+              .unlink(CAMPAIGN_QA_LOG)
+              .catch(() => {})
+              .finally(() => {
+                res.statusCode = 204;
+                res.end();
+              });
             return;
           }
           if (req.method !== 'POST') {
             next();
             return;
           }
-          const chunks: Buffer[] = [];
-          req.on('data', (chunk: Buffer) => chunks.push(chunk));
-          req.on('end', () => {
-            try {
-              const raw = Buffer.concat(chunks).toString('utf8').trim();
-              if (raw) {
-                fs.mkdirSync(path.dirname(CAMPAIGN_QA_LOG), { recursive: true });
-                fs.appendFileSync(CAMPAIGN_QA_LOG, raw + '\n', 'utf8');
-              }
-            } catch {
-              // Ignore campaign QA write failure
-            }
-            res.statusCode = 204;
-            res.end();
-          });
+          appendDevLog(CAMPAIGN_QA_LOG, req, res);
         });
       }
     }

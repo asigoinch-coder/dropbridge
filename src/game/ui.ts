@@ -61,7 +61,6 @@ export interface UiHandlers {
   onBuyUpgrade: (key: UpgradeKey) => void;
   onGrantAdUpgrade: (key: UpgradeKey) => void;
   onGrantAdCoins: () => void;
-  onSelectPlanet: (planetIdx: number) => void;
   onSelectRegion: (regionIdx: number) => void;
   onSelectTerritory: (territoryIdx: number) => void;
   onSelectCity: (cityIdx: number) => void;
@@ -460,6 +459,12 @@ export class GameUi {
     }
     this.tdSkipPrepBtn.addEventListener('click', handlers.onSkipTdPrep);
     this.overlayLanding.addEventListener('click', handlers.onSkipLanding);
+    this.overlayLanding.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handlers.onSkipLanding();
+      }
+    });
     this.comicIntroSrcs = [
       comicPanel1,
       comicPanel2,
@@ -473,11 +478,8 @@ export class GameUi {
     this.comicImgEls = Array.from(
       this.overlayIntroComic.querySelectorAll<HTMLImageElement>('[data-comic-img]')
     );
-    for (const img of this.comicImgEls) {
-      const idx = Number(img.dataset.comicImg);
-      if (this.comicIntroSrcs[idx]) img.src = this.comicIntroSrcs[idx];
-    }
-    this.lastComicKey = 'intro';
+    // Lazy-load comic panel images only when a comic actually opens
+    this.lastComicKey = '';
     this.introComicSkipBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       handlers.onSkipLanding();
@@ -998,7 +1000,12 @@ export class GameUi {
         : c.isCitadel
           ? 'Bastión ■'
           : `Jefe ${idx + 1} ●`;
-      btn.innerHTML = `<span>${icon} ${c.name}</span><span class="city-sub">${subText}</span>`;
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = `${icon} ${c.name}`;
+      const subSpan = document.createElement('span');
+      subSpan.className = 'city-sub';
+      subSpan.textContent = subText;
+      btn.append(titleSpan, subSpan);
       btn.addEventListener('click', () => this.handlers.onSelectCity(idx));
       this.cityGridEl.appendChild(btn);
     });
@@ -1169,10 +1176,8 @@ export class GameUi {
       (snapshot.status === 'gameover' &&
         snapshot.lastOutcomeKind === 'defense_loss' &&
         snapshot.regionLevel === 5);
-    const inDefense =
-      snapshot.status === 'defense' ||
-      (snapshot.status === 'victory' && snapshot.lastOutcomeKind === 'defense_win') ||
-      (snapshot.status === 'gameover' && snapshot.lastOutcomeKind === 'defense_loss');
+    const inDefense = snapshot.status === 'defense';
+    const inOutcome = snapshot.status === 'victory' || snapshot.status === 'gameover';
     const inSpaceTravel =
       snapshot.status === 'space_travel' ||
       (snapshot.status === 'victory' && snapshot.lastOutcomeKind === 'space_win') ||
@@ -1187,6 +1192,7 @@ export class GameUi {
     this.stageEl.classList.toggle('in-boss-intro', snapshot.bossIntroActive);
     this.stageEl.classList.toggle('in-siege', inSiege);
     this.stageEl.classList.toggle('in-defense', inDefense);
+    this.stageEl.classList.toggle('in-outcome', inOutcome);
     this.stageEl.classList.toggle('in-td', snapshot.status === 'capital_td');
     this.stageEl.classList.toggle('is-citadel', !inMenu && (snapshot.isCitadel || inDefense));
 

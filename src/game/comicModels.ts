@@ -1098,7 +1098,7 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
     new THREE.Mesh(geo('mech_forearm_v2', () => new THREE.CylinderGeometry(0.28, 0.22, 0.78, 8)), m.armorLight)
   );
   lForearm.position.set(0.1, -1.16, -0.2);
-  lForearm.rotation.x = -0.38;
+  lForearm.rotation.x = 0.38;
   const fist = shadowMesh(
     new THREE.Mesh(geo('mech_fist_v2', () => new THREE.DodecahedronGeometry(0.26, 0)), m.frame)
   );
@@ -1204,6 +1204,7 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
     });
     for (const sx of [-1, 1]) {
       const spire = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.35, 5), spireMat);
+      spire.userData.disposableBossProp = true;
       spire.position.set(sx * 1.15, 3.85, 0.15);
       spire.rotation.z = sx * -0.35;
       modelWrapper.add(spire);
@@ -1217,9 +1218,11 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
     const coreMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
     for (const sx of [-1, 1]) {
       const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.05, 8), exhaustMat);
+      stack.userData.disposableBossProp = true;
       stack.position.set(sx * 1.1, 3.7, 0.35);
       stack.rotation.z = sx * -0.22;
       const glow = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), coreMat);
+      glow.userData.disposableBossProp = true;
       glow.position.set(sx * 1.22, 4.2, 0.35);
       modelWrapper.add(stack, glow);
     }
@@ -1228,6 +1231,7 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
       new THREE.TorusGeometry(1.75, 0.08, 8, 28),
       new THREE.MeshBasicMaterial({ color: 0xe879f9 })
     );
+    bossHalo.userData.disposableBossProp = true;
     bossHalo.position.set(0, 2.75, 0.55);
     modelWrapper.add(bossHalo);
   }
@@ -1255,9 +1259,9 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
         const s = Math.sin(walkClock);
         const s2 = Math.abs(Math.sin(walkClock));
         leftLeg.hip.rotation.x = s * 0.34;
-        leftLeg.knee.rotation.x = Math.max(0, -Math.cos(walkClock)) * 0.38;
+        leftLeg.knee.rotation.x = -Math.max(0, -Math.cos(walkClock)) * 0.38;
         rightLeg.hip.rotation.x = -s * 0.34;
-        rightLeg.knee.rotation.x = Math.max(0, Math.cos(walkClock)) * 0.38;
+        rightLeg.knee.rotation.x = -Math.max(0, Math.cos(walkClock)) * 0.38;
         pelvis.position.y = 1.95 + s2 * 0.085;
         torso.rotation.y = -s * 0.075;
         torso.rotation.x = 0.05;

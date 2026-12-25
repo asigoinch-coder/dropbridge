@@ -74,12 +74,6 @@ export type LevelEvent =
       atDistance: number;
       type: 'trapRow';
       traps: TrapSpec[];
-    }
-  | {
-      atDistance: number;
-      type: 'boss';
-      hp: number;
-      speed: number;
     };
 
 export interface LevelDefinition {
@@ -169,8 +163,8 @@ export const TD_BUILD_CONFIGS: Record<TdBuildKind, TdBuildConfig> = {
   mortar: {
     kind: 'mortar',
     label: 'Mortero',
-    cost: 115,
-    upgradeCost: 130,
+    cost: 95,
+    upgradeCost: 105,
     icon: '💥'
   }
 };

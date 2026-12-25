@@ -591,17 +591,17 @@ export class BossEncounterController {
           : firstX + 2.6;
     const targets: number[] = [firstX, secondX];
 
-    const armorMat = new THREE.MeshStandardMaterial({
-      color: this.palette.armor,
-      metalness: 0.72,
-      roughness: 0.34
-    });
-    const tipMat = new THREE.MeshBasicMaterial({ color: this.palette.hazard });
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
-
     targets.forEach((tx, idx) => {
       const targetX = Math.max(-3.45, Math.min(3.45, tx));
       const targetZ = playerZ + (idx % 2 === 0 ? 0.05 : -0.35);
+
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: this.palette.armor,
+        metalness: 0.72,
+        roughness: 0.34
+      });
+      const tipMat = new THREE.MeshBasicMaterial({ color: this.palette.hazard });
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
 
       const rocket = new THREE.Group();
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.82, 8), armorMat);
@@ -712,7 +712,7 @@ export class BossEncounterController {
     }
 
     if (isIntro) {
-      this.updateShieldOrbit(animClock);
+      this.updateShieldOrbit(dt, animClock);
       this.updateBrawlerArms(dt, true);
       if (this.emitterOrb) {
         this.emitterOrb.scale.setScalar(1 + Math.sin(animClock * 10) * 0.28);
@@ -790,7 +790,7 @@ export class BossEncounterController {
         }
       }
     } else if (this.archetype === 'shielder') {
-      this.updateShieldOrbit(animClock);
+      this.updateShieldOrbit(dt, animClock);
       this.attackTimer -= dt;
       if (this.attackTimer <= 0) {
         this.attackTimer = Math.max(0.95, 1.42 - this.zoneLevel * 0.08);
@@ -872,7 +872,7 @@ export class BossEncounterController {
     }
   }
 
-  private updateShieldOrbit(animClock: number): void {
+  private updateShieldOrbit(dt: number, animClock: number): void {
     for (const s of this.shields) {
       if (!s.alive) continue;
       const sway = Math.sin(animClock * 1.15) * 0.24;
@@ -883,7 +883,7 @@ export class BossEncounterController {
       s.mesh.position.set(s.worldX, 1.65, s.worldZ);
       s.mesh.rotation.y = a;
       if (s.hitFlash > 0) {
-        s.hitFlash -= 0.016;
+        s.hitFlash -= dt;
         s.mesh.scale.setScalar(1.06);
       } else {
         const hpRatio = Math.max(0.35, s.hp / Math.max(1, s.maxHp));
@@ -1020,16 +1020,8 @@ export class BossEncounterController {
           this.callbacks.onTelemetryHit();
         }
         this.worldGroup?.remove(m.rocket, m.reticle);
-        const disposeObj = (obj: THREE.Object3D): void => {
-          if (obj instanceof THREE.Mesh) {
-            obj.geometry.dispose();
-            if (Array.isArray(obj.material)) obj.material.forEach((mat) => mat.dispose());
-            else obj.material.dispose();
-          }
-          for (const ch of obj.children) disposeObj(ch);
-        };
-        disposeObj(m.rocket);
-        disposeObj(m.reticle);
+        this.disposeObjectTree(m.rocket);
+        this.disposeObjectTree(m.reticle);
         this.mortars.splice(i, 1);
       }
     }
@@ -1125,14 +1117,16 @@ export class BossEncounterController {
         !this.shieldRechargeUsed &&
         this.hp > 0 &&
         this.hp <= this.maxHp * 0.5 &&
-        this.shields.every((s) => !s.alive)
+        this.shields.some((s) => !s.alive)
       ) {
         this.shieldRechargeUsed = true;
-        for (let i = 0; i < Math.min(2, this.shields.length); i++) {
-          const s = this.shields[i];
+        let restored = 0;
+        for (const s of this.shields) {
+          if (s.alive || restored >= 2) continue;
           s.alive = true;
           s.hp = Math.round(s.maxHp * 0.6);
           s.mesh.visible = true;
+          restored++;
         }
         this.callbacks.onToast('🔄 ¡ESCUDOS RECARGADOS!');
         this.sound.playUpgrade();
@@ -1227,13 +1221,55 @@ export class BossEncounterController {
     };
   }
 
+  private disposeObjectTree(root: THREE.Object3D): void {
+    const disposedMats = new Set<THREE.Material>();
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const walk = (obj: THREE.Object3D): void => {
+      if (obj.userData?.skipDispose && !obj.userData?.disposableBossProp) {
+        for (const child of obj.children) {
+          if (child.userData?.disposableBossProp) walk(child);
+        }
+        return;
+      }
+      if (obj instanceof THREE.Mesh) {
+        if (!disposedGeos.has(obj.geometry)) {
+          disposedGeos.add(obj.geometry);
+          obj.geometry.dispose();
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!disposedMats.has(m)) {
+            disposedMats.add(m);
+            m.dispose();
+          }
+        }
+      }
+      for (const child of obj.children) walk(child);
+    };
+    walk(root);
+  }
+
   public beginDeathSequence(): void {
     const wg = this.worldGroup;
     if (wg) {
-      for (const orb of this.orbs) wg.remove(orb.mesh);
-      for (const m of this.mortars) wg.remove(m.rocket, m.reticle);
-      for (const s of this.shields) wg.remove(s.mesh);
-      for (const arm of this.arms) wg.remove(arm.group, arm.laneWarn);
+      for (const orb of this.orbs) {
+        wg.remove(orb.mesh);
+        this.disposeObjectTree(orb.mesh);
+      }
+      for (const m of this.mortars) {
+        wg.remove(m.rocket, m.reticle);
+        this.disposeObjectTree(m.rocket);
+        this.disposeObjectTree(m.reticle);
+      }
+      for (const s of this.shields) {
+        wg.remove(s.mesh);
+        this.disposeObjectTree(s.mesh);
+      }
+      for (const arm of this.arms) {
+        wg.remove(arm.group, arm.laneWarn);
+        this.disposeObjectTree(arm.group);
+        this.disposeObjectTree(arm.laneWarn);
+      }
     }
     this.orbs = [];
     this.mortars = [];
@@ -1286,21 +1322,7 @@ export class BossEncounterController {
 
   public stop(): void {
     if (this.worldGroup) {
-      const disposeRec = (obj: THREE.Object3D): void => {
-        if (obj.userData?.skipDispose && !obj.userData?.disposableBossProp) {
-          for (const child of obj.children) {
-            if (child.userData?.disposableBossProp) disposeRec(child);
-          }
-          return;
-        }
-        if (obj instanceof THREE.Mesh) {
-          obj.geometry.dispose();
-          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-          else obj.material.dispose();
-        }
-        for (const child of obj.children) disposeRec(child);
-      };
-      disposeRec(this.worldGroup);
+      this.disposeObjectTree(this.worldGroup);
       this.scene.remove(this.worldGroup);
       this.worldGroup = null;
     }

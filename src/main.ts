@@ -17,7 +17,6 @@ const ui = new GameUi({
   onBuyUpgrade: (key) => engine.buyUpgrade(key),
   onGrantAdUpgrade: (key) => engine.grantAdUpgrade(key),
   onGrantAdCoins: () => engine.grantAdCoins(),
-  onSelectPlanet: (idx) => engine.selectPlanet(idx),
   onSelectRegion: (idx) => engine.selectRegion(idx),
   onSelectTerritory: (idx) => engine.selectTerritory(idx),
   onSelectCity: (idx) => engine.selectCity(idx),

@@ -9,6 +9,7 @@ import {
   isZoneUnlocked,
   ZONE_TIER_STYLES,
   type PlanetDef,
+  type PlanetId,
   type RegionDef
 } from './campaign';
 
@@ -487,6 +488,8 @@ export class PlanetGlobeView {
   private rafId = 0;
   private animClock = 0;
   private lastTime = 0;
+  private tempDir = new THREE.Vector3();
+  private surfaceMapsCache = new Map<PlanetId, ReturnType<typeof createRealisticPlanetTextures>>();
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly onSelectRegion: (regionIdx: number) => void;
@@ -605,7 +608,6 @@ export class PlanetGlobeView {
     this.bindInput();
     this.resize();
     this.lastTime = performance.now();
-    this.loop(this.lastTime);
   }
 
   private bindInput(): void {
@@ -748,8 +750,18 @@ export class PlanetGlobeView {
     this.visible = visible;
     if (visible) {
       this.resize();
-    } else if (this.zoomInProgress) {
-      this.resetZoomInstant();
+      if (!this.rafId) {
+        this.lastTime = performance.now();
+        this.loop(this.lastTime);
+      }
+    } else {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      if (this.zoomInProgress) {
+        this.resetZoomInstant();
+      }
     }
   }
 
@@ -823,6 +835,16 @@ export class PlanetGlobeView {
   }
 
   private rebuildBeacons(planet: PlanetDef): void {
+    for (const b of this.beacons) {
+      b.labelTex.dispose();
+    }
+    this.beaconsGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) m.dispose();
+      }
+    });
     this.beaconsGroup.clear();
     this.beacons = [];
 
@@ -907,7 +929,11 @@ export class PlanetGlobeView {
     const planetChanged = !this.currentPlanet || this.currentPlanet.id !== planet.id;
     if (planetChanged) {
       this.currentPlanet = planet;
-      const maps = createRealisticPlanetTextures(planet);
+      let maps = this.surfaceMapsCache.get(planet.id);
+      if (!maps) {
+        maps = createRealisticPlanetTextures(planet);
+        this.surfaceMapsCache.set(planet.id, maps);
+      }
       this.terrainMat.map = maps.map;
       this.terrainMat.bumpMap = maps.bumpMap;
       this.terrainMat.bumpScale = 0.065;
@@ -997,11 +1023,11 @@ export class PlanetGlobeView {
   }
 
   private loop = (now: number): void => {
-    this.rafId = requestAnimationFrame(this.loop);
     if (!this.visible) {
-      this.lastTime = now;
+      this.rafId = 0;
       return;
     }
+    this.rafId = requestAnimationFrame(this.loop);
 
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
@@ -1039,13 +1065,12 @@ export class PlanetGlobeView {
     this.orbitalRing.rotation.z = this.animClock * 0.12;
 
     // Fade out back-hemisphere beacon labels so only crisp front-facing zones appear
-    const tempDir = new THREE.Vector3();
     for (const b of this.beacons) {
       const pulse = 1 + Math.sin(this.animClock * 4 + b.index) * 0.1;
       b.ringMesh.scale.setScalar(pulse);
 
-      tempDir.copy(b.dir).applyEuler(this.planetGroup.rotation);
-      const facing = THREE.MathUtils.clamp((tempDir.z - 0.15) * 2.4, 0, 1);
+      this.tempDir.copy(b.dir).applyEuler(this.planetGroup.rotation);
+      const facing = THREE.MathUtils.clamp((this.tempDir.z - 0.15) * 2.4, 0, 1);
       b.labelSprite.material.opacity = facing;
       b.labelSprite.visible = facing > 0.05;
 

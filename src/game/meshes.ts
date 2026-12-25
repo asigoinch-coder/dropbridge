@@ -98,13 +98,19 @@ const MAT = {
   rock: new THREE.MeshStandardMaterial({ color: 0x9c6b43, roughness: 0.92, flatShading: true })
 };
 
+const SHARED_SHADOW_GEO = new THREE.PlaneGeometry(2, 2);
+let sharedShadowMat: THREE.MeshBasicMaterial | null = null;
+
 export function createContactShadow(radius: number): THREE.Mesh {
-  const mat = new THREE.MeshBasicMaterial({
-    map: getShadowBlobTexture(),
-    transparent: true,
-    depthWrite: false
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);
+  if (!sharedShadowMat) {
+    sharedShadowMat = new THREE.MeshBasicMaterial({
+      map: getShadowBlobTexture(),
+      transparent: true,
+      depthWrite: false
+    });
+  }
+  const mesh = new THREE.Mesh(SHARED_SHADOW_GEO, sharedShadowMat);
+  mesh.scale.set(radius, radius, 1);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = 0.018;
   return mesh;
@@ -1147,383 +1153,6 @@ export function createSciFiWeaponMesh(kind: WeaponKind): THREE.Group {
 
   return g;
 }
-
-export interface SoldierRig {
-  root: THREE.Group;
-  bodyPivot: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
-  leftShin: THREE.Group;
-  rightShin: THREE.Group;
-  leftArm: THREE.Group;
-  rightArm: THREE.Group;
-  gunGroup: THREE.Group;
-  setWeapon: (kind: WeaponKind) => void;
-  recoil: number;
-}
-
-export interface SoldierOptions {
-  team: 'player' | 'enemy' | 'boss';
-  withGun?: boolean;
-}
-
-function buildSciFiMarine(withGun: boolean): SoldierRig {
-  const root = new THREE.Group();
-  const bodyPivot = new THREE.Group();
-  root.add(bodyPivot);
-  root.add(createContactShadow(0.45));
-
-  const makeLeg = (x: number): { hip: THREE.Group; shinPivot: THREE.Group } => {
-    const legPivot = new THREE.Group();
-    legPivot.position.set(x, 0.86, 0);
-
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.42, 10), MAT.undersuit);
-    thigh.position.y = -0.21;
-    thigh.castShadow = true;
-
-    const thighPlate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.16), MAT.marineArmor);
-    thighPlate.position.set(Math.sign(x) * 0.02, -0.2, 0);
-
-    const shinPivot = new THREE.Group();
-    shinPivot.position.set(0, -0.42, 0);
-
-    const knee = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.15), MAT.chrome);
-    knee.position.set(0, 0, -0.03);
-
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.06, 0.38, 10), MAT.marineArmor);
-    shin.position.y = -0.2;
-    shin.castShadow = true;
-
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.11, 0.27), MAT.droidMetal);
-    boot.position.set(0, -0.385, -0.045);
-    boot.castShadow = true;
-
-    shinPivot.add(knee, shin, boot);
-    legPivot.add(thigh, thighPlate, shinPivot);
-    return { hip: legPivot, shinPivot };
-  };
-
-  const leftLegRig = makeLeg(-0.135);
-  const rightLegRig = makeLeg(0.135);
-  const leftLeg = leftLegRig.hip;
-  const rightLeg = rightLegRig.hip;
-  const leftShin = leftLegRig.shinPivot;
-  const rightShin = rightLegRig.shinPivot;
-
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.24), MAT.undersuit);
-  pelvis.position.set(0, 0.9, 0);
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.065, 0.26), MAT.gunMetal);
-  belt.position.set(0, 0.96, 0);
-
-  const abdomen = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.155, 0.28, 10), MAT.undersuit);
-  abdomen.position.set(0, 1.09, 0);
-
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.27), MAT.marineArmor);
-  chest.position.set(0, 1.32, -0.01);
-  chest.castShadow = true;
-
-  const chestAccent = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.04), MAT.marineAccent);
-  chestAccent.position.set(0, 1.34, -0.145);
-
-  const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), MAT.visorCyan);
-  chestCore.position.set(0, 1.35, -0.165);
-
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.15), MAT.marineArmor);
-  pack.position.set(0, 1.3, 0.19);
-  pack.castShadow = true;
-  const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.22, 8), MAT.visorCyan);
-  cell.position.set(0, 1.3, 0.27);
-
-  const pauldronGeo = new THREE.BoxGeometry(0.16, 0.14, 0.22);
-  const pStripGeo = new THREE.BoxGeometry(0.17, 0.03, 0.14);
-  const shL = new THREE.Mesh(pauldronGeo, MAT.marineAccent);
-  shL.position.set(-0.27, 1.44, 0);
-  shL.rotation.z = 0.25;
-  const shLStrip = new THREE.Mesh(pStripGeo, MAT.visorCyan);
-  shLStrip.position.set(-0.28, 1.47, 0);
-  shLStrip.rotation.z = 0.25;
-
-  const shR = new THREE.Mesh(pauldronGeo, MAT.marineAccent);
-  shR.position.set(0.27, 1.44, 0);
-  shR.rotation.z = -0.25;
-  const shRStrip = new THREE.Mesh(pStripGeo, MAT.visorCyan);
-  shRStrip.position.set(0.28, 1.47, 0);
-  shRStrip.rotation.z = -0.25;
-
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.1, 8), MAT.undersuit);
-  neck.position.set(0, 1.51, 0);
-
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.64, 0);
-
-  const skull = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.22, 0.24), MAT.marineArmor);
-  skull.castShadow = true;
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.055, 0.26), MAT.marineAccent);
-  crest.position.set(0, 0.115, 0.01);
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.08, 0.14), MAT.undersuit);
-  jaw.position.set(0, -0.07, -0.06);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.065, 0.06), MAT.visorCyan);
-  visor.position.set(0, 0.02, -0.108);
-
-  headGroup.add(skull, crest, jaw, visor);
-
-  const makeArm = (x: number): THREE.Group => {
-    const armPivot = new THREE.Group();
-    armPivot.position.set(x, 1.41, 0);
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.052, 0.26, 8), MAT.undersuit);
-    upper.position.y = -0.13;
-    const gauntlet = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.25, 0.11), MAT.marineArmor);
-    gauntlet.position.y = -0.35;
-    gauntlet.castShadow = true;
-    armPivot.add(upper, gauntlet);
-    return armPivot;
-  };
-  const leftArm = makeArm(-0.27);
-  leftArm.rotation.x = -0.58;
-  leftArm.rotation.z = 0.16;
-
-  const rightArm = makeArm(0.27);
-  rightArm.rotation.x = -0.95;
-  rightArm.rotation.z = -0.14;
-
-  bodyPivot.add(
-    leftLeg,
-    rightLeg,
-    pelvis,
-    belt,
-    abdomen,
-    chest,
-    chestAccent,
-    chestCore,
-    pack,
-    cell,
-    shL,
-    shLStrip,
-    shR,
-    shRStrip,
-    neck,
-    headGroup,
-    leftArm,
-    rightArm
-  );
-
-  const gunGroup = new THREE.Group();
-  gunGroup.position.set(0.22, 1.12, -0.3);
-  if (withGun) {
-    gunGroup.add(createSciFiWeaponMesh('rifle'));
-    bodyPivot.add(gunGroup);
-  }
-
-  let currentWeapon: WeaponKind = 'rifle';
-
-  return {
-    root,
-    bodyPivot,
-    leftLeg,
-    rightLeg,
-    leftShin,
-    rightShin,
-    leftArm,
-    rightArm,
-    gunGroup,
-    setWeapon(kind: WeaponKind) {
-      if (!withGun || kind === currentWeapon) return;
-      currentWeapon = kind;
-      gunGroup.clear();
-      gunGroup.add(createSciFiWeaponMesh(kind));
-    },
-    recoil: 0
-  };
-}
-
-function buildCombatDroid(): SoldierRig {
-  const root = new THREE.Group();
-  const bodyPivot = new THREE.Group();
-  root.add(bodyPivot);
-  root.add(createContactShadow(0.45));
-
-  const makeLeg = (x: number): { hip: THREE.Group; shinPivot: THREE.Group } => {
-    const legPivot = new THREE.Group();
-    legPivot.position.set(x, 0.84, 0);
-    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.4, 8), MAT.chrome);
-    piston.position.y = -0.2;
-
-    const shinPivot = new THREE.Group();
-    shinPivot.position.set(0, -0.4, 0);
-
-    const armor = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.34, 0.14), MAT.droidCrimson);
-    armor.position.set(0, -0.15, 0);
-    armor.castShadow = true;
-    const clawFoot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.28), MAT.droidMetal);
-    clawFoot.position.set(0, -0.39, -0.04);
-
-    shinPivot.add(armor, clawFoot);
-    legPivot.add(piston, shinPivot);
-    return { hip: legPivot, shinPivot };
-  };
-  const leftLegRig = makeLeg(-0.15);
-  const rightLegRig = makeLeg(0.15);
-  const leftLeg = leftLegRig.hip;
-  const rightLeg = rightLegRig.hip;
-  const leftShin = leftLegRig.shinPivot;
-  const rightShin = rightLegRig.shinPivot;
-
-  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.36, 8), MAT.droidMetal);
-  spine.position.set(0, 1.04, 0);
-
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.28), MAT.droidCrimson);
-  chassis.position.set(0, 1.32, 0);
-  chassis.castShadow = true;
-
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 12), MAT.visorCrimson);
-  core.rotation.x = Math.PI / 2;
-  core.position.set(0, 1.33, -0.13);
-
-  for (const sx of [-0.3, 0.3]) {
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.24), MAT.droidMetal);
-    pylon.position.set(sx, 1.44, 0);
-    pylon.rotation.z = Math.sign(sx) * -0.22;
-    bodyPivot.add(pylon);
-  }
-
-  const sensorHead = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.25), MAT.droidMetal);
-  sensorHead.position.set(0, 1.59, -0.02);
-  sensorHead.castShadow = true;
-  const scannerVisor = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.04, 0.05), MAT.visorCrimson);
-  scannerVisor.position.set(0, 1.6, -0.13);
-
-  const makeDroidArm = (x: number): THREE.Group => {
-    const armPivot = new THREE.Group();
-    armPivot.position.set(x, 1.38, 0);
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.28, 8), MAT.chrome);
-    strut.position.y = -0.14;
-    const blaster = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.38), MAT.droidMetal);
-    blaster.position.set(0, -0.32, -0.12);
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 8), MAT.visorCrimson);
-    tip.rotation.x = Math.PI / 2;
-    tip.position.set(0, -0.32, -0.34);
-    armPivot.add(strut, blaster, tip);
-    return armPivot;
-  };
-  const leftArm = makeDroidArm(-0.31);
-  leftArm.rotation.x = -0.35;
-  const rightArm = makeDroidArm(0.31);
-  rightArm.rotation.x = -0.35;
-
-  const gunGroup = new THREE.Group();
-  bodyPivot.add(leftLeg, rightLeg, spine, chassis, core, sensorHead, scannerVisor, leftArm, rightArm);
-
-  return {
-    root,
-    bodyPivot,
-    leftLeg,
-    rightLeg,
-    leftShin,
-    rightShin,
-    leftArm,
-    rightArm,
-    gunGroup,
-    setWeapon() {},
-    recoil: 0
-  };
-}
-
-function buildSiegeMechBoss(): SoldierRig {
-  const root = new THREE.Group();
-  const bodyPivot = new THREE.Group();
-  root.add(bodyPivot);
-  root.add(createContactShadow(1.65));
-
-  const makeMechLeg = (x: number): { hip: THREE.Group; shinPivot: THREE.Group } => {
-    const legPivot = new THREE.Group();
-    legPivot.position.set(x, 1.85, 0);
-    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.88, 0.52), MAT.droidMetal);
-    thigh.position.y = -0.44;
-    thigh.castShadow = true;
-
-    const shinPivot = new THREE.Group();
-    shinPivot.position.set(0, -0.88, 0);
-
-    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.84, 0.48), MAT.droidCrimson);
-    shin.position.y = -0.37;
-    shin.castShadow = true;
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.24, 0.92), MAT.droidMetal);
-    foot.position.set(0, -0.85, -0.12);
-
-    shinPivot.add(shin, foot);
-    legPivot.add(thigh, shinPivot);
-    return { hip: legPivot, shinPivot };
-  };
-  const leftLegRig = makeMechLeg(-0.56);
-  const rightLegRig = makeMechLeg(0.56);
-  const leftLeg = leftLegRig.hip;
-  const rightLeg = rightLegRig.hip;
-  const leftShin = leftLegRig.shinPivot;
-  const rightShin = rightLegRig.shinPivot;
-
-  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.48, 0.55, 10), MAT.droidMetal);
-  waist.position.set(0, 2.02, 0);
-
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.25, 1.15), MAT.droidCrimson);
-  hull.position.set(0, 2.85, 0);
-  hull.castShadow = true;
-
-  const reactor = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 16), MAT.bossGoldCore);
-  reactor.rotation.x = Math.PI / 2;
-  reactor.position.set(0, 2.88, -0.56);
-
-  for (const sx of [-1.05, 1.05]) {
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.56, 0.72), MAT.droidMetal);
-    pod.position.set(sx, 3.65, 0.05);
-    pod.castShadow = true;
-    const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.06), MAT.visorCrimson);
-    frontPlate.position.set(sx, 3.65, -0.32);
-    bodyPivot.add(pod, frontPlate);
-  }
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.52, 0.72), MAT.droidMetal);
-  head.position.set(0, 3.74, -0.05);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.14, 0.08), MAT.bossGoldCore);
-  visor.position.set(0, 3.76, -0.4);
-
-  const makeMechArm = (x: number): THREE.Group => {
-    const armPivot = new THREE.Group();
-    armPivot.position.set(x, 3.15, 0);
-    const armArmor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.75, 0.42), MAT.droidMetal);
-    armArmor.position.y = -0.35;
-    const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.15, 10), MAT.chrome);
-    cannon.rotation.x = Math.PI / 2;
-    cannon.position.set(0, -0.75, -0.45);
-    armPivot.add(armArmor, cannon);
-    return armPivot;
-  };
-  const leftArm = makeMechArm(-1.12);
-  const rightArm = makeMechArm(1.12);
-
-  const gunGroup = new THREE.Group();
-  bodyPivot.add(leftLeg, rightLeg, waist, hull, reactor, head, visor, leftArm, rightArm);
-
-  return {
-    root,
-    bodyPivot,
-    leftLeg,
-    rightLeg,
-    leftShin,
-    rightShin,
-    leftArm,
-    rightArm,
-    gunGroup,
-    setWeapon() {},
-    recoil: 0
-  };
-}
-
-export function createSoldierMesh(options: SoldierOptions): SoldierRig {
-  if (options.team === 'player') return buildSciFiMarine(options.withGun ?? true);
-  if (options.team === 'boss') return buildSiegeMechBoss();
-  return buildCombatDroid();
-}
-
 export interface MotorcycleRig {
   group: THREE.Group;
   frontWheel: THREE.Group;
@@ -1703,14 +1332,14 @@ export function createBarrelMesh(
   group.add(rollPivot);
 
   const drumTex = getBiomeBarrelTextures(planetId);
+  const baseEmissiveHex = planetId === 'pyros' ? 0xf97316 : planetId === 'nexo' ? 0xa855f7 : 0x000000;
+  const baseEmissiveIntensity = planetId === 'pyros' ? 0.78 : planetId === 'nexo' ? 0.82 : 0;
   const barrelMat = new THREE.MeshStandardMaterial({
     map: drumTex.map,
     bumpMap: drumTex.bumpMap,
     emissiveMap: drumTex.emissiveMap ?? null,
-    emissive: new THREE.Color(
-      planetId === 'pyros' ? 0xf97316 : planetId === 'nexo' ? 0xa855f7 : 0x000000
-    ),
-    emissiveIntensity: planetId === 'pyros' ? 0.78 : planetId === 'nexo' ? 0.82 : 0,
+    emissive: new THREE.Color(baseEmissiveHex),
+    emissiveIntensity: baseEmissiveIntensity,
     bumpScale: 0.045,
     roughness: planetId === 'nexo' ? 0.34 : 0.48,
     metalness: planetId === 'kryos' ? 0.52 : 0.42
@@ -1841,7 +1470,8 @@ export function createBarrelMesh(
       barrelMat.emissive.setHex(0xe0f2fe);
       barrelMat.emissiveIntensity = 0.55;
       setTimeout(() => {
-        barrelMat.emissiveIntensity = 0;
+        barrelMat.emissive.setHex(baseEmissiveHex);
+        barrelMat.emissiveIntensity = baseEmissiveIntensity;
       }, 45);
     }
   };
@@ -3156,61 +2786,6 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
     update(dt: number) {
       clock += dt * 7;
       blinkMat.color.setHex(Math.sin(clock) > 0 ? 0xff2a2a : 0x7f1d1d);
-    }
-  };
-}
-
-export interface BreachPortalVisual {
-  group: THREE.Group;
-  update: (dt: number) => void;
-}
-
-export function createBreachPortalMesh(): BreachPortalVisual {
-  const group = new THREE.Group();
-  const frameMat = MAT.droidMetal;
-  const ringMat = MAT.visorCrimson;
-
-  const base = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.5, 2.4), MAT.concrete);
-  base.position.set(0, 0.25, 0);
-  group.add(base);
-
-  for (const sx of [-3.6, 3.6]) {
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.6, 1.8), frameMat);
-    pylon.position.set(sx, 2.3, 0);
-    pylon.castShadow = true;
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), ringMat);
-    beacon.position.set(sx, 4.8, 0);
-    group.add(pylon, beacon);
-  }
-
-  const arch = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.9, 1.6), frameMat);
-  arch.position.set(0, 4.4, 0);
-  group.add(arch);
-
-  const portalRingOuter = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.14, 10, 32), ringMat);
-  portalRingOuter.position.set(0, 2.25, 0.2);
-  const portalRingInner = new THREE.Mesh(
-    new THREE.TorusGeometry(1.25, 0.09, 8, 28),
-    MAT.bossGoldCore
-  );
-  portalRingInner.position.set(0, 2.25, 0.32);
-  const portalGlow = new THREE.Mesh(
-    new THREE.CircleGeometry(1.68, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0x991b1b,
-      transparent: true,
-      opacity: 0.72,
-      side: THREE.DoubleSide
-    })
-  );
-  portalGlow.position.set(0, 2.25, 0.12);
-  group.add(portalRingOuter, portalRingInner, portalGlow);
-
-  return {
-    group,
-    update(dt: number) {
-      portalRingOuter.rotation.z += dt * 1.4;
-      portalRingInner.rotation.z -= dt * 2.1;
     }
   };
 }

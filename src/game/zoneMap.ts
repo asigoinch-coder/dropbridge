@@ -144,7 +144,6 @@ export class ZoneTacticalMapView {
 
     this.bindInput();
     this.lastTime = performance.now();
-    this.loop(this.lastTime);
   }
 
   private bindInput(): void {
@@ -191,7 +190,16 @@ export class ZoneTacticalMapView {
 
   public setVisible(visible: boolean): void {
     this.visible = visible;
-    if (visible) this.resize();
+    if (visible) {
+      this.resize();
+      if (!this.animRaf) {
+        this.lastTime = performance.now();
+        this.loop(this.lastTime);
+      }
+    } else if (this.animRaf) {
+      cancelAnimationFrame(this.animRaf);
+      this.animRaf = 0;
+    }
   }
 
   public resize(): void {
@@ -358,11 +366,11 @@ export class ZoneTacticalMapView {
   }
 
   private loop = (now: number): void => {
-    this.animRaf = requestAnimationFrame(this.loop);
     if (!this.visible || !this.zone || !this.planet) {
-      this.lastTime = now;
+      this.animRaf = 0;
       return;
     }
+    this.animRaf = requestAnimationFrame(this.loop);
 
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;

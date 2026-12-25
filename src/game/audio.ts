@@ -7,9 +7,14 @@ export class SoundController {
   private muted: boolean;
   private lastShotSoundAt = 0;
   private lastBarrelHitAt = 0;
+  private lastBossHitAt = 0;
 
   constructor() {
-    this.muted = localStorage.getItem(STORAGE_MUTED_KEY) === '1';
+    try {
+      this.muted = localStorage.getItem(STORAGE_MUTED_KEY) === '1';
+    } catch {
+      this.muted = false;
+    }
   }
 
   public isMuted(): boolean {
@@ -18,7 +23,14 @@ export class SoundController {
 
   public toggleMute(): boolean {
     this.muted = !this.muted;
-    localStorage.setItem(STORAGE_MUTED_KEY, this.muted ? '1' : '0');
+    try {
+      localStorage.setItem(STORAGE_MUTED_KEY, this.muted ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+    if (!this.muted) {
+      this.unlock();
+    }
     return this.muted;
   }
 
@@ -104,8 +116,8 @@ export class SoundController {
 
   public playBossHit(): void {
     const now = performance.now();
-    if (now - this.lastBarrelHitAt < 65) return;
-    this.lastBarrelHitAt = now;
+    if (now - this.lastBossHitAt < 65) return;
+    this.lastBossHitAt = now;
     this.tone(140, 80, 0.055, 'sawtooth', 0.04);
   }
 

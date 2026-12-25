@@ -318,7 +318,6 @@ export function getZoneRunnerLevel(
       });
     } else {
       const wA = weaponPool[(step + globalZoneNumber + 1) % weaponPool.length];
-      const wB = weaponPool[(step + globalZoneNumber + 3) % weaponPool.length];
       const baseHp = Math.round((78 + step * 30) * scale);
       const rewardSide = (step + globalZoneNumber) % 2 === 0 ? -2.05 : 2.05;
       events.push({
@@ -339,7 +338,6 @@ export function getZoneRunnerLevel(
                 }
               ]
       });
-      void wB;
     }
     d += 24;
     step++;

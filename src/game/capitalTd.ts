@@ -1032,6 +1032,9 @@ export class CapitalTowerDefenseController {
   private introHordeGroup: THREE.Group | null = null;
   private introUnits: Array<{ rig: AnimatedRig; speed: number }> = [];
   private introDrumPlayed = false;
+  private projectileMats = new Map<number, THREE.MeshBasicMaterial>();
+  private bulletGeo = new THREE.SphereGeometry(0.14, 6, 6);
+  private mortarGeo = new THREE.SphereGeometry(0.28, 8, 8);
 
   private waveQueue: WaveQueueItem[] = [];
   private spawnTimer = 0;
@@ -1062,7 +1065,7 @@ export class CapitalTowerDefenseController {
     this.planetScale = 1 + (planet.order - 1) * 0.5 + Math.max(0, zoneLevel - 5) * 0.15;
     this.active = true;
     this.selectedBuild = 'gatling';
-    this.scrap = 135 + (planet.order - 1) * 15;
+    this.scrap = 125 + (planet.order - 1) * 15;
     this.coreMaxHp = 750 + meta.startSquadLevel * 18 + (planet.order - 1) * 120;
     this.coreHp = this.coreMaxHp;
     this.wave = 1;
@@ -1154,8 +1157,25 @@ export class CapitalTowerDefenseController {
     this.callbacks.onHudDirty();
   }
 
+  private disposeArenaTree(obj: THREE.Object3D): void {
+    if (obj.userData?.skipDispose) return;
+    if (obj instanceof THREE.Mesh) {
+      if (obj.geometry !== this.bulletGeo && obj.geometry !== this.mortarGeo) {
+        obj.geometry.dispose();
+      }
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (![...this.projectileMats.values()].includes(m as THREE.MeshBasicMaterial)) {
+          m.dispose();
+        }
+      }
+    }
+    for (const child of obj.children) this.disposeArenaTree(child);
+  }
+
   private buildArena(planet: PlanetDef, layout: EntranceLayout): void {
     if (this.root) {
+      this.disposeArenaTree(this.root);
       this.scene.remove(this.root);
       this.root = null;
     }
@@ -1303,7 +1323,7 @@ export class CapitalTowerDefenseController {
   }
 
   public skipPrep(): void {
-    if (!this.active || this.prepTimer <= 0) return;
+    if (!this.active || this.introActive || this.prepTimer <= 0) return;
     this.prepTimer = 0;
     this.scrap += 10;
     this.callbacks.onToast('⚡ ¡OLEADA LANZADA! (+10 ⚙️)');
@@ -1348,7 +1368,7 @@ export class CapitalTowerDefenseController {
   }
 
   public handlePointerClick(ndcX: number, ndcY: number, camera: THREE.Camera): boolean {
-    if (!this.active || !this.root) return false;
+    if (!this.active || this.introActive || !this.root) return false;
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
     const hits = this.raycaster.intersectObjects(
       this.pads.map((p) => p.hitMesh),
@@ -1677,7 +1697,7 @@ export class CapitalTowerDefenseController {
     }
 
     const prevScrap = Math.floor(this.scrap);
-    this.scrap += dt * 1.9;
+    this.scrap += dt * 1.75;
     if (Math.floor(this.scrap) !== prevScrap) {
       this.syncPadHighlights();
     }
@@ -1735,6 +1755,7 @@ export class CapitalTowerDefenseController {
           this.updateBarricadeVisual(blockingPad.built);
           this.vfx.spawnImpactRing(blockingPad.def.x, 0.8, blockingPad.def.z, 0xf97316, 1.0);
           if (blockingPad.built.hp <= 0) {
+            this.disposeArenaTree(blockingPad.built.root);
             this.root.remove(blockingPad.built.root);
             this.vfx.spawnBurst(blockingPad.def.x, 0.9, blockingPad.def.z, 0x38bdf8, 16);
             blockingPad.built = null;
@@ -1838,11 +1859,11 @@ export class CapitalTowerDefenseController {
               1.6,
               pad.def.z,
               bestEnemy,
-              42 * tdDmgMult * lvlScale,
+              52 * tdDmgMult * lvlScale,
               0xf97316,
               true,
               false,
-              1.85
+              2.05
             );
           }
         }
@@ -1940,8 +1961,24 @@ export class CapitalTowerDefenseController {
 
     if (isMortar) {
       const flight = Math.max(0.58, Math.min(1.15, dist / 10.5));
-      vx = dx / flight;
-      vz = dz / flight;
+      // Lead moving targets along their current road waypoint so shells don't land behind droids
+      const layout = CITY_ENTRANCES[this.entranceIndex];
+      const wp = layout.roads[target.roadIndex]?.[target.waypointIdx];
+      let aimX = target.x;
+      let aimZ = target.z;
+      if (wp) {
+        const wdx = wp[0] - target.x;
+        const wdz = wp[1] - target.z;
+        const wLen = Math.hypot(wdx, wdz);
+        if (wLen > 0.05) {
+          const effSpeed = target.speed * (target.slowTimer > 0 ? 0.55 : 1);
+          const leadDist = Math.min(wLen, effSpeed * flight * 0.72);
+          aimX += (wdx / wLen) * leadDist;
+          aimZ += (wdz / wLen) * leadDist;
+        }
+      }
+      vx = (aimX - sx) / flight;
+      vz = (aimZ - sz) / flight;
       vy = (0.3 - sy) / flight + 0.5 * 18 * flight;
       life = flight + 0.25;
     } else {
@@ -1952,10 +1989,12 @@ export class CapitalTowerDefenseController {
       life = 1.1;
     }
 
-    const mesh = new THREE.Mesh(
-      isMortar ? new THREE.SphereGeometry(0.28, 8, 8) : new THREE.SphereGeometry(0.14, 6, 6),
-      new THREE.MeshBasicMaterial({ color })
-    );
+    let projMat = this.projectileMats.get(color);
+    if (!projMat) {
+      projMat = new THREE.MeshBasicMaterial({ color });
+      this.projectileMats.set(color, projMat);
+    }
+    const mesh = new THREE.Mesh(isMortar ? this.mortarGeo : this.bulletGeo, projMat);
     const group = new THREE.Group();
     group.add(mesh);
     group.position.set(sx, sy, sz);
@@ -1981,6 +2020,10 @@ export class CapitalTowerDefenseController {
     this.autoplayCooldown -= dt;
     if (this.autoplayCooldown > 0) return;
     this.autoplayCooldown = 0.22;
+
+    if (this.prepTimer > 0.25 && this.scrap < 45) {
+      this.skipPrep();
+    }
 
     const turretPads = this.pads.filter((p) => p.def.slotType === 'turret');
     const barPads = this.pads.filter((p) => p.def.slotType === 'barricade');
@@ -2091,6 +2134,7 @@ export class CapitalTowerDefenseController {
     this.introHordeGroup = null;
     this.introUnits = [];
     if (this.root) {
+      this.disposeArenaTree(this.root);
       this.scene.remove(this.root);
       this.root = null;
     }

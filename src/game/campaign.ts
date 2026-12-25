@@ -133,10 +133,6 @@ export const SIEGE_UNITS: Record<SiegeUnitKind, SiegeUnitConfig> = {
   }
 };
 
-export function isCityConquered(city: CityDef, conqueredCities: string[]): boolean {
-  return conqueredCities.includes(city.id);
-}
-
 export function isTerritoryConquered(territory: TerritoryDef, conqueredCities: string[]): boolean {
   return territory.cities.every((c) => conqueredCities.includes(c.id));
 }

@@ -352,7 +352,8 @@ body,
   background: rgba(120, 53, 15, 0.72);
 }
 
-#game-stage.in-menu .ingame-admin-btn {
+#game-stage.in-menu .ingame-admin-btn,
+#game-stage.in-outcome .ingame-admin-btn {
   display: none;
 }
 
@@ -414,6 +415,7 @@ body,
 
 .map-top-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -483,7 +485,7 @@ body,
 .map-viewport {
   position: relative;
   flex: 1;
-  min-height: 210px;
+  min-height: 130px;
   width: 100%;
   overflow: hidden;
 }
@@ -676,6 +678,8 @@ body,
 
 .map-drawer {
   padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  max-height: 58%;
+  overflow-y: auto;
   background: rgba(11, 17, 32, 0.94);
   border-top: 1px solid rgba(56, 189, 248, 0.3);
   border-radius: 20px 20px 0 0;
@@ -1004,7 +1008,7 @@ body,
 }
 
 .ad-overlay {
-  z-index: 30;
+  z-index: 40;
   justify-content: center;
   background: rgba(2, 6, 23, 0.88);
 }
@@ -1337,12 +1341,6 @@ body,
 .td-wave-pill {
   color: #e2e8f0;
   font-weight: 800;
-}
-
-.td-hint-pill {
-  color: #94a3b8;
-  font-size: 10px;
-  font-weight: 600;
 }
 
 .td-build-btn.selected {
@@ -2087,11 +2085,17 @@ body,
   );
 }
 
-.boss-intro-card.is-planet-final .boss-intro-ribbon-top,
-.boss-intro-card.is-planet-final .boss-intro-ribbon-bottom {
+.boss-intro-card.is-planet-final .boss-intro-ribbon-top {
   height: 24px;
   background: linear-gradient(90deg, transparent, var(--boss-accent), #facc15, #fef08a, var(--boss-accent), transparent);
   box-shadow: 0 0 32px #facc15, 0 0 18px var(--boss-accent);
+}
+
+.boss-intro-card.is-planet-final .boss-intro-ribbon-bottom {
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.2), rgba(15, 23, 42, 0.94) 18%, rgba(15, 23, 42, 0.94) 82%, rgba(15, 23, 42, 0.2));
+  border-top: 2px solid #facc15;
+  border-bottom: 2px solid #facc15;
+  box-shadow: 0 0 28px rgba(250, 204, 21, 0.38);
 }
 
 .boss-intro-card.is-planet-final .boss-intro-stamp {
@@ -2332,8 +2336,9 @@ body,
 }
 
 .comic-skip-btn {
-  width: 34px;
-  height: 26px;
+  min-width: 46px;
+  height: 38px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1.5px solid rgba(248, 250, 252, 0.55);
   background: rgba(15, 23, 42, 0.85);
@@ -2472,7 +2477,8 @@ body,
 }
 
 .tut-coach-card[data-step='exit_to_map'] {
-  bottom: 438px;
+  top: 56px;
+  bottom: auto;
   border-color: rgba(250, 204, 21, 0.9);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.75), 0 0 28px rgba(250, 204, 21, 0.3);
 }

@@ -55,6 +55,7 @@ export class VfxManager {
   private tumbles: TumbleItem[] = [];
 
   private particleGeo = new THREE.BoxGeometry(0.22, 0.16, 0.28);
+  private burstMaterials = new Map<number, THREE.MeshStandardMaterial>();
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -97,7 +98,11 @@ export class VfxManager {
   }
 
   public spawnBurst(x: number, y: number, z: number, color: number, count: number): void {
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
+    let mat = this.burstMaterials.get(color);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
+      this.burstMaterials.set(color, mat);
+    }
     for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(this.particleGeo, mat);
       mesh.position.set(x, y, z);
@@ -165,13 +170,20 @@ export class VfxManager {
 
   public clear(): void {
     for (const p of this.particles) this.scene.remove(p.mesh);
-    for (const r of this.rings) this.scene.remove(r.sprite);
-    for (const f of this.flashes) this.scene.remove(f.sprite);
+    for (const r of this.rings) {
+      this.scene.remove(r.sprite);
+      r.sprite.material.dispose();
+    }
+    for (const f of this.flashes) {
+      this.scene.remove(f.sprite);
+      f.sprite.material.dispose();
+    }
     for (const pop of this.popups) {
       this.scene.remove(pop.sprite);
+      pop.sprite.material.dispose();
       pop.tex.dispose();
     }
-    for (const t of this.tumbles) this.scene.remove(t.group);
+    for (const t of this.tumbles) t.group.removeFromParent();
     this.particles = [];
     this.rings = [];
     this.flashes = [];
@@ -185,6 +197,7 @@ export class VfxManager {
       f.life -= dt;
       if (f.life <= 0) {
         this.scene.remove(f.sprite);
+        f.sprite.material.dispose();
         this.flashes.splice(i, 1);
       } else {
         f.sprite.material.opacity = f.life / f.maxLife;
@@ -196,6 +209,7 @@ export class VfxManager {
       r.life -= dt;
       if (r.life <= 0) {
         this.scene.remove(r.sprite);
+        r.sprite.material.dispose();
         this.rings.splice(i, 1);
       } else {
         const t = 1 - r.life / r.maxLife;
@@ -229,6 +243,7 @@ export class VfxManager {
       pop.sprite.material.opacity = Math.min(1, (pop.life / pop.maxLife) * 1.5);
       if (pop.life <= 0) {
         this.scene.remove(pop.sprite);
+        pop.sprite.material.dispose();
         pop.tex.dispose();
         this.popups.splice(i, 1);
       }
@@ -246,7 +261,7 @@ export class VfxManager {
       const ratio = Math.max(0.01, t.life / t.maxLife);
       t.group.scale.setScalar(t.baseScale * ratio);
       if (t.life <= 0) {
-        this.scene.remove(t.group);
+        t.group.removeFromParent();
         this.tumbles.splice(i, 1);
       }
     }
