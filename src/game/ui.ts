@@ -883,14 +883,10 @@ export class GameUi {
         snapshot.defendedZones
       ) ||
       snapshot.previewPlanet === selectedTargetPlanet.id;
-    const isSamePlanet = this.galaxyTargetPlanetIdx === snapshot.planetIndex;
     this.galaxyPlanetStatus.textContent = `${selectedTargetPlanet.name} · ${selectedTargetPlanet.subtitle}`;
     if (!targetUnlocked) {
       this.galaxyTravelBtn.disabled = true;
       this.galaxyTravelBtn.textContent = `🔒 ${selectedTargetPlanet.name.toUpperCase()} BLOQUEADO`;
-    } else if (isSamePlanet) {
-      this.galaxyTravelBtn.disabled = false;
-      this.galaxyTravelBtn.textContent = `📍 VOLVER A ${selectedTargetPlanet.name.toUpperCase()} →`;
     } else {
       this.galaxyTravelBtn.disabled = false;
       this.galaxyTravelBtn.textContent = `🚀 VIAJAR A ${selectedTargetPlanet.name.toUpperCase()} →`;
