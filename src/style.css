@@ -3122,22 +3122,24 @@ body,
 .shop-sheet-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(2, 6, 23, 0.68);
-  backdrop-filter: blur(5px);
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(10px);
+  animation: shopBackdropBlur 0.34s ease-out both;
 }
 
 .shop-sheet-panel {
   position: relative;
-  max-height: 90%;
-  padding: 12px 12px 72px;
-  background: linear-gradient(180deg, #121e38 0%, #090f1d 100%);
-  border-top: 2px solid #facc15;
-  border-radius: 20px 20px 0 0;
-  box-shadow: 0 -22px 54px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(254, 240, 138, 0.32);
+  height: 100%;
+  max-height: 100%;
+  padding: max(12px, env(safe-area-inset-top)) 12px 72px;
+  background: linear-gradient(180deg, rgba(18, 30, 56, 0.96) 0%, rgba(9, 15, 29, 0.98) 100%);
+  border-top: none;
+  border-radius: 0;
+  box-shadow: 0 -22px 54px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(254, 240, 138, 0.24);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: sheetRise 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: sheetRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .shop-sheet-head {
@@ -3701,9 +3703,15 @@ body,
   color: #94a3b8;
 }
 
+@keyframes shopBackdropBlur {
+  from { opacity: 0; backdrop-filter: blur(0px); }
+  to { opacity: 1; backdrop-filter: blur(10px); }
+}
+
 @keyframes sheetRise {
-  from { opacity: 0; transform: translateY(28px); }
-  to { opacity: 1; transform: translateY(0); }
+  0% { transform: translateY(100%); border-radius: 24px 24px 0 0; }
+  70% { border-radius: 14px 14px 0 0; }
+  100% { transform: translateY(0); border-radius: 0; }
 }
 
 @keyframes sheetPop {
@@ -3890,8 +3898,9 @@ body,
     gap: 5px !important;
   }
   .shop-sheet-panel {
-    max-height: 94%;
-    padding: 8px 10px 64px;
+    height: 100%;
+    max-height: 100%;
+    padding: max(8px, env(safe-area-inset-top)) 10px 64px;
     gap: 6px;
   }
   .shop-showcase {
