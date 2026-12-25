@@ -960,7 +960,7 @@ export class GameUi {
     }
     this.handlers.onPurchaseSkin(skin.id);
     if (coins < skin.priceCoins && this.shopScrollEl) {
-      this.shopScrollEl.scrollTo({ top: this.shopScrollEl.scrollHeight, behavior: 'smooth' });
+      this.shopScrollEl.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
 
