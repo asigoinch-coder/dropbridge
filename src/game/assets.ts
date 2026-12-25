@@ -339,7 +339,10 @@ export function instantiateAnimatedRig(
   const weaponSocket = new THREE.Group();
   let currentWeapon: WeaponKind = 'rifle';
   if (guns) {
-    const handNode = cloned.getObjectByName('Weapon') || cloned.getObjectByName('Hand.R');
+    const handNode =
+      cloned.getObjectByName('Weapon') ||
+      cloned.getObjectByName('Hand.R') ||
+      cloned.getObjectByName('HandR');
     if (handNode) {
       // Weapon bone sits inside scaled-100 armature, so adjust inverse armature scale
       const invScale = 0.011;

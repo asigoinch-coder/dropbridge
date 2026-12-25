@@ -339,6 +339,10 @@ export function applyMarineSkin(skinId: MarineSkinId): void {
  * neck, hands, cloth tactical trousers, combat boots) + modular tactical armor & skins,
  * preserving CharacterArmature's smooth skeletal Run_Shoot / Idle_Gun_Pointing animations.
  */
+function findBone(root: THREE.Object3D, name: string): THREE.Object3D | undefined {
+  return root.getObjectByName(name) || root.getObjectByName(name.replace(/\./g, ''));
+}
+
 export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
   const m = getMarineMats();
 
@@ -353,7 +357,7 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
   const INV_SCALE = 0.01;
 
   // --- Neck: Visible Warm Human Skin Neck ---
-  const neckBone = clonedGlb.getObjectByName('Neck');
+  const neckBone = findBone(clonedGlb, 'Neck');
   if (neckBone) {
     const nWrap = new THREE.Group();
     nWrap.scale.setScalar(INV_SCALE);
@@ -366,7 +370,7 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
   }
 
   // --- Head: Sculpted Tactical Combat Helmet + Visible Human Jaw/Nape + Skin Accessories ---
-  const headBone = clonedGlb.getObjectByName('Head');
+  const headBone = findBone(clonedGlb, 'Head');
   if (headBone) {
     const wrap = new THREE.Group();
     wrap.scale.setScalar(INV_SCALE);
@@ -493,7 +497,7 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
   }
 
   // --- Abdomen / Torso: Fitted Cloth Tactical Shirt connecting belt to chestplate ---
-  const abdomenBone = clonedGlb.getObjectByName('Abdomen');
+  const abdomenBone = findBone(clonedGlb, 'Abdomen');
   if (abdomenBone) {
     const aWrap = new THREE.Group();
     aWrap.scale.setScalar(INV_SCALE);
@@ -507,7 +511,7 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
   }
 
   // --- Chest: Angular Cobalt Chestplate + Armored Back Power-Pack + Layered Pauldrons ---
-  const chestBone = clonedGlb.getObjectByName('Chest');
+  const chestBone = findBone(clonedGlb, 'Chest');
   if (chestBone) {
     const wrap = new THREE.Group();
     wrap.scale.setScalar(INV_SCALE);
@@ -590,10 +594,10 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
 
     wrap.add(packCoreFrame);
 
-    // Broad Layered Cobalt Shoulder Pauldrons
+    // Compact Layered Shoulder Pauldrons so muscular human arms show clearly below
     for (const sx of [-1, 1]) {
       const pauldron = new THREE.Group();
-      pauldron.position.set(sx * 0.215, 0.072, 0.005);
+      pauldron.position.set(sx * 0.205, 0.072, 0.005);
       pauldron.rotation.z = sx * -0.28;
 
       const shell = shadowMesh(
@@ -602,17 +606,17 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
           m.cobalt
         )
       );
-      shell.scale.set(1.08, 0.92, 1.18);
+      shell.scale.set(0.92, 0.8, 1.0);
 
       const trim = shadowMesh(
-        new THREE.Mesh(geo('marine_pauldron_trim', () => new THREE.BoxGeometry(0.24, 0.042, 0.265)), m.charcoal)
+        new THREE.Mesh(geo('marine_pauldron_trim', () => new THREE.BoxGeometry(0.21, 0.036, 0.225)), m.charcoal)
       );
-      trim.position.y = -0.028;
+      trim.position.y = -0.024;
 
       const ridge = shadowMesh(
-        new THREE.Mesh(geo('marine_pauldron_ridge', () => new THREE.BoxGeometry(0.19, 0.042, 0.085)), m.cobaltDark)
+        new THREE.Mesh(geo('marine_pauldron_ridge', () => new THREE.BoxGeometry(0.165, 0.036, 0.072)), m.cobaltDark)
       );
-      ridge.position.set(0, 0.072, 0);
+      ridge.position.set(0, 0.06, 0);
 
       pauldron.add(shell, trim, ridge);
       wrap.add(pauldron);
@@ -666,7 +670,7 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
   }
 
   // --- Hips: Tactical Utility Belt with Warm-Tan Ammo Pouches ---
-  const hipsBone = clonedGlb.getObjectByName('Hips') || clonedGlb.getObjectByName('Abdomen');
+  const hipsBone = findBone(clonedGlb, 'Hips') || findBone(clonedGlb, 'Abdomen');
   if (hipsBone) {
     const wrap = new THREE.Group();
     wrap.scale.setScalar(INV_SCALE);
@@ -717,23 +721,23 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
 
   // --- Human Arms (short tactical sleeve + exposed skin bicep & forearm + fingerless glove) ---
   for (const side of ['L', 'R'] as const) {
-    const upperArm = clonedGlb.getObjectByName(`UpperArm.${side}`);
+    const upperArm = findBone(clonedGlb, `UpperArm.${side}`);
     if (upperArm) {
       const wrap = new THREE.Group();
       wrap.scale.setScalar(INV_SCALE);
 
       const sleeve = shadowMesh(
-        new THREE.Mesh(geo('human_sleeve', () => new THREE.CylinderGeometry(0.068, 0.062, 0.115, 10)), m.fatigues)
+        new THREE.Mesh(geo('human_sleeve', () => new THREE.CylinderGeometry(0.072, 0.068, 0.1, 10)), m.fatigues)
       );
-      sleeve.position.set(0, 0.055, 0);
+      sleeve.position.set(0, 0.05, 0);
 
       const bicep = shadowMesh(
-        new THREE.Mesh(geo('human_bicep', () => new THREE.CylinderGeometry(0.056, 0.05, 0.135, 10)), m.skin)
+        new THREE.Mesh(geo('human_bicep', () => new THREE.CylinderGeometry(0.064, 0.056, 0.145, 10)), m.skin)
       );
-      bicep.position.set(0, 0.175, 0);
+      bicep.position.set(0, 0.17, 0);
 
       const elbow = shadowMesh(
-        new THREE.Mesh(geo('human_elbow', () => new THREE.SphereGeometry(0.049, 10, 8)), m.skin)
+        new THREE.Mesh(geo('human_elbow', () => new THREE.SphereGeometry(0.055, 10, 8)), m.skin)
       );
       elbow.position.set(0, 0.24, 0);
 
@@ -741,47 +745,47 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
       upperArm.add(wrap);
     }
 
-    const lowerArm = clonedGlb.getObjectByName(`LowerArm.${side}`);
+    const lowerArm = findBone(clonedGlb, `LowerArm.${side}`);
     if (lowerArm) {
       const wrap = new THREE.Group();
       wrap.scale.setScalar(INV_SCALE);
 
       const forearm = shadowMesh(
-        new THREE.Mesh(geo('human_forearm', () => new THREE.CylinderGeometry(0.048, 0.038, 0.23, 10)), m.skin)
+        new THREE.Mesh(geo('human_forearm', () => new THREE.CylinderGeometry(0.054, 0.043, 0.23, 10)), m.skin)
       );
       forearm.position.set(0, 0.11, 0);
 
       const bracer = shadowMesh(
-        new THREE.Mesh(geo('human_bracer', () => new THREE.CylinderGeometry(0.044, 0.041, 0.075, 10)), m.glove)
+        new THREE.Mesh(geo('human_bracer', () => new THREE.CylinderGeometry(0.049, 0.045, 0.072, 10)), m.glove)
       );
       bracer.position.set(0, 0.235, 0);
 
       const roninRing = new THREE.Mesh(
-        geo('ronin_arm_ring', () => new THREE.TorusGeometry(0.046, 0.008, 6, 12)),
+        geo('ronin_arm_ring', () => new THREE.TorusGeometry(0.052, 0.009, 6, 12)),
         m.visor
       );
       roninRing.rotation.x = Math.PI / 2;
-      roninRing.position.set(0, 0.18, 0);
+      roninRing.position.set(0, 0.175, 0);
       registerSkinAccessory(roninRing, 'cyber_ronin');
 
       wrap.add(forearm, bracer, roninRing);
       lowerArm.add(wrap);
     }
 
-    const hand = clonedGlb.getObjectByName(`Hand.${side}`);
+    const hand = findBone(clonedGlb, `Hand.${side}`);
     if (hand) {
       const wrap = new THREE.Group();
       wrap.scale.setScalar(INV_SCALE);
 
       const palm = shadowMesh(
-        new THREE.Mesh(geo('human_palm', () => new THREE.BoxGeometry(0.068, 0.065, 0.048)), m.glove)
+        new THREE.Mesh(geo('human_palm', () => new THREE.BoxGeometry(0.072, 0.068, 0.052)), m.glove)
       );
       palm.position.set(0, 0.03, 0);
 
       const fingers = shadowMesh(
-        new THREE.Mesh(geo('human_fingers', () => new THREE.BoxGeometry(0.062, 0.052, 0.04)), m.skin)
+        new THREE.Mesh(geo('human_fingers', () => new THREE.BoxGeometry(0.066, 0.054, 0.044)), m.skin)
       );
-      fingers.position.set(0, 0.075, 0.006);
+      fingers.position.set(0, 0.078, 0.006);
 
       wrap.add(palm, fingers);
       hand.add(wrap);
@@ -790,56 +794,55 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
 
   // --- Human Legs (athletic cloth tactical trousers + knee pads + military combat boots) ---
   for (const side of ['L', 'R'] as const) {
-    const upperLeg = clonedGlb.getObjectByName(`UpperLeg.${side}`);
+    const upperLeg = findBone(clonedGlb, `UpperLeg.${side}`);
     if (upperLeg) {
       const wrap = new THREE.Group();
       wrap.scale.setScalar(INV_SCALE);
 
       const hipCap = shadowMesh(
-        new THREE.Mesh(geo('human_hip_cap', () => new THREE.SphereGeometry(0.092, 10, 8)), m.fatiguesDark)
+        new THREE.Mesh(geo('human_hip_cap', () => new THREE.SphereGeometry(0.1, 10, 8)), m.fatiguesDark)
       );
       hipCap.position.set(0, 0.02, 0);
 
       const thigh = shadowMesh(
-        new THREE.Mesh(geo('human_thigh', () => new THREE.CylinderGeometry(0.092, 0.072, 0.30, 12)), m.fatigues)
+        new THREE.Mesh(geo('human_thigh', () => new THREE.CylinderGeometry(0.102, 0.08, 0.305, 12)), m.fatigues)
       );
-      thigh.position.set(0, 0.165, 0);
+      thigh.position.set(0, 0.168, 0);
 
       const holsterStrap = new THREE.Mesh(
-        geo('human_thigh_strap', () => new THREE.CylinderGeometry(0.086, 0.083, 0.035, 12)),
+        geo('human_thigh_strap', () => new THREE.CylinderGeometry(0.094, 0.09, 0.038, 12)),
         m.pouchDark
       );
-      holsterStrap.position.set(0, 0.14, 0);
+      holsterStrap.position.set(0, 0.145, 0);
 
       wrap.add(hipCap, thigh, holsterStrap);
       upperLeg.add(wrap);
     }
 
-    const lowerLeg = clonedGlb.getObjectByName(`LowerLeg.${side}`);
+    const lowerLeg = findBone(clonedGlb, `LowerLeg.${side}`);
     if (lowerLeg) {
       const wrap = new THREE.Group();
       wrap.scale.setScalar(INV_SCALE);
 
       const kneePad = shadowMesh(
-        new THREE.Mesh(geo('human_knee_pad', () => new THREE.SphereGeometry(0.076, 10, 8)), m.charcoal)
+        new THREE.Mesh(geo('human_knee_pad', () => new THREE.SphereGeometry(0.082, 10, 8)), m.charcoal)
       );
-      kneePad.scale.set(0.96, 0.92, 1.08);
-      kneePad.position.set(0, 0.015, 0.012);
+      kneePad.position.set(0, 0.015, 0);
 
       const calf = shadowMesh(
-        new THREE.Mesh(geo('human_calf', () => new THREE.CylinderGeometry(0.071, 0.054, 0.22, 10)), m.fatigues)
+        new THREE.Mesh(geo('human_calf', () => new THREE.CylinderGeometry(0.078, 0.06, 0.22, 10)), m.fatigues)
       );
-      calf.position.set(0, 0.135, 0);
+      calf.position.set(0, 0.13, 0);
 
       const bootShaft = shadowMesh(
-        new THREE.Mesh(geo('human_boot_shaft', () => new THREE.CylinderGeometry(0.06, 0.058, 0.13, 10)), m.boot)
+        new THREE.Mesh(geo('human_boot_shaft', () => new THREE.CylinderGeometry(0.066, 0.066, 0.13, 10)), m.boot)
       );
-      bootShaft.position.set(0, 0.295, 0);
+      bootShaft.position.set(0, 0.275, 0);
 
       const bootSole = shadowMesh(
-        new THREE.Mesh(geo('human_boot_sole', () => new THREE.BoxGeometry(0.11, 0.062, 0.21)), m.charcoal)
+        new THREE.Mesh(geo('human_boot_sole_round', () => new THREE.CylinderGeometry(0.068, 0.084, 0.065, 10)), m.charcoal)
       );
-      bootSole.position.set(0, 0.375, 0.042);
+      bootSole.position.set(0, 0.345, 0);
 
       wrap.add(kneePad, calf, bootShaft, bootSole);
       lowerLeg.add(wrap);
