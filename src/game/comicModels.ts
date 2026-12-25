@@ -171,7 +171,7 @@ const MARINE_SKIN_PALETTES: Record<MarineSkinId, MarineSkinPalette> = {
     pouch: 0x996f24,
     pouchDark: 0x6e4f16,
     buckle: 0xfacc15,
-    accentTrim: 0xb91c1c
+    accentTrim: 0x991b1b
   }
 };
 
@@ -296,12 +296,61 @@ function getMarineMats() {
     }),
     accentTrim: new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
-      roughness: 0.52,
-      metalness: 0.18,
+      map: fabricTex.map,
+      bumpMap: fabricTex.bumpMap,
+      bumpScale: 0.036,
+      roughness: 0.84,
+      metalness: 0.04,
       side: THREE.DoubleSide
     })
   };
   return marineMatsCache;
+}
+
+/** Builds a sculpted 3D pleated trapezoid cloak surface with curved royal hem & outward +Z normals. */
+function buildCommanderCapeGeo(
+  vStart: number,
+  vEnd: number,
+  uMin: number,
+  uMax: number,
+  zOffset: number,
+  segX: number,
+  segY: number
+): THREE.PlaneGeometry {
+  const g = new THREE.PlaneGeometry(1, 1, segX, segY);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const tu = pos.getX(i) + 0.5;
+    const tv = 0.5 - pos.getY(i);
+    const u = uMin + tu * (uMax - uMin);
+    const v = vStart + tv * (vEnd - vStart);
+    const halfW = 0.145 + v * 0.095 + v * v * 0.025;
+    const x = u * halfW;
+    const y = -v * (0.58 + 0.045 * Math.cos(u * Math.PI * 0.5));
+    const wrapZ = -0.024 * (u * u) * (1 - 0.55 * v);
+    const billowZ = 0.026 + Math.pow(v, 1.35) * 0.11 + Math.sin(v * Math.PI) * 0.024;
+    const pleatZ = Math.cos(u * Math.PI * 3.0) * (0.006 + 0.028 * Math.pow(v, 0.85));
+    pos.setXYZ(i, x, y, wrapZ + billowZ + pleatZ + zOffset);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Builds a flowing pleated scarf tail curving gently down-outward beside the back pack. */
+function buildScarfTailGeo(): THREE.PlaneGeometry {
+  const g = new THREE.PlaneGeometry(1, 1, 5, 8);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) * 2;
+    const v = 0.5 - pos.getY(i);
+    const halfW = 0.042 + v * 0.022;
+    const x = u * halfW - v * 0.048 - Math.sin(v * Math.PI * 1.1) * 0.014;
+    const y = -v * 0.44 - Math.abs(u) * v * 0.022;
+    const z = 0.018 + Math.pow(v, 1.2) * 0.095 + Math.cos(u * Math.PI) * (0.006 + v * 0.01);
+    pos.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Instantly swaps colors & skin-exclusive 3D accessories across all pooled & spawned Marines. */
@@ -574,50 +623,181 @@ export function createComicHumanMarineRig(
     torso.add(pauldron);
   }
 
-  // Skin-exclusive torso accessories
-  const desertScarf = new THREE.Mesh(
-    geo('hm_desert_scarf', () => new THREE.TorusGeometry(0.155, 0.048, 8, 14)),
-    m.accentTrim
+  // Skin-exclusive torso accessories (sculpted, cloth-textured, zero bare donuts or sticker planes)
+  const desertScarfGroup = new THREE.Group();
+  const shemaghBase = shadowMesh(
+    new THREE.Mesh(geo('hm_desert_scarf_base', () => new THREE.TorusGeometry(0.156, 0.042, 10, 16)), m.accentTrim)
   );
-  desertScarf.rotation.x = Math.PI / 2;
-  desertScarf.position.set(0, 0.485, 0);
-  registerSkinAccessory(desertScarf, 'desert_commando');
-  torso.add(desertScarf);
+  shemaghBase.rotation.set(Math.PI / 2 + 0.08, 0.05, 0);
+  shemaghBase.position.set(0, 0.482, 0.006);
+  const shemaghFold = shadowMesh(
+    new THREE.Mesh(geo('hm_desert_scarf_fold', () => new THREE.TorusGeometry(0.146, 0.032, 8, 14)), m.accentTrim)
+  );
+  shemaghFold.rotation.set(Math.PI / 2 - 0.14, -0.06, 0);
+  shemaghFold.position.set(0, 0.512, -0.008);
+  const scarfPivot = new THREE.Group();
+  scarfPivot.position.set(-0.172, 0.468, 0.165);
+  const scarfTail = shadowMesh(
+    new THREE.Mesh(geo('hm_desert_scarf_tail', buildScarfTailGeo), m.accentTrim)
+  );
+  scarfPivot.add(scarfTail);
+  desertScarfGroup.add(shemaghBase, shemaghFold, scarfPivot);
+  registerSkinAccessory(desertScarfGroup, 'desert_commando');
+  torso.add(desertScarfGroup);
 
-  const arcticCollar = new THREE.Mesh(
-    geo('hm_arctic_collar', () => new THREE.TorusGeometry(0.175, 0.058, 8, 14)),
-    m.accentTrim
+  const arcticCollarGroup = new THREE.Group();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const isRear = Math.cos(a) > 0;
+    const tuft = shadowMesh(
+      new THREE.Mesh(geo('hm_arctic_tuft', () => new THREE.SphereGeometry(0.062, 10, 8)), m.accentTrim)
+    );
+    const rx = 0.168;
+    const rz = isRear ? 0.162 : 0.146;
+    tuft.position.set(Math.sin(a) * rx, 0.492 + (isRear ? 0.012 : -0.004), Math.cos(a) * rz);
+    tuft.scale.set(1.0 + (i % 2) * 0.14, 0.88 + (isRear ? 0.16 : 0), 0.96);
+    tuft.rotation.y = a;
+    arcticCollarGroup.add(tuft);
+  }
+  const arcticAntennaBase = shadowMesh(
+    new THREE.Mesh(geo('hm_arctic_ant_base', () => new THREE.CylinderGeometry(0.016, 0.024, 0.055, 8)), m.charcoal)
   );
-  arcticCollar.rotation.x = Math.PI / 2;
-  arcticCollar.position.set(0, 0.485, 0.01);
-  registerSkinAccessory(arcticCollar, 'arctic_ghost');
-  torso.add(arcticCollar);
+  arcticAntennaBase.position.set(0.115, 0.475, 0.175);
+  const arcticAntennaWhip = new THREE.Mesh(
+    geo('hm_arctic_ant_whip', () => new THREE.CylinderGeometry(0.005, 0.01, 0.34, 6)),
+    m.charcoal
+  );
+  arcticAntennaWhip.position.set(0.122, 0.65, 0.19);
+  arcticAntennaWhip.rotation.x = 0.12;
+  const arcticAntennaTip = new THREE.Mesh(
+    geo('hm_arctic_ant_tip', () => new THREE.SphereGeometry(0.014, 8, 6)),
+    m.visor
+  );
+  arcticAntennaTip.position.set(0.122, 0.822, 0.21);
+  arcticCollarGroup.add(arcticAntennaBase, arcticAntennaWhip, arcticAntennaTip);
+  registerSkinAccessory(arcticCollarGroup, 'arctic_ghost');
+  torso.add(arcticCollarGroup);
 
   const crimsonFins = new THREE.Group();
   for (const sx of [-1, 1]) {
-    const fin = new THREE.Mesh(
-      geo('hm_crimson_fin', () => new THREE.BoxGeometry(0.026, 0.24, 0.13)),
+    const finGroup = new THREE.Group();
+    finGroup.position.set(sx * 0.155, 0.43, 0.185);
+    finGroup.rotation.set(0.18, sx * 0.16, sx * -0.44);
+    const blade = shadowMesh(
+      new THREE.Mesh(
+        geo('hm_crimson_fin_blade', () =>
+          beveledPlate(
+            [
+              [-0.012, -0.02],
+              [0.048, -0.02],
+              [0.028, 0.25],
+              [-0.016, 0.21]
+            ],
+            0.018,
+            0.006,
+            0.006
+          )
+        ),
+        m.cobaltDark
+      )
+    );
+    blade.rotation.y = Math.PI / 2;
+    const edge = new THREE.Mesh(
+      geo('hm_crimson_fin_edge', () => new THREE.BoxGeometry(0.016, 0.23, 0.016)),
       m.visor
     );
-    fin.position.set(sx * 0.25, 0.5, 0.09);
-    fin.rotation.z = sx * -0.28;
-    fin.rotation.x = 0.32;
-    crimsonFins.add(fin);
+    edge.position.set(0, 0.025, 0.036);
+    edge.rotation.x = -0.1;
+    finGroup.add(blade, edge);
+    crimsonFins.add(finGroup);
   }
   registerSkinAccessory(crimsonFins, 'crimson_ops');
   torso.add(crimsonFins);
 
-  // Flowing royal crimson cape pivot (Golden Commander) — clear of power-pack & fluttering backward (+Z)
-  const capePivot = new THREE.Group();
-  capePivot.position.set(0, 0.44, 0.256);
-  const commanderCape = new THREE.Mesh(
-    geo('hm_commander_cape', () => new THREE.PlaneGeometry(0.42, 0.78, 2, 2)),
-    m.accentTrim
+  // Diagonal cyber-katana scabbard + hilt across back (Cyber Ronin) — cleanly behind packCore
+  const roninKatana = new THREE.Group();
+  roninKatana.position.set(0.015, 0.35, 0.264);
+  roninKatana.rotation.z = -0.62;
+  const saya = shadowMesh(
+    new THREE.Mesh(geo('hm_ronin_saya', () => new THREE.BoxGeometry(0.034, 0.72, 0.022)), m.charcoal)
   );
-  commanderCape.position.set(0, -0.39, 0.01);
-  capePivot.add(commanderCape);
-  registerSkinAccessory(capePivot, 'golden_commander');
-  torso.add(capePivot);
+  saya.position.set(0, -0.11, 0);
+  const sayaEdge = new THREE.Mesh(
+    geo('hm_ronin_saya_edge', () => new THREE.BoxGeometry(0.008, 0.68, 0.026)),
+    m.visor
+  );
+  sayaEdge.position.set(0.016, -0.11, 0);
+  const chape = new THREE.Mesh(
+    geo('hm_ronin_chape', () => new THREE.BoxGeometry(0.038, 0.045, 0.026)),
+    m.buckle
+  );
+  chape.position.set(0, -0.46, 0);
+  const tsuba = shadowMesh(
+    new THREE.Mesh(geo('hm_ronin_tsuba', () => new THREE.BoxGeometry(0.072, 0.016, 0.048)), m.buckle)
+  );
+  tsuba.position.set(0, 0.255, 0);
+  const hilt = shadowMesh(
+    new THREE.Mesh(geo('hm_ronin_hilt', () => new THREE.CylinderGeometry(0.015, 0.017, 0.21, 8)), m.cobaltDark)
+  );
+  hilt.position.set(0, 0.365, 0);
+  const pommel = new THREE.Mesh(
+    geo('hm_ronin_pommel', () => new THREE.SphereGeometry(0.019, 8, 6)),
+    m.visor
+  );
+  pommel.position.set(0, 0.472, 0);
+  roninKatana.add(saya, sayaEdge, chape, tsuba, hilt, pommel);
+  registerSkinAccessory(roninKatana, 'cyber_ronin');
+  torso.add(roninKatana);
+
+  // Sculpted royal crimson cloak + shoulder mantle + twin gold clasps (Golden Commander)
+  const commanderCapeGroup = new THREE.Group();
+  const rearCowl = shadowMesh(
+    new THREE.Mesh(
+      geo('hm_commander_cowl', () => new THREE.BoxGeometry(0.35, 0.068, 0.16)),
+      m.accentTrim
+    )
+  );
+  rearCowl.position.set(0, 0.468, 0.155);
+  rearCowl.rotation.x = 0.18;
+  commanderCapeGroup.add(rearCowl);
+  for (const sx of [-1, 1]) {
+    const strap = shadowMesh(
+      new THREE.Mesh(geo('hm_commander_strap', () => new THREE.BoxGeometry(0.078, 0.036, 0.19)), m.accentTrim)
+    );
+    strap.position.set(sx * 0.15, 0.456, 0.145);
+    strap.rotation.y = sx * 0.14;
+    const clasp = shadowMesh(
+      new THREE.Mesh(geo('hm_commander_clasp', () => new THREE.CylinderGeometry(0.03, 0.034, 0.022, 10)), m.buckle)
+    );
+    clasp.rotation.x = Math.PI / 2;
+    clasp.position.set(sx * 0.165, 0.462, 0.07);
+    const claspRear = shadowMesh(
+      new THREE.Mesh(geo('hm_commander_clasp_rear', () => new THREE.CylinderGeometry(0.026, 0.03, 0.02, 10)), m.buckle)
+    );
+    claspRear.position.set(sx * 0.135, 0.465, 0.232);
+    claspRear.rotation.x = Math.PI / 2;
+    commanderCapeGroup.add(strap, clasp, claspRear);
+  }
+  const capePivot = new THREE.Group();
+  capePivot.position.set(0, 0.452, 0.232);
+  const commanderCape = shadowMesh(
+    new THREE.Mesh(
+      geo('hm_commander_cape_v2', () => buildCommanderCapeGeo(0, 1, -1, 1, 0, 10, 10)),
+      m.accentTrim
+    )
+  );
+  const commanderCapeTrim = new THREE.Mesh(
+    geo('hm_commander_cape_trim', () => buildCommanderCapeGeo(0.89, 1.005, -1, 1, 0.005, 10, 2)),
+    m.buckle
+  );
+  const commanderCapeStripe = new THREE.Mesh(
+    geo('hm_commander_cape_stripe', () => buildCommanderCapeGeo(0.12, 0.72, -0.11, 0.11, 0.006, 2, 8)),
+    m.buckle
+  );
+  capePivot.add(commanderCape, commanderCapeTrim, commanderCapeStripe);
+  commanderCapeGroup.add(capePivot);
+  registerSkinAccessory(commanderCapeGroup, 'golden_commander');
+  torso.add(commanderCapeGroup);
 
   // --- Human Neck & Head (facing -Z) ---
   const neckMesh = shadowMesh(
@@ -707,33 +887,89 @@ export function createComicHumanMarineRig(
 
   // Skin-exclusive helmet accessories
   const crimsonNvg = new THREE.Group();
+  const nvgBridge = shadowMesh(
+    new THREE.Mesh(geo('hm_nvg_bridge', () => new THREE.BoxGeometry(0.185, 0.036, 0.036)), m.charcoal)
+  );
+  nvgBridge.position.set(0, 0.09, -0.145);
+  crimsonNvg.add(nvgBridge);
   for (const ox of [-0.072, -0.024, 0.024, 0.072]) {
+    const housing = shadowMesh(
+      new THREE.Mesh(geo('hm_nvg_housing', () => new THREE.CylinderGeometry(0.021, 0.021, 0.044, 8)), m.charcoal)
+    );
+    housing.rotation.x = Math.PI / 2;
+    housing.position.set(ox, 0.09, -0.16);
     const lens = new THREE.Mesh(
-      geo('hm_nvg_lens', () => new THREE.CylinderGeometry(0.018, 0.018, 0.05, 8)),
+      geo('hm_nvg_lens', () => new THREE.CylinderGeometry(0.014, 0.014, 0.012, 8)),
       m.visor
     );
     lens.rotation.x = Math.PI / 2;
-    lens.position.set(ox, 0.09, -0.165);
-    crimsonNvg.add(lens);
+    lens.position.set(ox, 0.09, -0.181);
+    crimsonNvg.add(housing, lens);
   }
   registerSkinAccessory(crimsonNvg, 'crimson_ops');
   head.add(crimsonNvg);
 
-  const roninFin = new THREE.Mesh(
-    geo('hm_ronin_fin', () => new THREE.BoxGeometry(0.024, 0.17, 0.25)),
+  const roninFin = new THREE.Group();
+  const roninFinCore = shadowMesh(
+    new THREE.Mesh(
+      geo('hm_ronin_fin_v2', () =>
+        beveledPlate(
+          [
+            [-0.12, -0.02],
+            [0.14, -0.03],
+            [0.19, 0.07],
+            [0.06, 0.14],
+            [-0.11, 0.05]
+          ],
+          0.014,
+          0.004,
+          0.004
+        )
+      ),
+      m.cobaltDark
+    )
+  );
+  roninFinCore.rotation.y = Math.PI / 2;
+  roninFinCore.position.set(0, 0.195, 0.03);
+  const roninFinEdge = new THREE.Mesh(
+    geo('hm_ronin_fin_edge', () => new THREE.BoxGeometry(0.012, 0.018, 0.2)),
     m.visor
   );
-  roninFin.position.set(0, 0.22, 0.04);
-  roninFin.rotation.x = 0.24;
+  roninFinEdge.position.set(0, 0.268, 0.065);
+  roninFinEdge.rotation.x = 0.34;
+  roninFin.add(roninFinCore, roninFinEdge);
   registerSkinAccessory(roninFin, 'cyber_ronin');
   head.add(roninFin);
 
-  const goldPlume = new THREE.Mesh(
-    geo('hm_gold_plume', () => new THREE.BoxGeometry(0.048, 0.1, 0.27)),
+  const goldPlume = new THREE.Group();
+  const goldPlumeBase = shadowMesh(
+    new THREE.Mesh(
+      geo('hm_gold_plume_v2', () =>
+        beveledPlate(
+          [
+            [-0.13, -0.018],
+            [0.135, -0.028],
+            [0.165, 0.048],
+            [0.045, 0.088],
+            [-0.11, 0.058]
+          ],
+          0.028,
+          0.006,
+          0.006
+        )
+      ),
+      m.cobaltDark
+    )
+  );
+  goldPlumeBase.rotation.y = Math.PI / 2;
+  goldPlumeBase.position.set(0, 0.195, 0.022);
+  const goldPlumeRidge = new THREE.Mesh(
+    geo('hm_gold_plume_ridge', () => new THREE.BoxGeometry(0.02, 0.018, 0.235)),
     m.visor
   );
-  goldPlume.position.set(0, 0.205, 0.025);
-  goldPlume.rotation.x = 0.14;
+  goldPlumeRidge.position.set(0, 0.242, 0.035);
+  goldPlumeRidge.rotation.x = 0.14;
+  goldPlume.add(goldPlumeBase, goldPlumeRidge);
   registerSkinAccessory(goldPlume, 'golden_commander');
   head.add(goldPlume);
 
@@ -810,17 +1046,16 @@ export function createComicHumanMarineRig(
   let gaitClock = Math.random() * Math.PI * 2;
   const mixer = new THREE.AnimationMixer(modelWrapper);
 
-  const poseReadyArms = (bob = 0) => {
-    // Right arm outward slightly + angled forward gripping rifle
-    armR.shoulder.rotation.set(0.46 + bob * 0.4, 0, 0.22);
-    armR.elbow.rotation.set(1.12 - bob * 0.3, 0, -0.12);
-    // Left arm outward clearly + forearm angled forward-inward to support foregrip
-    armL.shoulder.rotation.set(0.54 - bob * 0.4, 0, -0.26);
-    armL.elbow.rotation.set(1.06 + bob * 0.3, 0, 0.56);
+  const poseReadyArms = (bob = 0, stride = 0) => {
+    armR.shoulder.rotation.set(0.46 + bob * 0.35, 0, 0.22);
+    armR.elbow.rotation.set(1.12 - bob * 0.25, 0, -0.12);
+    // Athletic counter-stride pump on left arm keeps both human arms clearly visible & cohesive
+    armL.shoulder.rotation.set(0.48 - bob * 0.9 + stride * 0.14, 0, -0.26);
+    armL.elbow.rotation.set(1.04 + bob * 0.35 - stride * 0.08, 0, 0.52);
     weaponSocket.position.set(0.23, 0.245 + bob * 0.03, -0.34);
   };
 
-  poseReadyArms(0);
+  poseReadyArms(0, 0);
 
   return {
     root,
@@ -856,9 +1091,9 @@ export function createComicHumanMarineRig(
         legL.knee.rotation.x = -Math.max(0.08, -s * 0.95);
         legR.knee.rotation.x = -Math.max(0.08, s * 0.95);
 
-        // Negative rotation.x swings downward cape backward (+Z) cleanly away from the power-pack
-        capePivot.rotation.x = -(0.18 + bob * 0.16 + Math.sin(gaitClock * 1.6) * 0.07);
-        poseReadyArms(s * 0.06);
+        capePivot.rotation.set(-(0.14 + bob * 0.09 + Math.sin(gaitClock * 1.5) * 0.04), -s * 0.05, s * 0.06);
+        scarfPivot.rotation.set(-(0.16 + bob * 0.12 + Math.sin(gaitClock * 1.8) * 0.06), 0, s * 0.08);
+        poseReadyArms(bob * 0.06, s * 0.5);
       } else if (activeMode === 'mount') {
         gaitClock += dt * 4.5;
         const sway = Math.sin(gaitClock) * 0.02;
@@ -874,8 +1109,9 @@ export function createComicHumanMarineRig(
         legL.knee.rotation.x = -1.15;
         legR.knee.rotation.x = -1.15;
 
-        capePivot.rotation.x = -(0.52 + sway * 1.5);
-        poseReadyArms(sway);
+        capePivot.rotation.set(-(0.42 + sway * 1.2), 0, 0);
+        scarfPivot.rotation.set(-(0.38 + sway * 1.4), 0, 0);
+        poseReadyArms(sway, 0);
       } else {
         gaitClock += dt * 2.4;
         const breath = Math.sin(gaitClock) * 0.014;
@@ -891,8 +1127,9 @@ export function createComicHumanMarineRig(
         legL.knee.rotation.x = -0.14;
         legR.knee.rotation.x = -0.1;
 
-        capePivot.rotation.x = -(0.1 + breath * 2.2);
-        poseReadyArms(breath);
+        capePivot.rotation.set(-(0.08 + breath * 1.8), 0, breath * 0.4);
+        scarfPivot.rotation.set(-(0.1 + breath * 1.6), 0, breath * 0.5);
+        poseReadyArms(breath, 0);
       }
     }
   };
