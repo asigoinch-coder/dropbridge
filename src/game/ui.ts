@@ -372,12 +372,6 @@ export class GameUi {
       if (!this.lastSnapshot) return;
       this.openZoneWithZoom(this.lastSnapshot.regionIndex);
     });
-    document.getElementById('globe-zoom-in')?.addEventListener('click', () => {
-      this.globeView.adjustZoom(0.24);
-    });
-    document.getElementById('globe-zoom-out')?.addEventListener('click', () => {
-      this.globeView.adjustZoom(-0.24);
-    });
     this.backToGlobeBtn.addEventListener('click', () => {
       this.globeView.pullBackFromZone();
       this.setMapLevel('globe');

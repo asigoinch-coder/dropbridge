@@ -804,6 +804,7 @@ export class PlanetGlobeView {
   private bindInput(): void {
     const onDown = (e: PointerEvent) => {
       if (!this.visible) return;
+      this.canvas.setPointerCapture?.(e.pointerId);
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.activePointers.size === 2) {
         this.lastPinchDist = this.getPinchDist();
@@ -815,7 +816,6 @@ export class PlanetGlobeView {
       this.dragMovedPx = 0;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-      this.canvas.setPointerCapture?.(e.pointerId);
     };
 
     const onMove = (e: PointerEvent) => {
@@ -877,7 +877,14 @@ export class PlanetGlobeView {
       this.adjustZoom(step);
     };
 
+    const onTouchMove = (e: TouchEvent) => {
+      if (this.visible && e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+
     this.canvas.addEventListener('pointerdown', onDown);
+    this.canvas.addEventListener('touchmove', onTouchMove, { passive: false });
     this.canvas.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
