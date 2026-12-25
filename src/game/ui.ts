@@ -98,14 +98,17 @@ export class GameUi {
   private bossNameLabel = document.getElementById('boss-name-label')!;
   private bossHpText = document.getElementById('boss-hp-text')!;
   private bossHpFill = document.getElementById('boss-hp-fill')!;
+  private bossHpTrail = document.getElementById('boss-hp-trail')!;
 
   private siegeHud = document.getElementById('siege-hud')!;
   private vanguardNameLabel = document.getElementById('vanguard-name-label')!;
   private vanguardHpText = document.getElementById('vanguard-hp-text')!;
   private vanguardHpFill = document.getElementById('vanguard-hp-fill')!;
+  private vanguardHpTrail = document.getElementById('vanguard-hp-trail')!;
   private bastionNameLabel = document.getElementById('bastion-name-label')!;
   private bastionHpText = document.getElementById('bastion-hp-text')!;
   private bastionHpFill = document.getElementById('bastion-hp-fill')!;
+  private bastionHpTrail = document.getElementById('bastion-hp-trail')!;
 
   private siegeBar = document.getElementById('siege-bar')!;
   private energyFill = document.getElementById('energy-fill')!;
@@ -146,6 +149,20 @@ export class GameUi {
   private adminRestoreBtn = document.getElementById('admin-restore-btn') as HTMLButtonElement;
   private adminReturnMapBtn = document.getElementById('admin-return-map-btn') as HTMLButtonElement;
   private passiveVaultBtn = document.getElementById('passive-vault-btn') as HTMLButtonElement;
+  private passiveVaultLabel = document.getElementById('passive-vault-label')!;
+  private mapSettingsBtn = document.getElementById('map-settings-btn') as HTMLButtonElement;
+  private mapSettingsMenu = document.getElementById('map-settings-menu')!;
+  private mapMuteBtn = document.getElementById('map-mute-btn') as HTMLButtonElement;
+  private mapMuteLabel = document.getElementById('map-mute-label')!;
+  private resetBtnLabel = document.getElementById('reset-btn-label')!;
+  private squadSheet = document.getElementById('squad-sheet')!;
+  private squadSheetBackdrop = document.getElementById('squad-sheet-backdrop')!;
+  private squadSheetClose = document.getElementById('squad-sheet-close') as HTMLButtonElement;
+  private navCampaignBtn = document.getElementById('nav-campaign-btn') as HTMLButtonElement;
+  private navSquadBtn = document.getElementById('nav-squad-btn') as HTMLButtonElement;
+  private navSquadDot = document.getElementById('nav-squad-dot')!;
+  private navGalaxyDot = document.getElementById('nav-galaxy-dot')!;
+  private squadSheetOpen = false;
   private overlayPassive = document.getElementById('overlay-passive')!;
   private passivePlanetTitle = document.getElementById('passive-planet-title')!;
   private passiveCloseBtn = document.getElementById('passive-close-btn') as HTMLButtonElement;
@@ -190,8 +207,8 @@ export class GameUi {
 
   private mapScreen = document.getElementById('map-screen')!;
   private mapPlanetHeading = document.getElementById('map-planet-heading')!;
+  private mapPlanetProgress = document.getElementById('map-planet-progress')!;
   private mapCoins = document.getElementById('map-coins')!;
-  private planetTabsEl = document.getElementById('planet-tabs')!;
   private defenseAlertBtn = document.getElementById('defense-alert-btn') as HTMLButtonElement;
 
   private globeContainer = document.getElementById('globe-container')!;
@@ -280,7 +297,39 @@ export class GameUi {
       this.handleGalaxyPlanetClick(planetIdx);
     });
 
+    this.navCampaignBtn.addEventListener('click', () => {
+      this.setSquadSheetOpen(false);
+      if (this.mapLevel === 'galaxy') {
+        this.setMapLevel('globe');
+      }
+    });
+    this.navSquadBtn.addEventListener('click', () => {
+      this.setSquadSheetOpen(!this.squadSheetOpen);
+    });
+    this.squadSheetBackdrop.addEventListener('click', () => this.setSquadSheetOpen(false));
+    this.squadSheetClose.addEventListener('click', () => this.setSquadSheetOpen(false));
+
+    this.mapSettingsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = this.mapSettingsMenu.classList.contains('hidden');
+      this.mapSettingsMenu.classList.toggle('hidden', !willOpen);
+      this.mapSettingsBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+    document.addEventListener('click', (e) => {
+      if (
+        !this.mapSettingsMenu.classList.contains('hidden') &&
+        !this.mapSettingsMenu.contains(e.target as Node) &&
+        e.target !== this.mapSettingsBtn
+      ) {
+        this.closeSettingsMenu();
+      }
+    });
+    this.mapMuteBtn.addEventListener('click', () => {
+      handlers.onToggleMute();
+    });
+
     this.openGalaxyBtn.addEventListener('click', () => {
+      this.setSquadSheetOpen(false);
       if (this.lastSnapshot) {
         this.galaxyTargetPlanetIdx = this.lastSnapshot.planetIndex;
       }
@@ -381,19 +430,21 @@ export class GameUi {
       if (!this.resetArmed) {
         this.resetArmed = true;
         this.resetBtn.classList.add('confirm');
-        this.resetBtn.textContent = '¿Reiniciar?';
+        this.resetBtnLabel.textContent = '¿Reiniciar?';
         window.clearTimeout(this.resetConfirmTimer);
         this.resetConfirmTimer = window.setTimeout(() => {
           this.resetArmed = false;
           this.resetBtn.classList.remove('confirm');
-          this.resetBtn.textContent = '🔄';
+          this.resetBtnLabel.textContent = 'Reiniciar';
         }, 3000);
         return;
       }
       window.clearTimeout(this.resetConfirmTimer);
       this.resetArmed = false;
       this.resetBtn.classList.remove('confirm');
-      this.resetBtn.textContent = '🔄';
+      this.resetBtnLabel.textContent = 'Reiniciar';
+      this.closeSettingsMenu();
+      this.setSquadSheetOpen(false);
       this.mapLevel = 'globe';
       this.lastMapSignature = '';
       this.globeView.resetZoomInstant();
@@ -497,7 +548,10 @@ export class GameUi {
       this.adminPlanetSelect.appendChild(opt);
     });
 
-    this.openAdminBtn.addEventListener('click', () => this.openAdminModal());
+    this.openAdminBtn.addEventListener('click', () => {
+      this.closeSettingsMenu();
+      this.openAdminModal();
+    });
     this.ingameAdminBtn.addEventListener('click', () => this.openAdminModal());
     this.adminCloseBtn.addEventListener('click', () => this.closeAdminModal());
     this.overlayAdmin.addEventListener('click', (e) => {
@@ -808,8 +862,28 @@ export class GameUi {
     this.renderGalacticMap(this.lastSnapshot);
   }
 
+  private closeSettingsMenu(): void {
+    this.mapSettingsMenu.classList.add('hidden');
+    this.mapSettingsBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  private setSquadSheetOpen(open: boolean): void {
+    this.squadSheetOpen = open;
+    this.squadSheet.classList.toggle('hidden', !open);
+    this.syncBottomNavState();
+  }
+
+  private syncBottomNavState(): void {
+    this.navCampaignBtn.classList.toggle('active', !this.squadSheetOpen && this.mapLevel !== 'galaxy');
+    this.navSquadBtn.classList.toggle('active', this.squadSheetOpen);
+    this.openGalaxyBtn.classList.toggle('active', !this.squadSheetOpen && this.mapLevel === 'galaxy');
+  }
+
   private setMapLevel(level: 'galaxy' | 'globe' | 'zone'): void {
     this.mapLevel = level;
+    this.squadSheetOpen = false;
+    this.squadSheet.classList.add('hidden');
+    this.syncBottomNavState();
     this.lastMapSignature = '';
     this.mapLockNotice.classList.add('hidden');
     this.zoneLockNotice.classList.add('hidden');
@@ -842,7 +916,9 @@ export class GameUi {
     this.galaxyMapView.setVisible(inGalaxyView);
 
     this.globeDrawerHeader.classList.toggle('hidden', inZoneView);
+    this.territoryTabsEl.classList.toggle('hidden', !inZoneView);
     this.territoryInfoRow.classList.toggle('hidden', !inZoneView);
+    this.syncBottomNavState();
 
     this.globeView.syncState(
       planet,
@@ -901,36 +977,18 @@ export class GameUi {
 
     const planetOwned = isPlanetConquered(planet, snapshot.conqueredCities, snapshot.defendedZones);
     const planetDoneZones = getPlanetConqueredZonesCount(planet, snapshot.conqueredCities);
-    this.mapPlanetHeading.textContent = planetOwned
-      ? `👑 ${planet.name} · ¡PLANETA TUYO! (${planetDoneZones}/${planet.regions.length})`
-      : `${planet.name} · ${planetDoneZones}/${planet.regions.length} Zonas`;
+    this.mapPlanetHeading.textContent = planetOwned ? `👑 ${planet.name}` : planet.name;
+    this.mapPlanetProgress.textContent = `${planetDoneZones}/${planet.regions.length}`;
+    this.mapPlanetProgress.classList.toggle('owned', planetOwned);
 
-    this.planetTabsEl.innerHTML = '';
-    CAMPAIGN_PLANETS.forEach((p, idx) => {
-      const unlocked =
-        snapshot.previewGalaxy ||
-        isPlanetUnlocked(idx, snapshot.conqueredCities, snapshot.defendedZones) ||
-        snapshot.previewPlanet === p.id;
-      const pOwned = isPlanetConquered(p, snapshot.conqueredCities, snapshot.defendedZones);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `planet-tab${idx === snapshot.planetIndex ? ' active' : ''}`;
-      btn.disabled = !unlocked;
-      btn.textContent = unlocked ? `${idx + 1}. ${p.name}${pOwned ? ' 👑' : ''}` : `🔒 ${p.name}`;
-      if (!unlocked) {
-        btn.title = `Conquista todas las regiones y el 👑 Bastión Final de ${CAMPAIGN_PLANETS[idx - 1].name} para desbloquear`;
-      }
-      btn.addEventListener('click', () => {
-        if (idx === snapshot.planetIndex) {
-          this.setMapLevel('globe');
-          this.globeView.resetZoomInstant();
-          return;
-        }
-        this.galaxyTargetPlanetIdx = idx;
-        this.setMapLevel('galaxy');
-      });
-      this.planetTabsEl.appendChild(btn);
-    });
+    const anyHigherUnlocked = CAMPAIGN_PLANETS.some(
+      (p, idx) =>
+        idx > snapshot.planetIndex &&
+        (snapshot.previewGalaxy ||
+          isPlanetUnlocked(idx, snapshot.conqueredCities, snapshot.defendedZones) ||
+          snapshot.previewPlanet === p.id)
+    );
+    this.navGalaxyDot.classList.toggle('hidden', !anyHigherUnlocked);
 
     const conqueredDists = getZoneConqueredTerritoriesCount(region, snapshot.conqueredCities);
     const zoneDone = isZoneConquered(region, snapshot.conqueredCities);
@@ -1136,10 +1194,10 @@ export class GameUi {
     if (snapshot.status === 'menu' && snapshot.passiveHourlyRate > 0) {
       const mins = Math.floor(snapshot.passiveElapsedSec / 60);
       this.passiveVaultBtn.classList.remove('hidden');
-      this.passiveVaultBtn.textContent =
+      this.passiveVaultLabel.textContent =
         snapshot.passivePendingCoins > 0
-          ? `🏦 +${snapshot.passivePendingCoins} $ · ${mins}m`
-          : `🏦 +${snapshot.passiveHourlyRate}/h · ${mins}m`;
+          ? `+${snapshot.passivePendingCoins}`
+          : `${mins}m`;
     } else {
       this.passiveVaultBtn.classList.add('hidden');
     }
@@ -1310,6 +1368,9 @@ export class GameUi {
           ? '👑 CIUDADELA CARMESÍ'
           : 'PUESTO CARMESÍ';
     const curPlanet = CAMPAIGN_PLANETS[snapshot.planetIndex];
+    if (curPlanet) {
+      this.stageEl.dataset.planet = curPlanet.id;
+    }
     const curPlanetOwned = curPlanet
       ? isPlanetConquered(curPlanet, snapshot.conqueredCities, snapshot.defendedZones)
       : false;
@@ -1334,7 +1395,12 @@ export class GameUi {
     this.hudScore.textContent = String(snapshot.score);
     this.hudSquad.textContent = String(snapshot.squadCount);
     this.hudWeapon.textContent = snapshot.weaponLabel;
-    this.muteBtn.textContent = snapshot.muted ? '🔇' : '🔊';
+    const soundHref = snapshot.muted ? '#ico-sound-off' : '#ico-sound-on';
+    const muteUse = this.muteBtn.querySelector('use');
+    if (muteUse) muteUse.setAttribute('href', soundHref);
+    const mapMuteUse = this.mapMuteBtn.querySelector('use');
+    if (mapMuteUse) mapMuteUse.setAttribute('href', soundHref);
+    this.mapMuteLabel.textContent = snapshot.muted ? 'Sonido: OFF' : 'Sonido: ON';
 
     const curZone = CAMPAIGN_PLANETS[snapshot.planetIndex]?.regions[snapshot.regionIndex];
     const viewingAttackedZone = Boolean(
@@ -1358,27 +1424,37 @@ export class GameUi {
     this.spaceHud.classList.toggle('hidden', snapshot.status !== 'space_travel');
 
     if (inBoss) {
-      this.bossNameLabel.textContent = snapshot.bossHudLabel || `🤖 JEFE: ${snapshot.cityName.toUpperCase()}`;
+      this.bossNameLabel.textContent = snapshot.bossHudLabel || `JEFE: ${snapshot.cityName.toUpperCase()}`;
       this.bossHpText.textContent = String(snapshot.bossHp);
-      this.bossHpFill.style.width = `${Math.max(0, Math.min(100, (snapshot.bossHp / Math.max(1, snapshot.bossMaxHp)) * 100))}%`;
+      const bPct = `${Math.max(0, Math.min(100, (snapshot.bossHp / Math.max(1, snapshot.bossMaxHp)) * 100))}%`;
+      this.bossHpFill.style.width = bPct;
+      this.bossHpTrail.style.width = bPct;
     }
 
     if (snapshot.status === 'capital_td') {
       this.vanguardHpText.textContent = String(snapshot.vanguardHp);
-      this.vanguardHpFill.style.width = `${Math.max(0, Math.min(100, (snapshot.vanguardHp / Math.max(1, snapshot.vanguardMaxHp)) * 100))}%`;
+      const vPct = `${Math.max(0, Math.min(100, (snapshot.vanguardHp / Math.max(1, snapshot.vanguardMaxHp)) * 100))}%`;
+      this.vanguardHpFill.style.width = vPct;
+      this.vanguardHpTrail.style.width = vPct;
       this.bastionHpText.textContent = `${snapshot.tdEnemiesLeft}`;
-      this.bastionHpFill.style.width = `${Math.min(100, (snapshot.tdWave / Math.max(1, snapshot.tdMaxWaves)) * 100)}%`;
+      const tdPct = `${Math.min(100, (snapshot.tdWave / Math.max(1, snapshot.tdMaxWaves)) * 100)}%`;
+      this.bastionHpFill.style.width = tdPct;
+      this.bastionHpTrail.style.width = tdPct;
 
       this.tdScrapVal.textContent = String(snapshot.tdScrap);
       this.tdSkipPrepBtn.classList.toggle('hidden', snapshot.tdPrepSec <= 0);
       this.tdWaveStatus.textContent =
         snapshot.tdPrepSec > 0
-          ? `🚪 ${snapshot.tdEntranceName} · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdPrepSec}s)`
-          : `🚪 ${snapshot.tdEntranceName} · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdEnemiesLeft})`;
+          ? `${snapshot.tdEntranceName} · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdPrepSec}s)`
+          : `${snapshot.tdEntranceName} · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdEnemiesLeft})`;
       for (const btn of this.tdBuildButtons) {
         const kind = btn.dataset.tdBuild as TdBuildKind;
+        const cost = TD_BUILD_CONFIGS[kind].cost;
+        const charge = Math.max(0, Math.min(100, (snapshot.tdScrap / cost) * 100));
+        btn.style.setProperty('--charge', `${charge.toFixed(1)}%`);
         btn.classList.toggle('selected', kind === snapshot.tdSelectedBuild);
-        btn.disabled = snapshot.tdScrap < TD_BUILD_CONFIGS[kind].cost;
+        btn.classList.toggle('is-ready', snapshot.tdScrap >= cost);
+        btn.disabled = snapshot.tdScrap < cost;
       }
     }
 
@@ -1390,24 +1466,34 @@ export class GameUi {
 
     if (inTactical) {
       this.vanguardHpText.textContent = String(snapshot.vanguardHp);
-      this.vanguardHpFill.style.width = `${Math.max(0, Math.min(100, (snapshot.vanguardHp / Math.max(1, snapshot.vanguardMaxHp)) * 100))}%`;
+      const vPct = `${Math.max(0, Math.min(100, (snapshot.vanguardHp / Math.max(1, snapshot.vanguardMaxHp)) * 100))}%`;
+      this.vanguardHpFill.style.width = vPct;
+      this.vanguardHpTrail.style.width = vPct;
       if (inDefense) {
         const ratio =
           snapshot.defenseEnemiesTotal > 0
             ? snapshot.defenseEnemiesLeft / snapshot.defenseEnemiesTotal
             : 0;
         this.bastionHpText.textContent = `${snapshot.defenseEnemiesLeft}`;
-        this.bastionHpFill.style.width = `${Math.max(0, Math.min(100, ratio * 100))}%`;
+        const dPct = `${Math.max(0, Math.min(100, ratio * 100))}%`;
+        this.bastionHpFill.style.width = dPct;
+        this.bastionHpTrail.style.width = dPct;
       } else {
         this.bastionHpText.textContent = String(snapshot.bastionHp);
-        this.bastionHpFill.style.width = `${Math.max(0, Math.min(100, (snapshot.bastionHp / Math.max(1, snapshot.bastionMaxHp)) * 100))}%`;
+        const basPct = `${Math.max(0, Math.min(100, (snapshot.bastionHp / Math.max(1, snapshot.bastionMaxHp)) * 100))}%`;
+        this.bastionHpFill.style.width = basPct;
+        this.bastionHpTrail.style.width = basPct;
       }
 
       this.energyFill.style.width = `${Math.min(100, (snapshot.energy / snapshot.maxEnergy) * 100)}%`;
       this.energyText.textContent = `${snapshot.energy.toFixed(1)} / ${snapshot.maxEnergy}`;
       for (const btn of this.deployButtons) {
         const kind = btn.dataset.deploy as SiegeUnitKind;
-        btn.disabled = snapshot.energy < SIEGE_UNITS[kind].cost;
+        const cost = SIEGE_UNITS[kind].cost;
+        const charge = Math.max(0, Math.min(100, (snapshot.energy / cost) * 100));
+        btn.style.setProperty('--charge', `${charge.toFixed(1)}%`);
+        btn.classList.toggle('is-ready', snapshot.energy >= cost);
+        btn.disabled = snapshot.energy < cost;
       }
     }
 
@@ -1438,9 +1524,16 @@ export class GameUi {
     }
     for (const btn of this.adCoinsButtons) {
       btn.textContent = btn.classList.contains('compact')
-        ? `📺 +${adCoinsReward} $`
-        : `📺 +${adCoinsReward} $ Ver anuncio por monedas`;
+        ? `+${adCoinsReward} $ · Vídeo`
+        : `+${adCoinsReward} $ · Ver vídeo gratis`;
     }
+
+    const minUpgCost = Math.min(
+      getUpgradeCost('squad', snapshot.meta),
+      getUpgradeCost('damage', snapshot.meta),
+      getUpgradeCost('fireRate', snapshot.meta)
+    );
+    this.navSquadDot.classList.toggle('hidden', snapshot.coins < minUpgCost);
 
     for (const btn of this.upgradeButtons) {
       const key = btn.dataset.upgrade as UpgradeKey;

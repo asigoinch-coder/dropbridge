@@ -7,8 +7,91 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Dropbridge</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;700;800&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
+    <svg class="ui-svg-defs" width="0" height="0" aria-hidden="true">
+      <defs>
+        <symbol id="ico-coin" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
+          <circle cx="12" cy="12" r="6.5" fill="none" stroke="#fef08a" stroke-width="1.4" />
+          <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
+        </symbol>
+        <symbol id="ico-squad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 10a7 7 0 0 1 14 0v4.5L17 19H7l-2-4.5V10z" fill="rgba(56,189,248,0.18)" />
+          <rect x="7.2" y="9.5" width="9.6" height="3.2" rx="1" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="ico-damage" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="7" />
+          <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+          <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="ico-rate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2" fill="rgba(250,204,21,0.2)" />
+        </symbol>
+        <symbol id="ico-campaign" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" />
+        </symbol>
+        <symbol id="ico-galaxy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)" />
+          <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+          <circle cx="19" cy="5.5" r="1.4" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="ico-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3.2" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </symbol>
+        <symbol id="ico-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="rgba(255,255,255,0.12)" />
+          <path d="M15.5 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4" />
+        </symbol>
+        <symbol id="ico-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M22 9l-6 6M16 9l6 6" />
+        </symbol>
+        <symbol id="ico-admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+        </symbol>
+        <symbol id="ico-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </symbol>
+        <symbol id="ico-vault" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="5" width="18" height="14" rx="2" fill="rgba(250,204,21,0.16)" />
+          <circle cx="12" cy="12" r="3" />
+          <path d="M7 19v2M17 19v2" />
+        </symbol>
+        <symbol id="ico-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="3" fill="rgba(74,222,128,0.16)" />
+          <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="ico-barricade" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="7" width="18" height="11" rx="2" fill="rgba(250,204,21,0.18)" />
+          <path d="M3 12.5h18M9 7v5.5M15 12.5V18" />
+        </symbol>
+        <symbol id="ico-gatling" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 17h10l3-4h5v-3h-5l-2-3H6L4 10v7z" fill="rgba(56,189,248,0.18)" />
+          <path d="M18 11.5h4" />
+        </symbol>
+        <symbol id="ico-cryo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11" />
+          <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="ico-mortar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19h16M7 19l6-11 4 2-6 9" fill="rgba(249,115,22,0.2)" />
+          <circle cx="17.5" cy="5.5" r="2" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </symbol>
+      </defs>
+    </svg>
     <div id="app">
       <div id="game-stage" class="in-menu">
         <canvas id="game-canvas"></canvas>
@@ -68,6 +151,7 @@
                 <span id="boss-hp-text">500</span>
               </div>
               <div class="sh-track">
+                <div id="boss-hp-trail" class="sh-trail"></div>
                 <div id="boss-hp-fill" class="sh-fill bastion-fill"></div>
               </div>
             </div>
@@ -80,6 +164,7 @@
                 <span id="vanguard-hp-text">350</span>
               </div>
               <div class="sh-track">
+                <div id="vanguard-hp-trail" class="sh-trail"></div>
                 <div id="vanguard-hp-fill" class="sh-fill vanguard-fill"></div>
               </div>
             </div>
@@ -89,6 +174,7 @@
                 <span id="bastion-hp-text">500</span>
               </div>
               <div class="sh-track">
+                <div id="bastion-hp-trail" class="sh-trail"></div>
                 <div id="bastion-hp-fill" class="sh-fill bastion-fill"></div>
               </div>
             </div>
@@ -116,7 +202,7 @@
         <div id="toast-banner" class="toast-banner hidden"></div>
 
         <button id="mute-btn" type="button" class="mute-btn" aria-label="Silenciar o activar sonido">
-          🔊
+          <svg class="ico" viewBox="0 0 24 24"><use href="#ico-sound-on" /></svg>
         </button>
 
         <button
@@ -126,12 +212,12 @@
           aria-label="Abrir Modo Administrador"
           title="Modo Administrador"
         >
-          🛠️
+          <svg class="ico" viewBox="0 0 24 24"><use href="#ico-admin" /></svg>
         </button>
 
         <section id="siege-bar" class="siege-bar hidden" aria-label="Despliegue de tropas">
           <div class="energy-row">
-            <span class="energy-label">⚡ ENERGÍA</span>
+            <span class="energy-label"><svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-rate" /></svg> ENERGÍA</span>
             <div class="energy-track">
               <div id="energy-fill" class="energy-fill"></div>
             </div>
@@ -139,22 +225,30 @@
           </div>
           <div class="deploy-grid">
             <button type="button" class="deploy-btn" data-deploy="marine">
+              <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">1</span>
+              <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-squad" /></svg>
               <span class="dep-name">Marine</span>
               <span class="dep-cost">⚡ 2</span>
             </button>
             <button type="button" class="deploy-btn" data-deploy="shotgunner">
+              <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">2</span>
+              <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-damage" /></svg>
               <span class="dep-name">Escopetero</span>
               <span class="dep-cost">⚡ 4</span>
             </button>
             <button type="button" class="deploy-btn" data-deploy="moto">
+              <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">3</span>
+              <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-rate" /></svg>
               <span class="dep-name">Moto</span>
               <span class="dep-cost">⚡ 5</span>
             </button>
             <button type="button" class="deploy-btn" data-deploy="heavy">
+              <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">4</span>
+              <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-gatling" /></svg>
               <span class="dep-name">Artillero</span>
               <span class="dep-cost">⚡ 7</span>
             </button>
@@ -164,31 +258,39 @@
         <section id="td-bar" class="td-bar hidden" aria-label="Defensa de Torres de la Capital">
           <div class="td-status-row">
             <span class="td-scrap-pill">⚙️ <strong id="td-scrap-val">160</strong></span>
-            <span id="td-wave-status" class="td-wave-pill">🚪 Puerta Norte · OL.1/4</span>
+            <span id="td-wave-status" class="td-wave-pill">Puerta Norte · OL.1/4</span>
             <button id="td-skip-prep-btn" type="button" class="td-skip-btn">
               ▶ OLEADA
             </button>
           </div>
           <div class="deploy-grid">
             <button type="button" class="deploy-btn td-build-btn" data-td-build="barricade">
+              <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">1</span>
-              <span class="dep-name">🧱 Barricada</span>
+              <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-barricade" /></svg>
+              <span class="dep-name">Barricada</span>
               <span class="dep-cost">⚙️ 35</span>
             </button>
             <button type="button" class="deploy-btn td-build-btn selected" data-td-build="gatling">
+              <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">2</span>
-              <span class="dep-name">🔫 Gatling</span>
+              <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-gatling" /></svg>
+              <span class="dep-name">Gatling</span>
               <span class="dep-cost">⚙️ 45</span>
             </button>
             <button type="button" class="deploy-btn td-build-btn" data-td-build="cryo">
+              <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">3</span>
-              <span class="dep-name">❄️ Láser Crio</span>
+              <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-cryo" /></svg>
+              <span class="dep-name">Crio</span>
               <span class="dep-cost">⚙️ 65</span>
             </button>
             <button type="button" class="deploy-btn td-build-btn" data-td-build="mortar">
+              <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">4</span>
-              <span class="dep-name">💥 Mortero</span>
-              <span class="dep-cost">⚙️ 115</span>
+              <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-mortar" /></svg>
+              <span class="dep-name">Mortero</span>
+              <span class="dep-cost">⚙️ 95</span>
             </button>
           </div>
         </section>
@@ -197,45 +299,46 @@
         <section id="map-screen" class="map-screen">
           <div class="map-header">
             <div class="map-top-row">
-              <div>
-                <span class="badge-tag">DROPBRIDGE · SECTOR AETHER</span>
-                <h1 class="map-title" id="map-planet-heading">Valkar-IV · Desierto de los Puentes</h1>
+              <div class="map-title-cluster">
+                <h1 class="map-title" id="map-planet-heading">Valkar-IV</h1>
+                <span id="map-planet-progress" class="planet-progress-pill">0/12</span>
               </div>
               <div class="map-top-actions">
-                <button
-                  id="open-galaxy-btn"
-                  type="button"
-                  class="galaxy-btn"
-                  title="Abrir mapa galáctico para viajar entre planetas"
-                >
-                  🌌 Galaxia
-                </button>
-                <button
-                  id="open-admin-btn"
-                  type="button"
-                  class="admin-btn"
-                  title="Abrir Modo Administrador para probar mapas y modos"
-                >
-                  🛠️ Admin
-                </button>
-                <button
-                  id="reset-btn"
-                  type="button"
-                  class="reset-btn"
-                  title="Reiniciar todo el progreso"
-                >
-                  🔄
+                <button id="passive-vault-btn" type="button" class="passive-vault-btn hidden" title="Recoger tributo planetario">
+                  <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-vault" /></svg>
+                  <span id="passive-vault-label">+0</span>
                 </button>
                 <div class="hud-pill coins-pill">
-                  <svg class="coin-svg" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
+                  <svg class="coin-svg" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                   <span id="map-coins" class="pill-value">0</span>
+                </div>
+                <div class="settings-wrap">
+                  <button
+                    id="map-settings-btn"
+                    type="button"
+                    class="icon-action-btn"
+                    aria-label="Abrir ajustes"
+                    aria-expanded="false"
+                  >
+                    <svg class="ico" viewBox="0 0 24 24"><use href="#ico-settings" /></svg>
+                  </button>
+                  <div id="map-settings-menu" class="settings-popover hidden" role="menu">
+                    <button id="map-mute-btn" type="button" class="settings-item" role="menuitem">
+                      <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-sound-on" /></svg>
+                      <span id="map-mute-label">Sonido: ON</span>
+                    </button>
+                    <button id="open-admin-btn" type="button" class="settings-item" role="menuitem">
+                      <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-admin" /></svg>
+                      <span>Modo Admin</span>
+                    </button>
+                    <button id="reset-btn" type="button" class="settings-item danger" role="menuitem">
+                      <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-reset" /></svg>
+                      <span id="reset-btn-label">Reiniciar</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-            <div id="planet-tabs" class="planet-tabs" aria-label="Planetas del Sector Aether"></div>
             <button id="defense-alert-btn" type="button" class="defense-alert-btn hidden">
               ⚠️ ¡CONTRAATAQUE EN CURSO! DEFENDER CAPITAL →
             </button>
@@ -244,10 +347,9 @@
           <div id="map-viewport" class="map-viewport">
             <div id="globe-container" class="globe-container">
               <canvas id="globe-canvas"></canvas>
-              <div class="globe-hint">🌍 Conquista Nv.1–Nv.4 para abrir el 👑 Bastión Final</div>
               <div id="map-lock-notice" class="map-lock-notice hidden"></div>
               <button id="open-zone-btn" type="button" class="open-zone-pill">
-                🗺️ ABRIR ZONA →
+                ABRIR ZONA →
               </button>
             </div>
 
@@ -268,7 +370,7 @@
                 <button id="back-from-galaxy-btn" type="button" class="back-globe-btn">
                   ← Planeta 3D
                 </button>
-                <span class="zone-map-title">🌌 Sector Aether · Mapa Galáctico</span>
+                <span class="zone-map-title">Mapa Galáctico</span>
                 <span id="galaxy-planet-status" class="region-badge">4 Planetas</span>
               </div>
               <div id="galaxy-lock-notice" class="map-lock-notice hidden"></div>
@@ -282,13 +384,13 @@
           <div class="map-drawer">
             <div id="globe-drawer-header" class="region-header">
               <div class="region-title-row">
-                <strong id="map-region-name">Zona 1 · Cañón Origen (Nv.1)</strong>
+                <strong id="map-region-name">Zona 1 · Cañón Origen</strong>
                 <span id="map-region-progress" class="region-badge">0/3 Distritos</span>
               </div>
-              <p id="map-region-desc" class="region-desc"></p>
+              <p id="map-region-desc" class="region-desc hidden"></p>
             </div>
 
-            <div id="territory-tabs" class="territory-tabs" aria-label="Distritos de la zona"></div>
+            <div id="territory-tabs" class="territory-tabs hidden" aria-label="Distritos de la zona"></div>
 
             <div id="territory-info-row" class="region-title-row compact hidden">
               <strong id="map-territory-name">Distrito 1: Base Desembarco Alfa</strong>
@@ -297,68 +399,76 @@
 
             <div id="city-grid" class="city-grid" aria-label="Ciudades del distrito seleccionado"></div>
 
-            <div class="city-brief-line">
+            <div class="city-brief-line hidden">
               <strong id="map-city-name">Puesto Alfa:</strong>
               <span id="map-city-brief"></span>
-            </div>
-
-            <div class="ad-coins-bar">
-              <button type="button" class="ad-coins-btn" data-ad-coins>
-                📺 +120 $ Ver anuncio por monedas
-              </button>
-              <button id="passive-vault-btn" type="button" class="passive-vault-btn hidden">
-                🏦 +0 $ · 0m
-              </button>
-            </div>
-
-            <div class="upgrade-grid" data-upgrade-strip="menu">
-              <button type="button" class="upgrade-card" data-upgrade="squad">
-                <span class="upg-icon">
-                  <svg class="visor-svg" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M5 10a7 7 0 0 1 14 0v5l-2 4H7l-2-4v-5z" fill="#1e3a5f" stroke="#60a5fa" stroke-width="1.8" />
-                    <rect x="7" y="9.5" width="10" height="3.5" rx="1.2" fill="#38bdf8" />
-                  </svg>
-                </span>
-                <span class="upg-name">+1 Marine</span>
-                <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
-                <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
-                  <span data-upg-cost="squad">40</span>
-                </span>
-              </button>
-              <button type="button" class="upgrade-card" data-upgrade="damage">
-                <span class="upg-icon">💥</span>
-                <span class="upg-name">+Daño</span>
-                <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
-                <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
-                  <span data-upg-cost="damage">40</span>
-                </span>
-              </button>
-              <button type="button" class="upgrade-card" data-upgrade="fireRate">
-                <span class="upg-icon">⚡</span>
-                <span class="upg-name">+Cadencia</span>
-                <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
-                <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
-                  <span data-upg-cost="fireRate">40</span>
-                </span>
-              </button>
             </div>
 
             <button id="start-btn" type="button" class="primary-btn">
               ATACAR: PUERTO POLVO
             </button>
           </div>
+
+          <div id="squad-sheet" class="squad-sheet hidden" role="dialog" aria-label="Mejorar Escuadrón">
+            <div class="squad-sheet-backdrop" id="squad-sheet-backdrop"></div>
+            <div class="squad-sheet-panel">
+              <div class="squad-sheet-head">
+                <span class="badge-tag">ESCUADRÓN · MEJORAS</span>
+                <button id="squad-sheet-close" type="button" class="icon-action-btn small" aria-label="Cerrar panel de escuadrón">
+                  <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-close" /></svg>
+                </button>
+              </div>
+              <div class="upgrade-grid" data-upgrade-strip="menu">
+                <button type="button" class="upgrade-card" data-upgrade="squad">
+                  <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-squad" /></svg></span>
+                  <span class="upg-name">+1 Marine</span>
+                  <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
+                  <span class="upg-cost">
+                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
+                    <span data-upg-cost="squad">90</span>
+                  </span>
+                </button>
+                <button type="button" class="upgrade-card" data-upgrade="damage">
+                  <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-damage" /></svg></span>
+                  <span class="upg-name">+Daño</span>
+                  <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
+                  <span class="upg-cost">
+                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
+                    <span data-upg-cost="damage">90</span>
+                  </span>
+                </button>
+                <button type="button" class="upgrade-card" data-upgrade="fireRate">
+                  <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-rate" /></svg></span>
+                  <span class="upg-name">+Cadencia</span>
+                  <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
+                  <span class="upg-cost">
+                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
+                    <span data-upg-cost="fireRate">90</span>
+                  </span>
+                </button>
+              </div>
+              <button type="button" class="ad-coins-btn" data-ad-coins>
+                +120 $ · Ver vídeo
+              </button>
+            </div>
+          </div>
+
+          <nav class="map-bottom-nav" aria-label="Navegación principal">
+            <button id="nav-campaign-btn" type="button" class="nav-tab active">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#ico-campaign" /></svg>
+              <span>Campaña</span>
+            </button>
+            <button id="nav-squad-btn" type="button" class="nav-tab">
+              <span id="nav-squad-dot" class="nav-dot hidden"></span>
+              <svg class="ico" viewBox="0 0 24 24"><use href="#ico-squad" /></svg>
+              <span>Escuadrón</span>
+            </button>
+            <button id="open-galaxy-btn" type="button" class="nav-tab">
+              <span id="nav-galaxy-dot" class="nav-dot hidden"></span>
+              <svg class="ico" viewBox="0 0 24 24"><use href="#ico-galaxy" /></svg>
+              <span>Galaxia</span>
+            </button>
+          </nav>
         </section>
 
         <div id="overlay-victory" class="overlay hidden">
@@ -399,43 +509,29 @@
             </div>
             <div class="upgrade-grid" data-upgrade-strip="victory">
               <button type="button" class="upgrade-card" data-upgrade="squad">
-                <span class="upg-icon">
-                  <svg class="visor-svg" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M5 10a7 7 0 0 1 14 0v5l-2 4H7l-2-4v-5z" fill="#1e3a5f" stroke="#60a5fa" stroke-width="1.8" />
-                    <rect x="7" y="9.5" width="10" height="3.5" rx="1.2" fill="#38bdf8" />
-                  </svg>
-                </span>
+                <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-squad" /></svg></span>
                 <span class="upg-name">+1 Marine</span>
                 <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
                 <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                   <span data-upg-cost="squad">55</span>
                 </span>
               </button>
               <button type="button" class="upgrade-card" data-upgrade="damage">
-                <span class="upg-icon">💥</span>
+                <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-damage" /></svg></span>
                 <span class="upg-name">+Daño</span>
                 <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
                 <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                   <span data-upg-cost="damage">55</span>
                 </span>
               </button>
               <button type="button" class="upgrade-card" data-upgrade="fireRate">
-                <span class="upg-icon">⚡</span>
+                <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-rate" /></svg></span>
                 <span class="upg-name">+Cadencia</span>
                 <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
                 <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                   <span data-upg-cost="fireRate">55</span>
                 </span>
               </button>
@@ -476,43 +572,29 @@
             </div>
             <div class="upgrade-grid" data-upgrade-strip="gameover">
               <button type="button" class="upgrade-card" data-upgrade="squad">
-                <span class="upg-icon">
-                  <svg class="visor-svg" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M5 10a7 7 0 0 1 14 0v5l-2 4H7l-2-4v-5z" fill="#1e3a5f" stroke="#60a5fa" stroke-width="1.8" />
-                    <rect x="7" y="9.5" width="10" height="3.5" rx="1.2" fill="#38bdf8" />
-                  </svg>
-                </span>
+                <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-squad" /></svg></span>
                 <span class="upg-name">+1 Marine</span>
                 <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
                 <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                   <span data-upg-cost="squad">55</span>
                 </span>
               </button>
               <button type="button" class="upgrade-card" data-upgrade="damage">
-                <span class="upg-icon">💥</span>
+                <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-damage" /></svg></span>
                 <span class="upg-name">+Daño</span>
                 <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
                 <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                   <span data-upg-cost="damage">55</span>
                 </span>
               </button>
               <button type="button" class="upgrade-card" data-upgrade="fireRate">
-                <span class="upg-icon">⚡</span>
+                <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-rate" /></svg></span>
                 <span class="upg-name">+Cadencia</span>
                 <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
                 <span class="upg-cost">
-                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f">$</text>
-                  </svg>
+                  <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                   <span data-upg-cost="fireRate">55</span>
                 </span>
               </button>

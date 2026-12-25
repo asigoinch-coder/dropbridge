@@ -1,11 +1,16 @@
 :root {
   color-scheme: dark;
+  --font-display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --accent: #38bdf8;
+  --accent-deep: #0284c7;
+  --accent-glow: rgba(56, 189, 248, 0.36);
   --blue-primary: #2563eb;
   --blue-glow: #38bdf8;
   --red-danger: #dc2626;
   --gold-accent: #facc15;
-  --panel-bg: rgba(15, 23, 42, 0.84);
-  --panel-border: rgba(255, 255, 255, 0.18);
+  --panel-bg: rgba(11, 17, 30, 0.88);
+  --panel-border: rgba(148, 163, 184, 0.24);
 }
 
 * {
@@ -24,7 +29,7 @@ body,
   height: 100%;
   overflow: hidden;
   background: radial-gradient(circle at top, #171e2e 0%, #090c14 100%);
-  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-ui);
   color: #ffffff;
 }
 
@@ -2644,4 +2649,585 @@ body,
 @keyframes tutCardIn {
   from { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.95); }
   to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+/* =====================================================================
+   Táctico Sci-Fi Limpio — Design System & Phase 1+2 Visual Overhaul
+   ===================================================================== */
+
+.ui-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ico {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.ico.sm {
+  width: 15px;
+  height: 15px;
+}
+
+.ico.lg {
+  width: 24px;
+  height: 24px;
+}
+
+#game-stage[data-planet='valkar'] {
+  --accent: #f59e0b;
+  --accent-deep: #b45309;
+  --accent-glow: rgba(245, 158, 11, 0.34);
+}
+
+#game-stage[data-planet='kryos'] {
+  --accent: #38bdf8;
+  --accent-deep: #0284c7;
+  --accent-glow: rgba(56, 189, 248, 0.36);
+}
+
+#game-stage[data-planet='pyros'] {
+  --accent: #f97316;
+  --accent-deep: #c2410c;
+  --accent-glow: rgba(249, 115, 22, 0.38);
+}
+
+#game-stage[data-planet='nexo'] {
+  --accent: #c084fc;
+  --accent-deep: #7e22ce;
+  --accent-glow: rgba(192, 132, 252, 0.38);
+}
+
+/* Tabular display typography */
+.map-title,
+.overlay-title,
+.primary-btn,
+.open-zone-pill,
+.pill-value,
+.upg-lvl,
+.upg-cost,
+.dep-name,
+.dep-cost,
+.energy-text,
+.td-scrap-pill,
+.nav-tab,
+.planet-progress-pill {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide floating corner mute button on the map (now inside Settings popover) */
+#game-stage.in-menu .mute-btn {
+  display: none;
+}
+
+/* Minimal Single-Row Map Header */
+.map-header {
+  padding: max(10px, env(safe-area-inset-top)) 12px 8px !important;
+  background: linear-gradient(180deg, rgba(7, 11, 20, 0.94) 0%, rgba(7, 11, 20, 0.62) 78%, transparent 100%) !important;
+  border-bottom: none !important;
+}
+
+.map-top-row {
+  padding-right: 0 !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.map-title-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.map-title {
+  margin-top: 0 !important;
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.planet-progress-pill {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+  flex-shrink: 0;
+}
+
+.planet-progress-pill.owned {
+  border-color: #facc15;
+  color: #fef08a;
+}
+
+.map-top-actions {
+  gap: 6px !important;
+  flex-shrink: 0;
+}
+
+.map-header .passive-vault-btn {
+  height: 32px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(250, 204, 21, 0.62);
+  background: rgba(120, 53, 15, 0.48);
+  color: #fef08a;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-wrap {
+  position: relative;
+}
+
+.icon-action-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.86);
+  color: #e2e8f0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(2, 6, 23, 0.9);
+  transition: transform 0.08s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.icon-action-btn.small {
+  width: 30px;
+  height: 30px;
+}
+
+.icon-action-btn:hover {
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.icon-action-btn:active {
+  transform: translateY(2px);
+}
+
+.settings-popover {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  min-width: 158px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #0d1526;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(56, 189, 248, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  z-index: 45;
+  animation: sheetPop 0.16s ease-out both;
+}
+
+.settings-item {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.settings-item:hover {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.3);
+  color: #ffffff;
+}
+
+.settings-item.danger {
+  color: #fca5a5;
+}
+
+.settings-item.danger.confirm {
+  background: rgba(153, 27, 27, 0.85);
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+/* Spacious 3D Globe Viewport */
+.map-viewport {
+  flex: 1 1 auto !important;
+  min-height: 240px !important;
+}
+
+.open-zone-pill {
+  bottom: 12px !important;
+  padding: 9px 18px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--accent) !important;
+  background: rgba(9, 14, 26, 0.88) !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  box-shadow: 0 3px 0 rgba(2, 6, 23, 0.95), 0 0 18px var(--accent-glow) !important;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  transition: transform 0.08s ease;
+}
+
+.open-zone-pill:active {
+  transform: translateX(-50%) translateY(2px) !important;
+}
+
+/* Compact Mission Strip Drawer */
+.map-drawer {
+  padding: 10px 12px 10px !important;
+  max-height: none !important;
+  overflow: visible !important;
+  background: linear-gradient(180deg, rgba(13, 21, 38, 0.96) 0%, rgba(8, 13, 24, 0.98) 100%) !important;
+  border-top: 1px solid var(--accent) !important;
+  border-radius: 16px 16px 0 0 !important;
+  gap: 8px !important;
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.65), 0 -1px 18px var(--accent-glow) !important;
+}
+
+.city-grid {
+  gap: 6px !important;
+}
+
+.city-card {
+  padding: 7px 6px !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(148, 163, 184, 0.24) !important;
+  background: rgba(20, 30, 50, 0.9) !important;
+  box-shadow: 0 3px 0 rgba(2, 6, 23, 0.85);
+  transition: transform 0.08s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.city-card.selected {
+  border-color: var(--accent) !important;
+  background: linear-gradient(180deg, rgba(30, 48, 82, 0.95), rgba(15, 23, 42, 0.95)) !important;
+  box-shadow: 0 3px 0 var(--accent-deep), 0 0 12px var(--accent-glow) !important;
+}
+
+.city-card:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(2, 6, 23, 0.9);
+}
+
+/* Tactile 3D Primary Action Button */
+.primary-btn {
+  padding: 13px 16px !important;
+  border: none !important;
+  border-radius: 11px !important;
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%) !important;
+  box-shadow: 0 4px 0 #1e3a8a, inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 24px rgba(29, 78, 216, 0.4) !important;
+  letter-spacing: 0.06em !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.14s ease !important;
+}
+
+.primary-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.primary-btn:active:not(:disabled) {
+  transform: translateY(3px) !important;
+  box-shadow: 0 1px 0 #1e3a8a, inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+}
+
+.primary-btn.danger-btn {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%) !important;
+  box-shadow: 0 4px 0 #7f1d1d, inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 10px 24px rgba(185, 28, 28, 0.38) !important;
+}
+
+.primary-btn.defense-ready {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%) !important;
+  box-shadow: 0 4px 0 #92400e, inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 24px rgba(217, 119, 6, 0.42) !important;
+  color: #090d16 !important;
+}
+
+/* Fixed 3-Tab Bottom Navigation */
+.map-bottom-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 6px 12px max(10px, env(safe-area-inset-bottom));
+  background: #070b14;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  z-index: 6;
+}
+
+.nav-tab {
+  position: relative;
+  height: 46px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.nav-tab.active {
+  color: #ffffff;
+  background: rgba(30, 41, 59, 0.85);
+  border-color: var(--accent);
+  box-shadow: inset 0 2px 0 var(--accent), 0 0 14px var(--accent-glow);
+}
+
+.nav-dot {
+  position: absolute;
+  top: 6px;
+  right: calc(50% - 18px);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #facc15;
+  border: 2px solid #070b14;
+  box-shadow: 0 0 8px #facc15;
+}
+
+/* Slide-Up Squad Upgrade Bottom Sheet */
+.squad-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.squad-sheet.hidden {
+  display: none;
+}
+
+.squad-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.squad-sheet-panel {
+  position: relative;
+  padding: 14px 14px 72px;
+  background: #0d1526;
+  border-top: 2px solid var(--accent);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -18px 42px rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: sheetRise 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.squad-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+@keyframes sheetRise {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sheetPop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Tactile Upgrade Cards */
+.upgrade-card {
+  border-radius: 11px !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  background: linear-gradient(180deg, rgba(24, 35, 58, 0.96), rgba(14, 21, 36, 0.98)) !important;
+  box-shadow: 0 3px 0 rgba(2, 6, 23, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.14s ease !important;
+}
+
+.upgrade-card .upg-icon {
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+
+.upgrade-card[data-upgrade='damage'] .upg-icon {
+  color: #f87171;
+}
+
+.upgrade-card[data-upgrade='fireRate'] .upg-icon {
+  color: #facc15;
+}
+
+.upgrade-card:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(2, 6, 23, 0.95) !important;
+}
+
+/* Cleaner Live Runner HUD (avoid duplicating 3D squad count & mid-run PTS) */
+#game-stage:not(.in-menu):not(.in-siege):not(.in-defense):not(.in-td):not(.in-boss) .score-pill,
+#game-stage:not(.in-menu):not(.in-siege):not(.in-defense):not(.in-td):not(.in-boss) .squad-pill {
+  display: none;
+}
+
+/* Delayed White Damage Trail on Health Bars */
+.sh-track {
+  position: relative;
+  overflow: hidden;
+}
+
+.sh-trail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: inherit;
+  transition: width 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.14s;
+  z-index: 1;
+}
+
+.sh-fill {
+  position: relative;
+  z-index: 2;
+}
+
+/* Charge-Fill Deploy & TD Cards (Clash Royale feel) */
+.deploy-btn,
+.td-build-btn {
+  position: relative;
+  overflow: hidden;
+  padding: 7px 4px 6px !important;
+  border-radius: 10px !important;
+  box-shadow: 0 3px 0 rgba(2, 6, 23, 0.95) !important;
+  gap: 2px !important;
+  transition: transform 0.08s ease, border-color 0.14s ease, box-shadow 0.14s ease !important;
+}
+
+.card-charge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--charge, 0%);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.28) 0%, rgba(14, 116, 144, 0.14) 100%);
+  transition: height 0.14s linear;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.deploy-btn > :not(.card-charge),
+.td-build-btn > :not(.card-charge) {
+  position: relative;
+  z-index: 1;
+}
+
+.dep-ico {
+  width: 20px;
+  height: 20px;
+  color: #7dd3fc;
+  display: block;
+}
+
+.td-build-btn[data-td-build='barricade'] .dep-ico {
+  color: #fde047;
+}
+
+.td-build-btn[data-td-build='mortar'] .dep-ico {
+  color: #fb923c;
+}
+
+.deploy-btn.is-ready:not(:disabled),
+.td-build-btn.is-ready:not(:disabled) {
+  border-color: rgba(56, 189, 248, 0.72) !important;
+}
+
+.deploy-btn:active:not(:disabled),
+.td-build-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(2, 6, 23, 0.95) !important;
+}
+
+.energy-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Victory / Defeat card juicy entrance */
+.overlay:not(.hidden) .overlay-card {
+  animation: outcomePop 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes outcomePop {
+  from { opacity: 0; transform: scale(0.92) translateY(14px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+#game-stage.in-siege .mute-btn,
+#game-stage.in-defense .mute-btn,
+#game-stage.in-td .mute-btn {
+  bottom: 162px !important;
+}
+
+#game-stage.in-siege .ingame-admin-btn,
+#game-stage.in-defense .ingame-admin-btn,
+#game-stage.in-td .ingame-admin-btn {
+  bottom: 206px !important;
+}
+
+.tut-coach-card[data-step='siege_basics'] {
+  bottom: 162px !important;
+}
+
+/* Keep short portrait mobile screens completely unclipped */
+@media (max-height: 700px) {
+  .map-viewport {
+    min-height: 170px !important;
+  }
+  .map-drawer {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+  }
+  .primary-btn {
+    padding: 11px 14px !important;
+  }
 }
