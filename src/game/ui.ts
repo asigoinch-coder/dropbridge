@@ -41,6 +41,7 @@ import {
   getUpgradeCost,
   MARINE_SKINS,
   PASSIVE_VAULT_MAX_SEC,
+  SHOP_AD_COINS_REWARD,
   SHOP_COIN_PACKS,
   TD_BUILD_CONFIGS,
   type AdminLaunchMode,
@@ -65,7 +66,7 @@ export interface UiHandlers {
   onResetProgress: () => void;
   onBuyUpgrade: (key: UpgradeKey) => void;
   onGrantAdUpgrade: (key: UpgradeKey) => void;
-  onGrantAdCoins: () => void;
+  onGrantAdCoins: (amount?: number) => void;
   onEquipSkin: (skinId: MarineSkinId) => void;
   onPurchaseSkin: (skinId: MarineSkinId) => void;
   onPurchaseCoinPack: (packId: string) => void;
@@ -169,11 +170,13 @@ export class GameUi {
   private shopSkinsGrid = document.getElementById('shop-skins-grid')!;
   private shopCoinsGrid = document.getElementById('shop-coins-grid')!;
   private shopVideoSub = document.getElementById('shop-video-sub')!;
+  private shopScrollEl = document.querySelector<HTMLElement>('.shop-scroll');
   private shopShowcaseEl = document.getElementById('shop-showcase')!;
   private shop3dHost = document.getElementById('shop-3d-canvas-host')!;
   private shopShowcaseRarity = document.getElementById('shop-showcase-rarity')!;
   private shopShowcaseName = document.getElementById('shop-showcase-name')!;
   private shopShowcaseTagline = document.getElementById('shop-showcase-tagline')!;
+  private shopShowcaseBonus = document.getElementById('shop-showcase-bonus')!;
   private shopShowcaseCta = document.getElementById('shop-showcase-cta') as HTMLButtonElement;
   private skinShowcase: SkinShowcase;
   private inspectedSkinId: MarineSkinId | null = null;
@@ -330,19 +333,7 @@ export class GameUi {
       if (!this.lastSnapshot || !this.inspectedSkinId) return;
       const skin = MARINE_SKINS.find((s) => s.id === this.inspectedSkinId);
       if (!skin) return;
-      const owned = this.lastSnapshot.meta.ownedSkins.includes(skin.id);
-      const equipped = this.lastSnapshot.meta.equippedSkin === skin.id;
-      if (equipped) return;
-      if (owned) {
-        this.handlers.onEquipSkin(skin.id);
-      } else {
-        this.openIapModal(
-          skin.name,
-          `${skin.tagline} · Se aplica a todo tu escuadrón`,
-          skin.priceEur ?? '1,99 €',
-          () => this.handlers.onPurchaseSkin(skin.id)
-        );
-      }
+      this.handleSkinAction(skin, this.lastSnapshot.meta.ownedSkins, this.lastSnapshot.meta.equippedSkin, this.lastSnapshot.coins);
     });
 
     this.navCampaignBtn.addEventListener('click', () => {
@@ -534,8 +525,11 @@ export class GameUi {
     for (const btn of this.adCoinsButtons) {
       btn.addEventListener('click', () => {
         if (!this.lastSnapshot) return;
-        const reward = getAdCoinsReward(this.lastSnapshot.meta);
-        this.showRewardedAd(`+${reward} monedas gratis`, () => handlers.onGrantAdCoins());
+        const isShopAd = btn.hasAttribute('data-shop-ad-coins');
+        const reward = isShopAd ? SHOP_AD_COINS_REWARD : getAdCoinsReward(this.lastSnapshot.meta);
+        this.showRewardedAd(`+${reward.toLocaleString('es-ES')} monedas gratis`, () =>
+          handlers.onGrantAdCoins(isShopAd ? SHOP_AD_COINS_REWARD : undefined)
+        );
       });
     }
 
@@ -941,25 +935,50 @@ export class GameUi {
     return MARINE_SKINS.find((s) => s.id === heroId) ?? MARINE_SKINS[0];
   }
 
+  private handleSkinAction(
+    skin: MarineSkinDef,
+    ownedSkins: MarineSkinId[],
+    equippedSkin: MarineSkinId,
+    coins: number
+  ): void {
+    if (equippedSkin === skin.id) return;
+    if (ownedSkins.includes(skin.id)) {
+      this.handlers.onEquipSkin(skin.id);
+      return;
+    }
+    this.handlers.onPurchaseSkin(skin.id);
+    if (coins < skin.priceCoins && this.shopScrollEl) {
+      this.shopScrollEl.scrollTo({ top: this.shopScrollEl.scrollHeight, behavior: 'smooth' });
+    }
+  }
+
   private updateShopShowcaseMeta(
     skin: MarineSkinDef,
     ownedSkins: MarineSkinId[],
-    equippedSkin: MarineSkinId
+    equippedSkin: MarineSkinId,
+    coins: number
   ): void {
     const owned = ownedSkins.includes(skin.id);
     const equipped = equippedSkin === skin.id;
+    const canAfford = coins >= skin.priceCoins;
     const rc = this.getRarityClass(skin.rarity);
     this.shopShowcaseEl.dataset.rarity = skin.rarity;
     this.shopShowcaseRarity.className = `skin-rarity ${rc}`;
     this.shopShowcaseRarity.textContent = skin.rarity;
     this.shopShowcaseName.textContent = skin.name;
     this.shopShowcaseTagline.textContent = skin.tagline;
+    if (skin.damageBonusPct > 0) {
+      this.shopShowcaseBonus.textContent = `⚔ ${skin.bonusLabel}`;
+      this.shopShowcaseBonus.className = `skin-bonus-pill${skin.bonusPlanetId === 'all' ? ' legendary' : ''}`;
+    } else {
+      this.shopShowcaseBonus.className = 'skin-bonus-pill hidden';
+    }
     this.shopShowcaseCta.textContent = equipped
       ? '✓ EQUIPADA'
       : owned
         ? 'EQUIPAR'
-        : `COMPRAR · ${skin.priceEur ?? 'Gratis'}`;
-    this.shopShowcaseCta.className = `skin-action-btn showcase-cta${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+        : `COMPRAR · ${skin.priceCoins.toLocaleString('es-ES')} $`;
+    this.shopShowcaseCta.className = `skin-action-btn showcase-cta${equipped ? ' equipped' : owned ? ' owned' : canAfford ? '' : ' locked-coins'}`;
     this.shopShowcaseCta.disabled = equipped;
   }
 
@@ -1000,17 +1019,19 @@ export class GameUi {
     }
   }
 
-  private renderShopSkins(ownedSkins: MarineSkinId[], equippedSkin: MarineSkinId): void {
+  private renderShopSkins(ownedSkins: MarineSkinId[], equippedSkin: MarineSkinId, coins: number): void {
     const inspected = this.getInspectedSkin(ownedSkins, equippedSkin);
-    const sig = `${equippedSkin}|${inspected.id}|${ownedSkins.join(',')}|${this.skinPortraitCache ? '3d' : 'loading'}`;
+    const affordMask = MARINE_SKINS.map((s) => (coins >= s.priceCoins ? '1' : '0')).join('');
+    const sig = `${equippedSkin}|${inspected.id}|${ownedSkins.join(',')}|${affordMask}|${this.skinPortraitCache ? '3d' : 'loading'}`;
     if (sig === this.lastShopSig) return;
     this.lastShopSig = sig;
-    this.updateShopShowcaseMeta(inspected, ownedSkins, equippedSkin);
+    this.updateShopShowcaseMeta(inspected, ownedSkins, equippedSkin, coins);
     this.shopSkinsGrid.innerHTML = '';
 
     for (const skin of MARINE_SKINS) {
       const owned = ownedSkins.includes(skin.id);
       const equipped = equippedSkin === skin.id;
+      const canAfford = coins >= skin.priceCoins;
       const isInspecting = inspected.id === skin.id;
       const rarityClass = this.getRarityClass(skin.rarity);
       const portrait = this.skinPortraitCache?.get(skin.id);
@@ -1021,13 +1042,17 @@ export class GameUi {
         ? '✓ EQUIPADA'
         : owned
           ? 'EQUIPAR'
-          : `COMPRAR · ${skin.priceEur ?? 'Gratis'}`;
-      const btnClass = `skin-action-btn${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+          : `${skin.priceCoins.toLocaleString('es-ES')} $`;
+      const btnClass = `skin-action-btn${equipped ? ' equipped' : owned ? ' owned' : canAfford ? '' : ' locked-coins'}`;
       const previewContent = portrait
         ? `<img class="skin-portrait-img" src="${portrait}" alt="${skin.name}" draggable="false" />`
         : `<div class="skin-portrait-loading" aria-hidden="true"></div>`;
       const featuredBadge =
         skin.id === 'golden_commander' ? `<span class="skin-featured-badge">★ TOP</span>` : '';
+      const bonusHtml =
+        skin.damageBonusPct > 0
+          ? `<div class="skin-bonus-pill${skin.bonusPlanetId === 'all' ? ' legendary' : ''}">⚔ ${skin.bonusLabel}</div>`
+          : `<div class="skin-bonus-pill neutral">Sin bonificador</div>`;
       card.innerHTML = `
         <div class="skin-preview-box ${rarityClass}">
           <span class="skin-rarity ${rarityClass}">${skin.rarity}</span>
@@ -1035,6 +1060,7 @@ export class GameUi {
           ${previewContent}
         </div>
         <div class="skin-name">${skin.name}</div>
+        ${bonusHtml}
         <div class="skin-tagline">${skin.tagline}</div>
         <button type="button" class="${btnClass}" ${equipped ? 'disabled' : ''}>${btnLabel}</button>
       `;
@@ -1042,23 +1068,13 @@ export class GameUi {
         if ((e.target as HTMLElement).closest('button')) return;
         this.inspectedSkinId = skin.id;
         this.skinShowcase.setSkin(skin);
-        this.renderShopSkins(ownedSkins, equippedSkin);
+        this.renderShopSkins(ownedSkins, equippedSkin, coins);
       });
       const actionBtn = card.querySelector('button')!;
       actionBtn.addEventListener('click', () => {
         this.inspectedSkinId = skin.id;
         this.skinShowcase.setSkin(skin);
-        if (equipped) return;
-        if (owned) {
-          this.handlers.onEquipSkin(skin.id);
-        } else {
-          this.openIapModal(
-            skin.name,
-            `${skin.tagline} · Se aplica a todo tu escuadrón`,
-            skin.priceEur ?? '1,99 €',
-            () => this.handlers.onPurchaseSkin(skin.id)
-          );
-        }
+        this.handleSkinAction(skin, ownedSkins, equippedSkin, coins);
       });
       this.shopSkinsGrid.appendChild(card);
     }
@@ -1070,12 +1086,13 @@ export class GameUi {
     this.syncBottomNavState();
     const owned = this.lastSnapshot?.meta.ownedSkins ?? ['vanguard'];
     const equipped = this.lastSnapshot?.meta.equippedSkin ?? 'vanguard';
+    const coins = this.lastSnapshot?.coins ?? 0;
     if (open) {
       const inspected = this.getInspectedSkin(owned, equipped);
-      this.updateShopShowcaseMeta(inspected, owned, equipped);
+      this.updateShopShowcaseMeta(inspected, owned, equipped, coins);
       this.skinShowcase.open(inspected);
       this.lastShopSig = '';
-      this.renderShopSkins(owned, equipped);
+      this.renderShopSkins(owned, equipped, coins);
       if (!this.skinPortraitCache) {
         void this.skinShowcase.getPortraits().then((map) => {
           if (map.size === 0) return;
@@ -1083,7 +1100,7 @@ export class GameUi {
           this.lastShopSig = '';
           const snap = this.lastSnapshot;
           if (snap) {
-            this.renderShopSkins(snap.meta.ownedSkins, snap.meta.equippedSkin);
+            this.renderShopSkins(snap.meta.ownedSkins, snap.meta.equippedSkin, snap.coins);
           }
         });
       }
@@ -1611,7 +1628,7 @@ export class GameUi {
 
     this.hudProgress.style.width = `${Math.round(snapshot.progress * 100)}%`;
     this.hudCoins.textContent = String(snapshot.coins);
-    this.mapCoins.textContent = String(snapshot.coins);
+    this.mapCoins.textContent = snapshot.coins.toLocaleString('es-ES');
     this.hudScore.textContent = String(snapshot.score);
     this.hudSquad.textContent = String(snapshot.squadCount);
     this.hudWeapon.textContent = snapshot.weaponLabel;
@@ -1740,16 +1757,16 @@ export class GameUi {
 
     const adCoinsReward = getAdCoinsReward(snapshot.meta);
     for (const el of this.postgameCoinsEls) {
-      el.textContent = String(snapshot.coins);
+      el.textContent = snapshot.coins.toLocaleString('es-ES');
     }
     for (const btn of this.adCoinsButtons) {
       if (btn.classList.contains('shop-video-banner')) continue;
       btn.textContent = btn.classList.contains('compact')
-        ? `+${adCoinsReward} $ · Vídeo`
-        : `+${adCoinsReward} $ · Ver vídeo gratis`;
+        ? `+${adCoinsReward.toLocaleString('es-ES')} $ · Vídeo`
+        : `+${adCoinsReward.toLocaleString('es-ES')} $ · Ver vídeo gratis`;
     }
-    this.shopVideoSub.textContent = `+${adCoinsReward} $ gratis · Sin límite diario`;
-    this.renderShopSkins(snapshot.meta.ownedSkins, snapshot.meta.equippedSkin);
+    this.shopVideoSub.textContent = `+${SHOP_AD_COINS_REWARD.toLocaleString('es-ES')} $ gratis · Sin límite diario`;
+    this.renderShopSkins(snapshot.meta.ownedSkins, snapshot.meta.equippedSkin, snapshot.coins);
 
     const minUpgCost = Math.min(
       getUpgradeCost('squad', snapshot.meta),

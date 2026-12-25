@@ -212,7 +212,10 @@ export interface MarineSkinDef {
   name: string;
   tagline: string;
   rarity: 'COMÚN' | 'RARA' | 'ÉPICA' | 'LEGENDARIA';
-  priceEur: string | null;
+  priceCoins: number;
+  damageBonusPct: number;
+  bonusPlanetId: PlanetId | 'all' | null;
+  bonusLabel: string;
   primaryHex: string;
   secondaryHex: string;
   accentHex: string;
@@ -226,7 +229,10 @@ export const MARINE_SKINS: MarineSkinDef[] = [
     name: 'Vanguard Clásico',
     tagline: 'Infantería humana estándar',
     rarity: 'COMÚN',
-    priceEur: null,
+    priceCoins: 0,
+    damageBonusPct: 0,
+    bonusPlanetId: null,
+    bonusLabel: 'Estándar',
     primaryHex: '#3472dc',
     secondaryHex: '#214a96',
     accentHex: '#38bdf8',
@@ -238,7 +244,10 @@ export const MARINE_SKINS: MarineSkinDef[] = [
     name: 'Comando Duna',
     tagline: 'Pañuelo táctico y camuflaje árido',
     rarity: 'RARA',
-    priceEur: '1,99 €',
+    priceCoins: 100_000,
+    damageBonusPct: 20,
+    bonusPlanetId: 'valkar',
+    bonusLabel: '+20% Daño en Valkar-IV',
     primaryHex: '#c89a5b',
     secondaryHex: '#8c6334',
     accentHex: '#fbbf24',
@@ -250,7 +259,10 @@ export const MARINE_SKINS: MarineSkinDef[] = [
     name: 'Espectro Glacial',
     tagline: 'Cuello térmico y blindaje polar',
     rarity: 'RARA',
-    priceEur: '2,49 €',
+    priceCoins: 100_000,
+    damageBonusPct: 20,
+    bonusPlanetId: 'kryos',
+    bonusLabel: '+20% Daño en Kryos-9',
     primaryHex: '#e8f1fa',
     secondaryHex: '#93c5fd',
     accentHex: '#22d3ee',
@@ -262,7 +274,10 @@ export const MARINE_SKINS: MarineSkinDef[] = [
     name: 'Operaciones Carmesí',
     tagline: 'Visor nocturno cuádruple y aletas rojas',
     rarity: 'ÉPICA',
-    priceEur: '2,99 €',
+    priceCoins: 250_000,
+    damageBonusPct: 20,
+    bonusPlanetId: 'pyros',
+    bonusLabel: '+20% Daño en Pyros-Prime',
     primaryHex: '#272c36',
     secondaryHex: '#b91c1c',
     accentHex: '#ff2a2a',
@@ -272,9 +287,12 @@ export const MARINE_SKINS: MarineSkinDef[] = [
   {
     id: 'cyber_ronin',
     name: 'Ronin Cuántico',
-    tagline: 'Cresta neón y anillos de energía',
+    tagline: 'Cresta neón y katana de energía',
     rarity: 'ÉPICA',
-    priceEur: '3,99 €',
+    priceCoins: 250_000,
+    damageBonusPct: 20,
+    bonusPlanetId: 'nexo',
+    bonusLabel: '+20% Daño en Nexo Zero',
     primaryHex: '#1e1b4b',
     secondaryHex: '#7e22ce',
     accentHex: '#e879f9',
@@ -286,7 +304,10 @@ export const MARINE_SKINS: MarineSkinDef[] = [
     name: 'Comandante Dorado',
     tagline: 'Capa imperial carmesí y oro real',
     rarity: 'LEGENDARIA',
-    priceEur: '4,99 €',
+    priceCoins: 500_000,
+    damageBonusPct: 50,
+    bonusPlanetId: 'all',
+    bonusLabel: '+50% Daño en TODOS los mapas',
     primaryHex: '#f1f5f9',
     secondaryHex: '#d99b1e',
     accentHex: '#facc15',
@@ -294,6 +315,8 @@ export const MARINE_SKINS: MarineSkinDef[] = [
     skinToneHex: '#dfa984'
   }
 ];
+
+export const SHOP_AD_COINS_REWARD = 10_000;
 
 export interface ShopCoinPackDef {
   id: string;
@@ -304,9 +327,9 @@ export interface ShopCoinPackDef {
 }
 
 export const SHOP_COIN_PACKS: ShopCoinPackDef[] = [
-  { id: 'pack_small', name: 'Puñado Táctico', coins: 750, priceEur: '0,99 €' },
-  { id: 'pack_medium', name: 'Cofre de Asalto', coins: 2500, priceEur: '2,99 €', badge: 'POPULAR' },
-  { id: 'pack_large', name: 'Bóveda Imperial', coins: 7500, priceEur: '7,99 €', badge: 'MEJOR VALOR' }
+  { id: 'pack_small', name: 'Pack Raro', coins: 100_000, priceEur: '1,99 €' },
+  { id: 'pack_medium', name: 'Cofre Épico', coins: 250_000, priceEur: '3,99 €', badge: 'POPULAR' },
+  { id: 'pack_large', name: 'Bóveda Legendaria', coins: 500_000, priceEur: '6,99 €', badge: 'MEJOR VALOR' }
 ];
 
 export interface MetaUpgrades {
@@ -438,8 +461,16 @@ export function getEffectiveStartSquad(meta: MetaUpgrades): number {
   );
 }
 
-export function getEffectiveDamageMult(meta: MetaUpgrades): number {
-  return 1 + meta.damageLevel * 0.085;
+export function getSkinDamageMult(skinId: MarineSkinId, planetId?: PlanetId): number {
+  const skin = MARINE_SKINS.find((s) => s.id === skinId);
+  if (!skin || skin.damageBonusPct <= 0) return 1;
+  if (skin.bonusPlanetId === 'all') return 1 + skin.damageBonusPct / 100;
+  if (planetId && skin.bonusPlanetId === planetId) return 1 + skin.damageBonusPct / 100;
+  return 1;
+}
+
+export function getEffectiveDamageMult(meta: MetaUpgrades, planetId?: PlanetId): number {
+  return (1 + meta.damageLevel * 0.085) * getSkinDamageMult(meta.equippedSkin, planetId);
 }
 
 export function getEffectiveFireRateMult(meta: MetaUpgrades): number {

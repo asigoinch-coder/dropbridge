@@ -1495,12 +1495,12 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
-  public grantAdCoins(): number {
+  public grantAdCoins(overrideAmount?: number): number {
     this.sound.unlock();
-    const amount = getAdCoinsReward(this.meta);
+    const amount = overrideAmount && overrideAmount > 0 ? overrideAmount : getAdCoinsReward(this.meta);
     this.addCoins(amount);
     this.sound.playUpgrade();
-    this.showToast(`📺 +${amount} MONEDAS GRATIS`);
+    this.showToast(`📺 +${amount.toLocaleString('es-ES')} MONEDAS GRATIS`);
     if (this.activeTutorial === 'postgame_upgrades') {
       this.dismissTutorial('postgame_upgrades');
     }
@@ -1524,10 +1524,18 @@ export class LastBridgeEngine {
   public purchaseSkin(skinId: MarineSkinId): boolean {
     const def = MARINE_SKINS.find((s) => s.id === skinId);
     if (!def) return false;
-    this.sound.unlock();
-    if (!this.meta.ownedSkins.includes(skinId)) {
-      this.meta.ownedSkins = [...this.meta.ownedSkins, skinId];
+    if (this.meta.ownedSkins.includes(skinId)) {
+      return this.equipSkin(skinId);
     }
+    this.sound.unlock();
+    if (this.meta.coins < def.priceCoins) {
+      const missing = def.priceCoins - this.meta.coins;
+      this.showToast(`💰 Te faltan ${missing.toLocaleString('es-ES')} $ para ${def.name}`);
+      this.emitHud();
+      return false;
+    }
+    this.meta.coins -= def.priceCoins;
+    this.meta.ownedSkins = [...this.meta.ownedSkins, skinId];
     this.meta.equippedSkin = skinId;
     applyMarineSkin(skinId);
     this.saveMeta();
@@ -1543,7 +1551,7 @@ export class LastBridgeEngine {
     this.sound.unlock();
     this.addCoins(pack.coins);
     this.sound.playVictory();
-    this.showToast(`💰 +${pack.coins} $ AÑADIDAS`);
+    this.showToast(`💰 +${pack.coins.toLocaleString('es-ES')} $ AÑADIDAS`);
     this.emitHud();
     return pack.coins;
   }
@@ -3098,7 +3106,7 @@ export class LastBridgeEngine {
     if (this.soldierPool.length === 0) return;
     const stats = WEAPON_CONFIGS[this.weapon];
     const fireRateMult = getEffectiveFireRateMult(this.meta);
-    const metaDamageMult = getEffectiveDamageMult(this.meta);
+    const metaDamageMult = getEffectiveDamageMult(this.meta, this.getCurrentPlanet().id);
 
     this.fireTimer -= dt;
     if (this.fireTimer > 0) return;
@@ -3570,7 +3578,7 @@ export class LastBridgeEngine {
 
     const hpMult = 1 + this.meta.startSquadLevel * 0.068 + this.meta.damageLevel * 0.042;
     const scaledHp = Math.round(cfg.hp * hpMult);
-    const damageMult = getEffectiveDamageMult(this.meta);
+    const damageMult = getEffectiveDamageMult(this.meta, this.getCurrentPlanet().id);
     const rateMult = getEffectiveFireRateMult(this.meta);
 
     rig.root.position.set(x, 0, z);
@@ -4007,7 +4015,7 @@ export class LastBridgeEngine {
             vx: (dx / len) * boltSpeed,
             vy: ((1.05 - turretY) / len) * boltSpeed,
             vz: (dz / len) * boltSpeed,
-            damage: Math.round((12 + zoneLvl * 4) * getEffectiveDamageMult(this.meta)),
+            damage: Math.round((12 + zoneLvl * 4) * getEffectiveDamageMult(this.meta, this.getCurrentPlanet().id)),
             color: 0x38bdf8,
             life: 0.9
           });
@@ -4246,7 +4254,7 @@ export class LastBridgeEngine {
           (stats.damage *
             stats.pellets *
             Math.pow(Math.max(1, this.squadCount), 0.72) *
-            getEffectiveDamageMult(this.meta) *
+            getEffectiveDamageMult(this.meta, this.getCurrentPlanet().id) *
             this.bonusDamageMult) /
           (stats.fireInterval / getEffectiveFireRateMult(this.meta));
 
