@@ -1093,17 +1093,17 @@ export function createComicHumanMarineRig(
         const bob = Math.abs(Math.cos(gaitClock));
 
         // Athletic forward sprint with realistic human knee bend (knee.x <= 0 bends backward!)
-        pelvis.position.y = 0.92 + bob * 0.045;
-        torso.position.y = 0.96 + bob * 0.045;
-        torso.rotation.x = 0.1 + bob * 0.03;
-        torso.rotation.y = s * 0.085;
+        pelvis.position.set(0, 0.92 + bob * 0.045, 0);
+        torso.position.set(0, 0.96 + bob * 0.045, 0);
+        torso.rotation.set(0.1 + bob * 0.03, s * 0.085, 0);
+        head.rotation.x = 0;
 
-        legL.hip.position.y = 0.9 + bob * 0.045;
-        legR.hip.position.y = 0.9 + bob * 0.045;
-        legL.hip.rotation.x = s * 0.62;
-        legR.hip.rotation.x = -s * 0.62;
-        legL.knee.rotation.x = -Math.max(0.08, -s * 0.95);
-        legR.knee.rotation.x = -Math.max(0.08, s * 0.95);
+        legL.hip.position.set(-0.125, 0.9 + bob * 0.045, 0);
+        legR.hip.position.set(0.125, 0.9 + bob * 0.045, 0);
+        legL.hip.rotation.set(s * 0.62, 0, 0);
+        legR.hip.rotation.set(-s * 0.62, 0, 0);
+        legL.knee.rotation.set(-Math.max(0.08, -s * 0.95), 0, 0);
+        legR.knee.rotation.set(-Math.max(0.08, s * 0.95), 0, 0);
 
         capePivot.rotation.set(-(0.14 + bob * 0.09 + Math.sin(gaitClock * 1.5) * 0.04), -s * 0.05, s * 0.06);
         scarfPivot.rotation.set(-(0.16 + bob * 0.12 + Math.sin(gaitClock * 1.8) * 0.06), 0, s * 0.08);
@@ -1111,35 +1111,41 @@ export function createComicHumanMarineRig(
       } else if (activeMode === 'mount') {
         gaitClock += dt * 4.5;
         const sway = Math.sin(gaitClock) * 0.02;
-        pelvis.position.y = 0.88;
-        torso.position.y = 0.92;
-        torso.rotation.x = 0.24 + sway;
-        torso.rotation.y = 0;
+        // Flush on saddle at y = 0.77..0.81, leaning forward toward handlebars
+        pelvis.position.set(0, 0.8, 0.16);
+        torso.position.set(0, 0.84, 0.16);
+        torso.rotation.set(-0.34 + sway, 0, 0);
+        head.rotation.x = 0.28;
 
-        legL.hip.position.y = 0.86;
-        legR.hip.position.y = 0.86;
-        legL.hip.rotation.x = 0.95;
-        legR.hip.rotation.x = 0.95;
-        legL.knee.rotation.x = -1.15;
-        legR.knee.rotation.x = -1.15;
+        legL.hip.position.set(-0.2, 0.78, 0.16);
+        legR.hip.position.set(0.2, 0.78, 0.16);
+        legL.hip.rotation.set(1.08, 0, -0.24);
+        legR.hip.rotation.set(1.08, 0, 0.24);
+        legL.knee.rotation.set(-1.52, 0, 0.16);
+        legR.knee.rotation.set(-1.52, 0, -0.16);
 
-        capePivot.rotation.set(-(0.42 + sway * 1.2), 0, 0);
-        scarfPivot.rotation.set(-(0.38 + sway * 1.4), 0, 0);
-        poseReadyArms(sway, 0);
+        armL.shoulder.rotation.set(1.14 + sway, 0, -0.14);
+        armL.elbow.rotation.set(0.46, 0, 0.08);
+        armR.shoulder.rotation.set(0.96 - sway, 0, 0.16);
+        armR.elbow.rotation.set(0.62, 0, -0.08);
+        weaponSocket.position.set(0.27, 0.18, -0.42);
+
+        capePivot.rotation.set(-(0.55 + sway * 1.4), 0, 0);
+        scarfPivot.rotation.set(-(0.48 + sway * 1.5), 0, 0);
       } else {
         gaitClock += dt * 2.4;
         const breath = Math.sin(gaitClock) * 0.014;
-        pelvis.position.y = 0.92;
-        torso.position.y = 0.96 + breath;
-        torso.rotation.x = 0.04;
-        torso.rotation.y = 0;
+        pelvis.position.set(0, 0.92, 0);
+        torso.position.set(0, 0.96 + breath, 0);
+        torso.rotation.set(0.04, 0, 0);
+        head.rotation.x = 0;
 
-        legL.hip.position.y = 0.9;
-        legR.hip.position.y = 0.9;
-        legL.hip.rotation.x = 0.08;
-        legR.hip.rotation.x = -0.06;
-        legL.knee.rotation.x = -0.14;
-        legR.knee.rotation.x = -0.1;
+        legL.hip.position.set(-0.125, 0.9, 0);
+        legR.hip.position.set(0.125, 0.9, 0);
+        legL.hip.rotation.set(0.08, 0, 0);
+        legR.hip.rotation.set(-0.06, 0, 0);
+        legL.knee.rotation.set(-0.14, 0, 0);
+        legR.knee.rotation.set(-0.1, 0, 0);
 
         capePivot.rotation.set(-(0.08 + breath * 1.8), 0, breath * 0.4);
         scarfPivot.rotation.set(-(0.1 + breath * 1.6), 0, breath * 0.5);

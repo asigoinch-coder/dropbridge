@@ -470,7 +470,6 @@ export class GameUi {
       }
       handlers.onNextLevel();
     });
-    document.getElementById('replay-victory-btn')!.addEventListener('click', handlers.onRetry);
     document.getElementById('victory-map-btn')!.addEventListener('click', handlers.onReturnMap);
     document.getElementById('retry-btn')!.addEventListener('click', handlers.onRetry);
     document.getElementById('gameover-map-btn')!.addEventListener('click', handlers.onReturnMap);
@@ -1298,8 +1297,8 @@ export class GameUi {
       const isCapital = isPlanetCapitalCity(region, snapshot.territoryIndex, c);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `city-card${isCapital ? ' capital-card' : ''}${conquered ? ' conquered' : ''}${idx === snapshot.cityIndex ? ' selected' : ''}`;
-      btn.disabled = !unlocked;
+      btn.className = `city-card${isCapital ? ' capital-card' : ''}${conquered ? ' conquered' : ''}${!conquered && idx === snapshot.cityIndex ? ' selected' : ''}`;
+      btn.disabled = !unlocked || conquered;
       const icon = conquered ? '✅' : !unlocked ? '🔒' : isCapital ? '👑' : c.isCitadel ? '🏰' : '🤖';
       const subText = isCapital
         ? 'Capital 👑'
@@ -1655,18 +1654,24 @@ export class GameUi {
     this.mapMuteLabel.textContent = snapshot.muted ? 'Sonido: OFF' : 'Sonido: ON';
 
     const curZone = CAMPAIGN_PLANETS[snapshot.planetIndex]?.regions[snapshot.regionIndex];
+    const curTerr = curZone?.territories[snapshot.territoryIndex];
+    const curCity = curTerr?.cities[snapshot.cityIndex];
+    const curCityConquered = Boolean(curCity && snapshot.conqueredCities.includes(curCity.id));
     const viewingAttackedZone = Boolean(
       snapshot.underAttackZoneId && curZone && curZone.id === snapshot.underAttackZoneId
     );
-    this.startBtn.disabled = !snapshot.assetsReady;
+    this.startBtn.disabled = !snapshot.assetsReady || (!viewingAttackedZone && curCityConquered);
     this.startBtn.classList.toggle('defense-ready', viewingAttackedZone);
+    this.startBtn.classList.toggle('conquered-done', !viewingAttackedZone && curCityConquered);
     this.startBtn.textContent = !snapshot.assetsReady
       ? 'CARGANDO MODELOS 3D...'
       : viewingAttackedZone
         ? curZone.level === 5
           ? `👑 DEFENDER CAPITAL (TORRES): ${curZone.name.toUpperCase()}`
           : `🛡️ DEFENDER CAPITAL: ${curZone.name.toUpperCase()}`
-        : `ATACAR: ${snapshot.cityName.toUpperCase()}`;
+        : curCityConquered
+          ? `✅ CONQUISTADO: ${snapshot.cityName.toUpperCase()}`
+          : `ATACAR: ${snapshot.cityName.toUpperCase()}`;
 
     this.hudRunnerSub.classList.toggle('hidden', inTactical || inBoss || inCapitalTd || inSpaceTravel);
     this.bossHud.classList.toggle('hidden', !inBoss);
@@ -1815,6 +1820,7 @@ export class GameUi {
     if (snapshot.status === 'victory') {
       this.victorySquad.textContent = String(snapshot.squadCount);
       this.victoryScore.textContent = String(snapshot.score);
+      this.nextLevelBtn.classList.remove('hidden');
 
       const planet = CAMPAIGN_PLANETS[snapshot.planetIndex];
       const zone = planet.regions[snapshot.regionIndex];
@@ -1850,7 +1856,7 @@ export class GameUi {
       ) {
         this.nextLevelBtn.textContent = '🌌 VIAJAR AL SIGUIENTE PLANETA';
       } else {
-        this.nextLevelBtn.textContent = 'REPETIR CIUDAD';
+        this.nextLevelBtn.classList.add('hidden');
       }
     } else if (snapshot.status === 'gameover') {
       this.gameoverBadgeTag.textContent =

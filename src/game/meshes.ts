@@ -444,50 +444,61 @@ export function createEnvironment(
 
   const spacing = 7;
   const count = 28;
+  const span = count * spacing;
+  const scrollSlices: THREE.Group[] = [];
 
   for (let i = 0; i < count; i++) {
-    const z = -140 + i * spacing;
+    const z = -160 + i * spacing;
+    const roadSlice = new THREE.Group();
+    roadSlice.position.z = z;
+    scrollGroup.add(roadSlice);
+    scrollSlices.push(roadSlice);
 
     const dash = new THREE.Mesh(dashGeo, lineMat);
     dash.rotation.x = -Math.PI / 2;
-    dash.position.set(0, 0.014, z);
-    scrollGroup.add(dash);
+    dash.position.set(0, 0.014, 0);
+    roadSlice.add(dash);
 
     for (const x of [-5.22, 5.22]) {
       const post = new THREE.Mesh(postGeo, roadGuardrailMat);
-      post.position.set(x, 0.45, z);
+      post.position.set(x, 0.45, 0);
       post.castShadow = true;
       const cap = new THREE.Mesh(capGeo, roadRailTrimMat);
-      cap.position.set(x, 0.92, z);
+      cap.position.set(x, 0.92, 0);
       const reflector = new THREE.Mesh(reflectorGeo, i % 2 === 0 ? pylonAccentMat : lineMat);
-      reflector.position.set(x - Math.sign(x) * 0.04, 0.66, z);
-      scrollGroup.add(post, cap, reflector);
+      reflector.position.set(x - Math.sign(x) * 0.04, 0.66, 0);
+      roadSlice.add(post, cap, reflector);
     }
 
     // Armored bridge side pylons every 21 units for strong forward speed & sci-fi architecture
     if (i % 3 === 0) {
       for (const sx of [-1, 1]) {
         const pylon = new THREE.Mesh(pylonGeo, roadWallMat);
-        pylon.position.set(sx * 5.65, 0.35, z);
+        pylon.position.set(sx * 5.65, 0.35, 0);
         pylon.rotation.z = sx * -0.14;
         pylon.castShadow = true;
         const light = new THREE.Mesh(pylonLightGeo, pylonAccentMat);
-        light.position.set(sx * 5.4, 1.05, z);
+        light.position.set(sx * 5.4, 1.05, 0);
         light.rotation.z = sx * -0.14;
-        scrollGroup.add(pylon, light);
+        roadSlice.add(pylon, light);
       }
     }
+
+    const vSlice = new THREE.Group();
+    vSlice.position.z = z;
+    valkarScrollProps.add(vSlice);
+    scrollSlices.push(vSlice);
 
     // --- Valkar-IV Desert Props ---
     if (i % 2 === 0) {
       const side = i % 4 === 0 ? -1 : 1;
       const rock = new THREE.Mesh(rockGeo, MAT.rock);
       rock.scale.set(1.6 + (i % 3) * 0.6, 0.9 + (i % 2) * 0.5, 1.3);
-      rock.position.set(side * (12.8 + (i % 3) * 3.8), -1.05, z);
+      rock.position.set(side * (12.8 + (i % 3) * 3.8), -1.05, 0);
       rock.rotation.y = i * 0.9;
       rock.castShadow = true;
       rock.receiveShadow = true;
-      valkarScrollProps.add(rock);
+      vSlice.add(rock);
     }
 
     if (i % 4 === 1) {
@@ -504,10 +515,15 @@ export function createEnvironment(
       const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), MAT.amberGlow);
       beacon.position.y = 4.35;
       tower.add(base, mast, dish, beacon);
-      tower.position.set(side * (13.2 + (i % 3) * 3.2), -1.6, z + 2);
+      tower.position.set(side * (13.2 + (i % 3) * 3.2), -1.6, 2);
       tower.rotation.y = side * -0.4;
-      valkarScrollProps.add(tower);
+      vSlice.add(tower);
     }
+
+    const kSlice = new THREE.Group();
+    kSlice.position.z = z;
+    kryosScrollProps.add(kSlice);
+    scrollSlices.push(kSlice);
 
     // --- Kryos-9 Glacial Props: 3D Ice Crystal Spires, Glacier Rocks & Cryo Relays ---
     if (i % 2 === 0) {
@@ -528,8 +544,8 @@ export function createEnvironment(
       glacierRock.scale.set(1.4, 0.72, 1.2);
       glacierRock.position.set(0.2, 0.25, -0.4);
       cluster.add(mainSpire, subSpire, glacierRock);
-      cluster.position.set(side * (7.8 + (i % 3) * 1.4), -1.6, z);
-      kryosScrollProps.add(cluster);
+      cluster.position.set(side * (7.8 + (i % 3) * 1.4), -1.6, 0);
+      kSlice.add(cluster);
     }
 
     if (i % 4 === 1) {
@@ -544,9 +560,14 @@ export function createEnvironment(
       const glow = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), MAT.visorCyan);
       glow.position.y = 4.85;
       relay.add(plinth, pylon, crystalCore, glow);
-      relay.position.set(side * (8.6 + (i % 3) * 1.3), -1.6, z + 1.5);
-      kryosScrollProps.add(relay);
+      relay.position.set(side * (8.6 + (i % 3) * 1.3), -1.6, 1.5);
+      kSlice.add(relay);
     }
+
+    const pSlice = new THREE.Group();
+    pSlice.position.z = z;
+    pyrosScrollProps.add(pSlice);
+    scrollSlices.push(pSlice);
 
     // --- Pyros-Prime Volcanic Props: Basalt Crags, Magma Stacks & Side Foundry Pylons ---
     if (i % 2 === 0) {
@@ -561,8 +582,8 @@ export function createEnvironment(
       magmaRing.rotation.x = Math.PI / 2;
       magmaRing.position.y = 0.2;
       crag.add(pillar, magmaRing);
-      crag.position.set(side * (8.0 + (i % 3) * 1.4), -1.6, z);
-      pyrosScrollProps.add(crag);
+      crag.position.set(side * (8.0 + (i % 3) * 1.4), -1.6, 0);
+      pSlice.add(crag);
     }
 
     if (i % 4 === 1) {
@@ -575,35 +596,40 @@ export function createEnvironment(
       const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.38, 8), magmaGlowMat);
       collar.position.y = 3.55;
       stack.add(base, chimney, collar);
-      stack.position.set(side * (8.8 + (i % 3) * 1.3), -1.6, z + 1.5);
-      pyrosScrollProps.add(stack);
+      stack.position.set(side * (8.8 + (i % 3) * 1.3), -1.6, 1.5);
+      pSlice.add(stack);
     }
 
     if (i % 4 === 2) {
       for (const sx of [-1, 1]) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.48, 3.4, 0.6), MAT.droidMetal);
-        post.position.set(sx * 5.85, 1.45, z);
+        post.position.set(sx * 5.85, 1.45, 0);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.68), basaltMat);
-        cap.position.set(sx * 5.85, 3.22, z);
+        cap.position.set(sx * 5.85, 3.22, 0);
         const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 0.24), magmaGlowMat);
-        lamp.position.set(sx * 5.56, 2.0, z);
-        pyrosScrollProps.add(post, cap, lamp);
+        lamp.position.set(sx * 5.56, 2.0, 0);
+        pSlice.add(post, cap, lamp);
       }
     }
+
+    const nSlice = new THREE.Group();
+    nSlice.position.z = z;
+    nexoScrollProps.add(nSlice);
+    scrollSlices.push(nSlice);
 
     // --- Nexo Zero Orbital Props: Glowing Side Cyber Pylons & Holographic Monoliths ---
     if (i % 4 === 2) {
       for (const sx of [-1, 1]) {
         const col = new THREE.Mesh(new THREE.BoxGeometry(0.44, 3.6, 0.48), nexoFrameMat);
-        col.position.set(sx * 5.85, 1.55, z);
+        col.position.set(sx * 5.85, 1.55, 0);
         col.rotation.z = sx * -0.1;
         const strip = new THREE.Mesh(
           new THREE.BoxGeometry(0.14, 2.8, 0.18),
           i % 8 === 2 ? nexoCyanMat : nexoVioletMat
         );
-        strip.position.set(sx * 5.62, 1.6, z);
+        strip.position.set(sx * 5.62, 1.6, 0);
         strip.rotation.z = sx * -0.1;
-        nexoScrollProps.add(col, strip);
+        nSlice.add(col, strip);
       }
     }
 
@@ -621,8 +647,8 @@ export function createEnvironment(
         ring.position.y = ry;
         mono.add(ring);
       }
-      mono.position.set(side * (8.2 + (i % 3) * 1.4), -1.6, z + 1);
-      nexoScrollProps.add(mono);
+      mono.position.set(side * (8.2 + (i % 3) * 1.4), -1.6, 1);
+      nSlice.add(mono);
     }
   }
   runnerGroup.add(scrollGroup);
@@ -1175,7 +1201,6 @@ export function createEnvironment(
     courtyardMat.color.setHex(0xffffff);
   };
 
-  let scrollAccum = 0;
   return {
     group,
     applyBiome(biome: PlanetBiome) {
@@ -1194,8 +1219,11 @@ export function createEnvironment(
       syncAtmosphere();
     },
     updateScroll(distanceDelta: number) {
-      scrollAccum = (scrollAccum + distanceDelta) % spacing;
-      scrollGroup.position.z = scrollAccum;
+      // Per-slice wrapping keeps every rock, pylon, spire, and tower fixed in world space while visible.
+      for (const slice of scrollSlices) {
+        slice.position.z += distanceDelta;
+        while (slice.position.z > 26) slice.position.z -= span;
+      }
       const roadOffsetStep = (distanceDelta * 14) / roadLength;
       const floorRepeat = activeBiome?.id === 'kryos' || activeBiome?.id === 'valkar' || !activeBiome ? 20 : 18;
       const sandOffsetStep = (distanceDelta * floorRepeat) / 230;
@@ -1405,7 +1433,18 @@ export function createMotorcycleMesh(): MotorcycleRig {
   const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.08), MAT.visorCyan);
   headlight.position.set(0, 0.78, -0.66);
 
-  group.add(frontWheel, rearWheel, fairing, cowl, windshield, fork, handleBar, headlight);
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.46), MAT.tire);
+  saddle.position.set(0, 0.77, 0.14);
+
+  const pegGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.14, 8);
+  for (const sx of [-1, 1]) {
+    const peg = new THREE.Mesh(pegGeo, MAT.chrome);
+    peg.rotation.z = Math.PI / 2;
+    peg.position.set(sx * 0.29, 0.25, 0.02);
+    group.add(peg);
+  }
+
+  group.add(frontWheel, rearWheel, fairing, cowl, windshield, fork, handleBar, headlight, saddle);
   return { group, frontWheel, rearWheel };
 }
 

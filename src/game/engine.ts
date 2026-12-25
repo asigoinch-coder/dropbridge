@@ -1472,6 +1472,8 @@ export class LastBridgeEngine {
     ) {
       return;
     }
+    const city = this.getCurrentTerritory().cities[cityIdx];
+    if (!city || this.campaign.conqueredCities.includes(city.id)) return;
     this.campaign.selectedCityIndex = cityIdx;
     this.saveCampaign();
     this.emitHud();
@@ -1570,8 +1572,17 @@ export class LastBridgeEngine {
     return pack.coins;
   }
 
-  public startCity(): void {
+  public startCity(allowConquered = false): void {
     if (!this.assetsReady) return;
+    const planet = this.getCurrentPlanet();
+    const zone = this.getCurrentRegion();
+    const city = this.getCurrentCity();
+    const canReplay = allowConquered || this.isPreviewMode() || this.qaCampaign;
+    if (!canReplay && this.campaign.conqueredCities.includes(city.id)) {
+      this.showToast('✅ Esta zona ya está conquistada');
+      this.emitHud();
+      return;
+    }
     this.sound.unlock();
     this.clearEntities();
     this.squadGroup.position.set(0, 0, PLAYER_Z);
@@ -1581,9 +1592,6 @@ export class LastBridgeEngine {
     this.camLookAt.copy(RUNNER_CAM_LOOK);
     this.camera.lookAt(this.camLookAt);
 
-    const planet = this.getCurrentPlanet();
-    const zone = this.getCurrentRegion();
-    const city = this.getCurrentCity();
     this.env.setMode('runner');
     this.env.applyBiome(planet.biome);
     this.levelDef = getZoneRunnerLevel(
@@ -1889,6 +1897,10 @@ export class LastBridgeEngine {
 
   public nextLevel(): void {
     this.advanceToNextTarget();
+    if (this.campaign.conqueredCities.includes(this.getCurrentCity().id)) {
+      this.returnToMap();
+      return;
+    }
     this.startCity();
   }
 
@@ -2217,12 +2229,12 @@ export class LastBridgeEngine {
       tier < 3 ? 'shotgun' : tier < 8 ? 'moto' : tier < 15 ? 'minigun' : 'laser';
 
     if (req.mode === 'runner') {
-      this.startCity();
+      this.startCity(true);
       return;
     }
 
     if (req.mode === 'boss') {
-      this.startCity();
+      this.startCity(true);
       this.squadCount = Math.min(36, 12 + Math.round(tier * 1.15));
       this.weapon = adminWeapon;
       this.syncSquadWeapons();
@@ -2237,7 +2249,7 @@ export class LastBridgeEngine {
     }
 
     if (req.mode === 'siege') {
-      this.startCity();
+      this.startCity(true);
       this.squadCount = Math.min(40, 14 + Math.round(tier * 1.25));
       this.weapon = adminWeapon;
       this.status = 'transition';
@@ -2296,7 +2308,7 @@ export class LastBridgeEngine {
       this.campaign.selectedRegionIndex = 11;
       this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
       this.campaign.selectedCityIndex = 2;
-      this.startCity();
+      this.startCity(true);
       this.toastText = `👑 CAPITAL COMPLETA: ${planet.name.toUpperCase()}`;
       this.toastTimer = 2.4;
       this.emitHud();
@@ -2912,16 +2924,12 @@ export class LastBridgeEngine {
         rig.root.rotation.y = 0;
         rig.modelWrapper.rotation.z = 0;
       }
-      rig.root.position.set(
-        this.soldierPosX[i],
-        i === 0 && stats.mountedMoto ? 0.56 : 0,
-        this.soldierPosZ[i]
-      );
+      rig.root.position.set(this.soldierPosX[i], 0, this.soldierPosZ[i]);
     }
 
     if (snap) {
       this.squadBadgeSprite.position.x = this.playerX;
-      this.motoMount.group.position.x = this.playerX;
+      this.motoMount.group.position.set(this.playerX, 0, this.soldierPosZ[0]);
       this.motoMount.group.rotation.set(0, 0, 0);
     }
 
@@ -2947,21 +2955,21 @@ export class LastBridgeEngine {
       const vx = (this.soldierPosX[i] - prevX) / Math.max(dt, 0.001);
       this.soldierVelX[i] += (vx - this.soldierVelX[i]) * Math.min(1, dt * 12);
 
-      rig.root.position.set(
-        this.soldierPosX[i],
-        i === 0 && stats.mountedMoto ? 0.56 : 0,
-        this.soldierPosZ[i]
-      );
-      rig.root.rotation.y = THREE.MathUtils.clamp(-this.soldierVelX[i] * 0.045, -0.38, 0.38);
-      rig.modelWrapper.rotation.z = THREE.MathUtils.clamp(-this.soldierVelX[i] * 0.022, -0.18, 0.18);
+      rig.root.position.set(this.soldierPosX[i], 0, this.soldierPosZ[i]);
+      if (i === 0 && stats.mountedMoto) {
+        const bikeYawY = THREE.MathUtils.clamp(-this.soldierVelX[0] * 0.035, -0.28, 0.28);
+        const bikeLeanZ = THREE.MathUtils.clamp(-this.soldierVelX[0] * 0.032, -0.26, 0.26);
+        rig.root.rotation.y = bikeYawY;
+        rig.modelWrapper.rotation.z = bikeLeanZ;
+        this.motoMount.group.position.set(this.soldierPosX[0], 0, this.soldierPosZ[0]);
+        this.motoMount.group.rotation.set(0, bikeYawY, bikeLeanZ);
+      } else {
+        rig.root.rotation.y = THREE.MathUtils.clamp(-this.soldierVelX[i] * 0.045, -0.38, 0.38);
+        rig.modelWrapper.rotation.z = THREE.MathUtils.clamp(-this.soldierVelX[i] * 0.022, -0.18, 0.18);
+      }
     }
 
     this.squadBadgeSprite.position.x = this.soldierPosX[0];
-    if (this.motoMount.group.visible) {
-      this.motoMount.group.position.x = this.soldierPosX[0];
-      this.motoMount.group.rotation.z = THREE.MathUtils.clamp(-this.soldierVelX[0] * 0.032, -0.26, 0.26);
-      this.motoMount.group.rotation.y = THREE.MathUtils.clamp(-this.soldierVelX[0] * 0.035, -0.28, 0.28);
-    }
   }
 
   private spawnBarrel(x: number, z: number, hp: number, reward: BarrelReward): void {
@@ -3581,7 +3589,6 @@ export class LastBridgeEngine {
     if (kind === 'moto') {
       motoRig = createMotorcycleMesh();
       rig.root.add(motoRig.group);
-      rig.modelWrapper.position.y = 0.56;
       rig.setMode('mount');
     } else if (kind === 'shotgunner') {
       rig.setWeapon('shotgun');
