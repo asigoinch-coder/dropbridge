@@ -3,6 +3,7 @@ import {
   getPlanetConqueredZonesCount,
   isPlanetConquered,
   isPlanetUnlocked,
+  type PlanetDef,
   type PlanetId
 } from './campaign';
 
@@ -10,21 +11,294 @@ interface StarSpec {
   nx: number;
   ny: number;
   r: number;
+  color: string;
   phase: number;
   speed: number;
+  flare: boolean;
 }
 
-const PLANET_LAYOUT: Array<[number, number]> = [
-  [0.17, 0.65],
-  [0.39, 0.38],
-  [0.62, 0.63],
-  [0.83, 0.35]
+interface HitRegion {
+  idx: number;
+  cx: number;
+  cy: number;
+  cr: number;
+  rx: number;
+  ry: number;
+  rw: number;
+  rh: number;
+}
+
+interface LayoutSlot {
+  nx: number;
+  ny: number;
+  cardSide: 1 | -1;
+}
+
+// Portrait-optimized ascending S-curve constellation (respects topbar & travel CTA)
+const PLANET_LAYOUT: LayoutSlot[] = [
+  { nx: 0.24, ny: 0.76, cardSide: 1 },
+  { nx: 0.76, ny: 0.57, cardSide: -1 },
+  { nx: 0.24, ny: 0.38, cardSide: 1 },
+  { nx: 0.75, ny: 0.19, cardSide: -1 }
 ];
+
+const STAR_COLORS = ['#ffffff', '#bae6fd', '#fef08a', '#ddd6fe'];
+
+// Compact deterministic 3D value noise / fBM for crisp spherical planet sprites
+function hash3(x: number, y: number, z: number, seed: number): number {
+  let n =
+    Math.imul(x, 374761393) +
+    Math.imul(y, 668265263) +
+    Math.imul(z, 2147483647) +
+    Math.imul(seed, 1597334677);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function noise3(x: number, y: number, z: number, seed: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const fx = smooth(x - ix);
+  const fy = smooth(y - iy);
+  const fz = smooth(z - iz);
+
+  const n000 = hash3(ix, iy, iz, seed);
+  const n100 = hash3(ix + 1, iy, iz, seed);
+  const n010 = hash3(ix, iy + 1, iz, seed);
+  const n110 = hash3(ix + 1, iy + 1, iz, seed);
+  const n001 = hash3(ix, iy, iz + 1, seed);
+  const n101 = hash3(ix + 1, iy, iz + 1, seed);
+  const n011 = hash3(ix, iy + 1, iz + 1, seed);
+  const n111 = hash3(ix + 1, iy + 1, iz + 1, seed);
+
+  const nx00 = lerp(n000, n100, fx);
+  const nx10 = lerp(n010, n110, fx);
+  const nx01 = lerp(n001, n101, fx);
+  const nx11 = lerp(n011, n111, fx);
+
+  return lerp(lerp(nx00, nx10, fy), lerp(nx01, nx11, fy), fz);
+}
+
+function fbm3(x: number, y: number, z: number, seed: number, octaves = 4): number {
+  let sum = 0;
+  let amp = 0.5;
+  let freq = 1;
+  let norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * noise3(x * freq, y * freq, z * freq, seed + i * 37);
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2.06;
+  }
+  return sum / norm;
+}
+
+function mixRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): [number, number, number] {
+  const k = Math.max(0, Math.min(1, t));
+  return [
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k
+  ];
+}
+
+function evalQuadBezier(
+  ax: number,
+  ay: number,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  t: number
+): [number, number] {
+  const u = 1 - t;
+  return [u * u * ax + 2 * u * t * cx + t * t * bx, u * u * ay + 2 * u * t * cy + t * t * by];
+}
+
+// Pre-rendered 192×192 sunlit 3D-shaded sphere sprite matching each planet's 3D biome
+function buildPlanetSprite(planet: PlanetDef): HTMLCanvasElement {
+  const size = 192;
+  const half = size * 0.5;
+  const rad = size * 0.44;
+  const can = document.createElement('canvas');
+  can.width = size;
+  can.height = size;
+  const ctx = can.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  const seed = planet.order * 1013 + 29;
+  const atmoHex = planet.biome.globeAtmosphere;
+  const atmoRgb: [number, number, number] = [
+    (atmoHex >> 16) & 255,
+    (atmoHex >> 8) & 255,
+    atmoHex & 255
+  ];
+
+  // Key sunlight from upper-left front
+  const lx = -0.58;
+  const ly = -0.44;
+  const lz = 0.68;
+  const lLen = Math.hypot(lx, ly, lz);
+  const sLx = lx / lLen;
+  const sLy = ly / lLen;
+  const sLz = lz / lLen;
+  const hx = sLx;
+  const hy = sLy;
+  const hz = sLz + 1;
+  const hLen = Math.hypot(hx, hy, hz);
+  const sHx = hx / hLen;
+  const sHy = hy / hLen;
+  const sHz = hz / hLen;
+
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      const dx = (px + 0.5 - half) / rad;
+      const dy = (py + 0.5 - half) / rad;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 1.04) continue;
+
+      const edgeAlpha = d2 <= 0.96 ? 1 : Math.max(0, 1 - (Math.sqrt(d2) - 0.98) / 0.04);
+      if (edgeAlpha <= 0) continue;
+
+      const dz = Math.sqrt(Math.max(0, 1 - d2));
+      // Slight planetary tilt for more natural continents
+      const ux = dx * 0.94 - dz * 0.34;
+      const uy = -dy;
+      const uz = dx * 0.34 + dz * 0.94;
+      const absLat = Math.abs(uy);
+
+      const elev = fbm3(ux * 2.3, uy * 2.3, uz * 2.3, seed, 4);
+      const detail = fbm3(ux * 6.5, uy * 6.5, uz * 6.5, seed + 503, 3);
+      const ridge = 1 - Math.abs(fbm3(ux * 4.0, uy * 4.0, uz * 4.0, seed + 809, 3) * 2 - 1);
+
+      let rgb: [number, number, number] = [120, 120, 120];
+      let emRgb: [number, number, number] = [0, 0, 0];
+      let specPow = 0;
+      let specAmt = 0;
+
+      if (planet.id === 'valkar') {
+        if (absLat > 0.86 - elev * 0.08) {
+          rgb = mixRgb([214, 206, 194], [248, 242, 232], detail);
+        } else if (elev < 0.42) {
+          rgb = mixRgb([58, 40, 32], [126, 80, 48], elev / 0.42);
+        } else if (elev < 0.64) {
+          rgb = mixRgb([178, 118, 66], [234, 180, 116], (elev - 0.42) / 0.22);
+          if (detail > 0.65 && absLat < 0.65) emRgb = [255, 196, 108];
+        } else {
+          rgb = mixRgb([138, 82, 48], [212, 166, 124], ridge * 0.7 + detail * 0.3);
+        }
+      } else if (planet.id === 'kryos') {
+        if (elev < 0.48 && absLat < 0.8) {
+          if (elev > 0.42) {
+            rgb = mixRgb([18, 96, 158], [72, 192, 224], (elev - 0.42) / 0.06);
+          } else {
+            rgb = mixRgb([8, 30, 68], [24, 82, 148], elev / 0.42);
+          }
+          specPow = 28;
+          specAmt = 0.65;
+        } else {
+          rgb = mixRgb([138, 204, 242], [246, 252, 255], Math.min(1, (elev - 0.46) * 2.3 + detail * 0.25));
+          if (detail > 0.69 && elev < 0.68) emRgb = [130, 228, 255];
+        }
+      } else if (planet.id === 'pyros') {
+        const crack = Math.abs(fbm3(ux * 5.2, uy * 5.2, uz * 5.2, seed + 211, 3) - 0.5) * 2;
+        if (crack < 0.1 && elev < 0.62) {
+          const heat = 1 - crack / 0.1;
+          const core = heat * heat;
+          rgb = mixRgb([178, 38, 8], [255, 242, 152], core);
+          emRgb = mixRgb([210, 48, 8], [255, 222, 92], core);
+        } else {
+          rgb = mixRgb([24, 18, 22], [88, 52, 42], elev * 0.7 + ridge * 0.3);
+        }
+      } else {
+        const gx = Math.abs((((ux * 22) % 1) + 1) % 1 - 0.5);
+        const gz = Math.abs((((uz * 22) % 1) + 1) % 1 - 0.5);
+        const grid = gx < 0.038 || gz < 0.038;
+        const hub = gx < 0.09 && gz < 0.09 && detail > 0.54;
+        if ((elev > 0.46 && detail > 0.46 && grid) || hub) {
+          rgb = [148, 205, 255];
+          emRgb = detail > 0.6 || hub ? [204, 118, 255] : [64, 212, 255];
+        } else {
+          rgb = mixRgb([14, 20, 42], [62, 78, 122], elev * 0.75 + ridge * 0.25);
+          specPow = 18;
+          specAmt = 0.26;
+        }
+      }
+
+      // Soft drifting cloud wisps
+      if (planet.id !== 'nexo') {
+        const cloud = fbm3(ux * 3.1 + 1.4, uy * 3.7, uz * 3.1 - 0.6, seed + 991, 3);
+        const cAmt = Math.max(0, Math.min(0.62, (cloud - 0.52) * 2.4));
+        if (cAmt > 0) {
+          const cCol: [number, number, number] =
+            planet.id === 'pyros' ? [232, 168, 130] : [248, 250, 255];
+          rgb = mixRgb(rgb, cCol, cAmt);
+        }
+      }
+
+      // Lighting + subtle bump relief perturbation
+      const bEps = fbm3((ux + 0.03) * 2.3, uy * 2.3, uz * 2.3, seed, 2) - elev;
+      const nx = dx + bEps * 0.6;
+      const ny = dy;
+      const nz = dz;
+      const nLen = Math.hypot(nx, ny, nz);
+      const snx = nx / nLen;
+      const sny = ny / nLen;
+      const snz = nz / nLen;
+
+      const ndl = snx * sLx + sny * sLy + snz * sLz;
+      const diff = Math.max(0, ndl);
+      const ambient = 0.14;
+      const lit = ambient + diff * 0.94;
+      const spec = specAmt > 0 && diff > 0 ? Math.pow(Math.max(0, snx * sHx + sny * sHy + snz * sHz), specPow) * specAmt : 0;
+
+      // Fresnel atmospheric limb glow strongest on sunlit edge
+      const fresnel = Math.pow(1 - Math.max(0, dz), 3.0);
+      const sunTerm = Math.max(0.22, Math.min(1, (ndl + 0.35) / 1.05));
+      const rim = fresnel * sunTerm * 0.85;
+
+      // Emissive stays brightly visible on the dark night hemisphere
+      const emBoost = planet.id === 'pyros' || planet.id === 'nexo' ? 1.0 : 0.72 * (1 - diff * 0.82);
+
+      const r = Math.min(255, rgb[0] * lit + emRgb[0] * emBoost + spec * 255 + atmoRgb[0] * rim);
+      const g = Math.min(255, rgb[1] * lit + emRgb[1] * emBoost + spec * 255 + atmoRgb[1] * rim);
+      const b = Math.min(255, rgb[2] * lit + emRgb[2] * emBoost + spec * 255 + atmoRgb[2] * rim);
+
+      const o = (py * size + px) * 4;
+      data[o] = r;
+      data[o + 1] = g;
+      data[o + 2] = b;
+      data[o + 3] = Math.round(edgeAlpha * 255);
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return can;
+}
 
 export class GalaxyMapView {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly stars: StarSpec[] = [];
+  private readonly planetSprites = new Map<PlanetId, HTMLCanvasElement>();
+  private bgCache: HTMLCanvasElement | null = null;
+  private bgCacheW = 0;
+  private bgCacheH = 0;
 
   private visible = false;
   private animRaf = 0;
@@ -38,7 +312,7 @@ export class GalaxyMapView {
   private previewPlanet: PlanetId | null = null;
   private previewGalaxy = false;
   private planetPendingCoins: number[] = [];
-  private nodePositions: Array<{ x: number; y: number; r: number }> = [];
+  private hitRegions: HitRegion[] = [];
 
   private readonly onSelectPlanetNode: (planetIdx: number) => void;
 
@@ -47,18 +321,111 @@ export class GalaxyMapView {
     this.ctx = canvas.getContext('2d')!;
     this.onSelectPlanetNode = onSelectPlanetNode;
 
-    for (let i = 0; i < 95; i++) {
+    // 220 deterministic multi-color stars + 10 hero cross-flare stars
+    let s = 4219;
+    const rand = () => {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < 220; i++) {
+      const flare = i < 10;
       this.stars.push({
-        nx: ((i * 73 + 19) % 101) / 101,
-        ny: ((i * 137 + 41) % 97) / 97,
-        r: (i % 3 === 0 ? 1.7 : 0.95),
-        phase: i * 0.7,
-        speed: 1.2 + (i % 4) * 0.55
+        nx: rand(),
+        ny: rand(),
+        r: flare ? 1.9 + rand() * 0.9 : 0.65 + rand() * 1.15,
+        color: STAR_COLORS[i % STAR_COLORS.length],
+        phase: rand() * Math.PI * 2,
+        speed: 0.9 + rand() * 1.9,
+        flare
       });
     }
 
     this.bindInput();
     this.lastTime = performance.now();
+  }
+
+  private getPlanetSprite(planet: PlanetDef): HTMLCanvasElement {
+    let spr = this.planetSprites.get(planet.id);
+    if (!spr) {
+      spr = buildPlanetSprite(planet);
+      this.planetSprites.set(planet.id, spr);
+    }
+    return spr;
+  }
+
+  private getBackdrop(w: number, h: number): HTMLCanvasElement {
+    const rw = Math.max(1, Math.round(w));
+    const rh = Math.max(1, Math.round(h));
+    if (this.bgCache && this.bgCacheW === rw && this.bgCacheH === rh) {
+      return this.bgCache;
+    }
+    const can = document.createElement('canvas');
+    can.width = rw;
+    can.height = rh;
+    const ctx = can.getContext('2d')!;
+
+    // Deep space base gradient
+    const bg = ctx.createRadialGradient(rw * 0.5, rh * 0.45, 24, rw * 0.5, rh * 0.5, Math.max(rw, rh) * 0.85);
+    bg.addColorStop(0, '#0e1733');
+    bg.addColorStop(0.55, '#070b1a');
+    bg.addColorStop(1, '#02040a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, rw, rh);
+
+    // Sweeping diagonal Milky Way / Sector Aether volumetric nebula clouds
+    const puffs: Array<[number, number, number, string]> = [
+      [0.2, 0.78, 0.55, 'rgba(245, 158, 11, 0.10)'],
+      [0.42, 0.64, 0.52, 'rgba(56, 189, 248, 0.11)'],
+      [0.68, 0.52, 0.56, 'rgba(14, 165, 233, 0.13)'],
+      [0.32, 0.36, 0.52, 'rgba(249, 115, 22, 0.10)'],
+      [0.62, 0.24, 0.58, 'rgba(168, 85, 247, 0.14)'],
+      [0.82, 0.18, 0.42, 'rgba(56, 189, 248, 0.12)']
+    ];
+    for (const [px, py, pr, col] of puffs) {
+      const rr = Math.max(rw, rh) * pr;
+      const g = ctx.createRadialGradient(px * rw, py * rh, 8, px * rw, py * rh, rr);
+      g.addColorStop(0, col);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, rw, rh);
+    }
+
+    // Subtle sci-fi war-room astrometry radar arcs & coordinate lines
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.065)';
+    ctx.lineWidth = 1;
+    const cx = rw * 0.5;
+    const cy = rh * 1.08;
+    for (const frac of [0.34, 0.54, 0.74, 0.94]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, rh * frac, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+    }
+    ctx.setLineDash([4, 8]);
+    ctx.beginPath();
+    ctx.moveTo(rw * 0.5, 0);
+    ctx.lineTo(rw * 0.5, rh);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = '600 9px "Chakra Petch", "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.textAlign = 'left';
+    for (let i = 0; i < PLANET_LAYOUT.length; i++) {
+      const y = PLANET_LAYOUT[i].ny * rh;
+      ctx.fillText(`SEC-0${i + 1}`, 10, y - 4);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(rw, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    this.bgCache = can;
+    this.bgCacheW = rw;
+    this.bgCacheH = rh;
+    return can;
   }
 
   private bindInput(): void {
@@ -69,18 +436,14 @@ export class GalaxyMapView {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
 
-      let hitIdx = -1;
-      let bestDist = 42;
-      for (let i = 0; i < this.nodePositions.length; i++) {
-        const node = this.nodePositions[i];
-        const d = Math.hypot(node.x - x, node.y - y);
-        if (d < bestDist) {
-          bestDist = d;
-          hitIdx = i;
+      // Hit-test both the planet sphere and its tactical callout card
+      for (const h of this.hitRegions) {
+        const onSphere = Math.hypot(h.cx - x, h.cy - y) <= h.cr + 12;
+        const onCard = x >= h.rx && x <= h.rx + h.rw && y >= h.ry && y <= h.ry + h.rh;
+        if (onSphere || onCard) {
+          this.onSelectPlanetNode(h.idx);
+          return;
         }
-      }
-      if (hitIdx >= 0) {
-        this.onSelectPlanetNode(hitIdx);
       }
     });
 
@@ -106,7 +469,7 @@ export class GalaxyMapView {
   public resize(): void {
     const parent = this.canvas.parentElement;
     const w = parent ? parent.clientWidth : 380;
-    const h = parent ? parent.clientHeight : 280;
+    const h = parent ? parent.clientHeight : 540;
     if (w <= 0 || h <= 0) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(w * dpr);
@@ -142,6 +505,97 @@ export class GalaxyMapView {
     );
   }
 
+  private drawNexoRingHalf(x: number, y: number, r: number, front: boolean, unlocked: boolean): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.34);
+    const start = front ? 0 : Math.PI;
+    const end = front ? Math.PI : Math.PI * 2;
+    ctx.lineCap = 'round';
+
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.56, r * 0.42, 0, start, end);
+    ctx.strokeStyle = unlocked ? 'rgba(192, 132, 252, 0.72)' : 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = unlocked ? 3.2 : 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.38, r * 0.36, 0, start, end);
+    ctx.strokeStyle = unlocked ? 'rgba(56, 189, 248, 0.65)' : 'rgba(100, 116, 139, 0.22)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawOrbitingMoon(
+    x: number,
+    y: number,
+    r: number,
+    orbitR: number,
+    speed: number,
+    phase: number,
+    frontPass: boolean,
+    color: string
+  ): void {
+    const ang = this.clock * speed + phase;
+    const s = Math.sin(ang);
+    if ((frontPass && s < 0) || (!frontPass && s >= 0)) return;
+    const mx = x + Math.cos(ang) * orbitR;
+    const my = y + s * orbitR * 0.32;
+    const mr = Math.max(2.6, r * 0.115 * (0.85 + 0.15 * s));
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawDropshipOrbit(x: number, y: number, r: number): void {
+    const ctx = this.ctx;
+    const rx = r + 13;
+    const ry = r * 0.56 + 7;
+    const tilt = -0.28;
+    const ang = this.clock * 1.25;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+
+    // Subtle ion trail behind ship
+    for (let i = 1; i <= 5; i++) {
+      const ta = ang - i * 0.12;
+      const tx = Math.cos(ta) * rx;
+      const ty = Math.sin(ta) * ry;
+      ctx.fillStyle = `rgba(56, 189, 248, ${(0.55 - i * 0.09).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(tx, ty, Math.max(1, 2.8 - i * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Ship chevron rotated along orbit tangent
+    const sx = Math.cos(ang) * rx;
+    const sy = Math.sin(ang) * ry;
+    const vx = -Math.sin(ang) * rx;
+    const vy = Math.cos(ang) * ry;
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.atan2(vy, vx));
+    ctx.fillStyle = '#e0f2fe';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(6.5, 0);
+    ctx.lineTo(-4.5, -3.8);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-4.5, 3.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private loop = (now: number): void => {
     if (!this.visible) {
       this.animRaf = 0;
@@ -162,197 +616,326 @@ export class GalaxyMapView {
     if (w <= 0 || h <= 0) return;
 
     const ctx = this.ctx;
-    const bgGrad = ctx.createRadialGradient(w * 0.52, h * 0.48, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.8);
-    bgGrad.addColorStop(0, '#131d3b');
-    bgGrad.addColorStop(0.55, '#090f24');
-    bgGrad.addColorStop(1, '#030612');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(this.getBackdrop(w, h), 0, 0, w, h);
 
-    // Subtle galactic nebula haze
-    const neb = ctx.createLinearGradient(0, h * 0.85, w, h * 0.15);
-    neb.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
-    neb.addColorStop(0.5, 'rgba(139, 92, 246, 0.10)');
-    neb.addColorStop(1, 'rgba(249, 115, 22, 0.07)');
-    ctx.fillStyle = neb;
-    ctx.fillRect(0, 0, w, h);
-
-    // Twinkling stars
+    // Multi-color twinkling starfield + hero diffraction flares
     for (const s of this.stars) {
-      const alpha = 0.3 + 0.55 * (0.5 + 0.5 * Math.sin(this.clock * s.speed + s.phase));
-      ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+      const tw = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(this.clock * s.speed + s.phase));
+      const sx = s.nx * w;
+      const sy = s.ny * h;
+      ctx.save();
+      ctx.globalAlpha = tw;
+      ctx.fillStyle = s.color;
       ctx.beginPath();
-      ctx.arc(s.nx * w, s.ny * h, s.r, 0, Math.PI * 2);
+      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
       ctx.fill();
+      if (s.flare) {
+        const len = s.r * 3.8;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 0.9;
+        ctx.globalAlpha = tw * 0.65;
+        ctx.beginPath();
+        ctx.moveTo(sx - len, sy);
+        ctx.lineTo(sx + len, sy);
+        ctx.moveTo(sx, sy - len);
+        ctx.lineTo(sx, sy + len);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
+    const scale = Math.max(0.78, Math.min(1.08, w / 450));
     const nodes = CAMPAIGN_PLANETS.map((planet, idx) => {
-      const [nx, ny] = PLANET_LAYOUT[idx] ?? [0.2 + idx * 0.2, 0.5];
+      const slot = PLANET_LAYOUT[idx] ?? { nx: 0.5, ny: 0.5, cardSide: 1 as const };
       return {
         planet,
         idx,
-        x: nx * w,
-        y: ny * h,
-        r: idx === 3 ? 25 : 22
+        x: slot.nx * w,
+        y: slot.ny * h,
+        r: Math.round((idx === 3 ? 37 : 32) * scale),
+        cardSide: slot.cardSide
       };
     });
-    this.nodePositions = nodes.map((n) => ({ x: n.x, y: n.y, r: n.r }));
 
-    // Hyperspace lanes between planets
+    // Multi-pass animated hyperspace warp lanes
     for (let i = 0; i < nodes.length - 1; i++) {
       const a = nodes[i];
       const b = nodes[i + 1];
       const routeOpen = this.isNodeUnlocked(i + 1);
+      const ctrlX = (a.x + b.x) * 0.5 + (i % 2 === 0 ? w * 0.14 : -w * 0.14);
+      const ctrlY = (a.y + b.y) * 0.5;
+
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
-      const midX = (a.x + b.x) * 0.5;
-      const midY = (a.y + b.y) * 0.5 + (i % 2 === 0 ? -24 : 24);
-      ctx.quadraticCurveTo(midX, midY, b.x, b.y);
-      ctx.setLineDash([7, 5]);
-      ctx.lineDashOffset = routeOpen ? -this.clock * 22 : 0;
-      ctx.lineWidth = routeOpen ? 2.4 : 1.5;
-      ctx.strokeStyle = routeOpen ? 'rgba(56, 189, 248, 0.72)' : 'rgba(100, 116, 139, 0.42)';
-      ctx.stroke();
+      ctx.quadraticCurveTo(ctrlX, ctrlY, b.x, b.y);
+      if (routeOpen) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.2)';
+        ctx.lineWidth = 8;
+        ctx.stroke();
+
+        ctx.setLineDash([10, 7]);
+        ctx.lineDashOffset = -this.clock * 28;
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Two glowing plasma warp packets gliding smoothly along the lane
+        for (let k = 0; k < 2; k++) {
+          const t = (this.clock * 0.34 + k * 0.5) % 1;
+          const [px, py] = evalQuadBezier(a.x, a.y, ctrlX, ctrlY, b.x, b.y, t);
+          const pg = ctx.createRadialGradient(px, py, 1, px, py, 10);
+          pg.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
+          pg.addColorStop(0.4, 'rgba(56, 189, 248, 0.55)');
+          pg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.arc(px, py, 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        const lockPulse = 0.26 + 0.14 * Math.sin(this.clock * 2.4 + i);
+        ctx.setLineDash([5, 7]);
+        ctx.strokeStyle = `rgba(248, 113, 113, ${lockPulse.toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
-    // Planet spheres + rings + labels
-    const pulse = 1 + Math.sin(this.clock * 4) * 0.06;
+    this.hitRegions = [];
+    const cardW = Math.round(Math.min(188, Math.max(150, w * 0.42)));
+    const cardH = 56;
+    const pulse = 1 + Math.sin(this.clock * 3.8) * 0.05;
+
     for (const n of nodes) {
       const unlocked = this.isNodeUnlocked(n.idx);
       const owned = isPlanetConquered(n.planet, this.conqueredCities, this.defendedZones);
       const isCurrent = n.idx === this.activePlanetIdx;
       const isSelected = n.idx === this.targetPlanetIdx;
       const zonesDone = getPlanetConqueredZonesCount(n.planet, this.conqueredCities);
+      const atmoHex = '#' + n.planet.biome.globeAtmosphere.toString(16).padStart(6, '0');
+      const accentHex = '#' + n.planet.biome.accentColor.toString(16).padStart(6, '0');
 
-      // Atmosphere halo
-      const haloColor =
-        '#' + n.planet.biome.globeAtmosphere.toString(16).padStart(6, '0');
-      const halo = ctx.createRadialGradient(n.x, n.y, n.r * 0.5, n.x, n.y, n.r * 1.9);
-      halo.addColorStop(0, unlocked ? `${haloColor}66` : 'rgba(51, 65, 85, 0.25)');
-      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      // Soft outer atmospheric aura
+      const haloR = n.r * 1.95;
+      const halo = ctx.createRadialGradient(n.x, n.y, n.r * 0.45, n.x, n.y, haloR);
+      halo.addColorStop(0, unlocked ? `${atmoHex}55` : 'rgba(127, 29, 29, 0.22)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(n.x, n.y, n.r * 1.9, 0, Math.PI * 2);
+      ctx.arc(n.x, n.y, haloR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Target reticle if selected
+      // Back half of 3D rings / moons
+      if (n.planet.id === 'nexo') {
+        this.drawNexoRingHalf(n.x, n.y, n.r, false, unlocked);
+      } else if (n.planet.id === 'valkar') {
+        this.drawOrbitingMoon(n.x, n.y, n.r, n.r * 1.48, 0.55, 0.6, false, '#cbd5e1');
+      } else if (n.planet.id === 'kryos') {
+        this.drawOrbitingMoon(n.x, n.y, n.r, n.r * 1.42, -0.62, 2.2, false, '#bae6fd');
+      }
+
+      // Draw pre-rendered 3D-shaded planet sphere sprite
+      const spr = this.getPlanetSprite(n.planet);
+      const drawSize = n.r * 2.27; // sprite sphere radius is 0.44 of canvas width
+      ctx.save();
+      if (!unlocked) ctx.globalAlpha = 0.46;
+      ctx.drawImage(spr, n.x - drawSize * 0.5, n.y - drawSize * 0.5, drawSize, drawSize);
+      ctx.restore();
+
+      // Locked crimson occupation shroud + faint holo scanlines
+      if (!unlocked) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(24, 14, 24, 0.48)';
+        ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+        ctx.fillStyle = 'rgba(248, 113, 113, 0.14)';
+        for (let sy = n.y - n.r; sy < n.y + n.r; sy += 5) {
+          ctx.fillRect(n.x - n.r, sy, n.r * 2, 1.5);
+        }
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Front half of 3D rings / moons
+      if (n.planet.id === 'nexo') {
+        this.drawNexoRingHalf(n.x, n.y, n.r, true, unlocked);
+      } else if (n.planet.id === 'valkar') {
+        this.drawOrbitingMoon(n.x, n.y, n.r, n.r * 1.48, 0.55, 0.6, true, '#e2e8f0');
+      } else if (n.planet.id === 'kryos') {
+        this.drawOrbitingMoon(n.x, n.y, n.r, n.r * 1.42, -0.62, 2.2, true, '#e0f2fe');
+      }
+
+      // Animated orbiting command dropship around current planet
+      if (isCurrent) {
+        this.drawDropshipOrbit(n.x, n.y, n.r);
+      }
+
+      // Selected planet rotating segmented target-lock reticle
       if (isSelected) {
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, (n.r + 8) * pulse, 0, Math.PI * 2);
+        ctx.translate(n.x, n.y);
+        ctx.rotate(this.clock * 0.48);
+        const rr = (n.r + 11) * pulse;
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 2.2;
-        ctx.stroke();
+        for (let q = 0; q < 4; q++) {
+          const base = q * (Math.PI / 2);
+          ctx.beginPath();
+          ctx.arc(0, 0, rr, base + 0.2, base + Math.PI / 2 - 0.2);
+          ctx.stroke();
+        }
         ctx.restore();
-      } else if (isCurrent) {
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r + 5, 0, Math.PI * 2);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
       }
 
-      // Shaded sphere body
-      const sphereGrad = ctx.createRadialGradient(
-        n.x - n.r * 0.35,
-        n.y - n.r * 0.35,
-        n.r * 0.15,
-        n.x,
-        n.y,
-        n.r
-      );
-      if (unlocked) {
-        sphereGrad.addColorStop(0, '#ffffff');
-        sphereGrad.addColorStop(0.25, n.planet.biome.globePrimary);
-        sphereGrad.addColorStop(0.85, n.planet.biome.globeSecondary);
-        sphereGrad.addColorStop(1, '#090d1a');
-      } else {
-        sphereGrad.addColorStop(0, '#64748b');
-        sphereGrad.addColorStop(0.45, '#334155');
-        sphereGrad.addColorStop(1, '#0f172a');
-      }
+      // Tactical callout card anchored with crisp leader line
+      const gap = Math.round(n.r + 22);
+      let cardX = n.cardSide === 1 ? n.x + gap : n.x - gap - cardW;
+      cardX = Math.max(10, Math.min(w - cardW - 10, cardX));
+      const cardY = Math.max(52, Math.min(h - cardH - 58, n.y - cardH * 0.5));
 
+      const anchorFromX = n.x + n.cardSide * (n.r + 6);
+      const anchorToX = n.cardSide === 1 ? cardX : cardX + cardW;
+      ctx.save();
+      ctx.strokeStyle = isSelected
+        ? 'rgba(250, 204, 21, 0.85)'
+        : unlocked
+          ? `${accentHex}99`
+          : 'rgba(100, 116, 139, 0.48)';
+      ctx.lineWidth = isSelected ? 1.6 : 1.1;
       ctx.beginPath();
-      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-      ctx.fillStyle = sphereGrad;
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = unlocked ? 'rgba(255,255,255,0.45)' : 'rgba(100,116,139,0.5)';
+      ctx.moveTo(anchorFromX, n.y);
+      ctx.lineTo(anchorToX, cardY + cardH * 0.5);
       ctx.stroke();
-
-      // Signature orbital ring on Nexo Zero
-      if (n.planet.id === 'nexo') {
-        ctx.save();
-        ctx.translate(n.x, n.y);
-        ctx.rotate(-0.35);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, n.r * 1.55, n.r * 0.42, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = unlocked ? 'rgba(192, 132, 252, 0.85)' : 'rgba(100, 116, 139, 0.45)';
-        ctx.lineWidth = 2.1;
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Planet name & status pill
-      const label = `${n.idx + 1}. ${n.planet.name}`;
-      const subLabel = owned
-        ? `👑 TUYO · 12/12`
-        : isCurrent
-          ? `📍 AQUÍ · ${zonesDone}/12`
-          : unlocked
-            ? `🚀 LISTO · ${zonesDone}/12`
-            : `🔒 BLOQUEADO`;
-      ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
-      const titleW = ctx.measureText(label).width;
-      ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
-      const subW = ctx.measureText(subLabel).width;
-      const boxW = Math.max(titleW, subW) + 16;
-      const boxH = 30;
-      const labelY = Math.min(h - 22, n.y + n.r + 22);
-
-      ctx.fillStyle = isSelected
-        ? 'rgba(15, 23, 42, 0.96)'
-        : 'rgba(15, 23, 42, 0.85)';
+      ctx.fillStyle = isSelected ? '#facc15' : unlocked ? accentHex : '#64748b';
       ctx.beginPath();
-      ctx.roundRect(n.x - boxW / 2, labelY - boxH / 2, boxW, boxH, 8);
+      ctx.arc(anchorFromX, n.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Dark-glass bevelled card body
+      ctx.save();
+      ctx.fillStyle = isSelected ? 'rgba(13, 21, 40, 0.96)' : 'rgba(9, 14, 28, 0.86)';
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 10);
       ctx.fill();
       ctx.lineWidth = isSelected ? 1.8 : 1.1;
-      ctx.strokeStyle = isSelected ? '#facc15' : owned ? '#38bdf8' : unlocked ? '#64748b' : '#334155';
+      ctx.strokeStyle = isSelected
+        ? '#facc15'
+        : owned
+          ? '#38bdf8'
+          : unlocked
+            ? 'rgba(148, 163, 184, 0.34)'
+            : 'rgba(148, 163, 184, 0.16)';
       ctx.stroke();
 
+      // Left/right accent stripe
+      ctx.fillStyle = isSelected ? '#facc15' : unlocked ? accentHex : '#475569';
+      ctx.fillRect(n.cardSide === 1 ? cardX + 1 : cardX + cardW - 4, cardY + 10, 3, cardH - 20);
+
+      // Top row: planet title + status badge
+      const statusText = owned ? 'LIBERADO' : isCurrent ? 'AQUÍ' : unlocked ? 'LISTO' : 'BLOQ.';
+      const statusBg = owned
+        ? 'rgba(56, 189, 248, 0.2)'
+        : isCurrent
+          ? 'rgba(56, 189, 248, 0.24)'
+          : unlocked
+            ? 'rgba(34, 197, 94, 0.2)'
+            : 'rgba(239, 68, 68, 0.18)';
+      const statusColor = owned ? '#fde047' : isCurrent ? '#7dd3fc' : unlocked ? '#86efac' : '#fca5a5';
+
+      ctx.font = '700 8px "Chakra Petch", system-ui, sans-serif';
+      const pillW = ctx.measureText(statusText).width + 9;
+      const pillX = cardX + cardW - pillW - 8;
+      ctx.fillStyle = statusBg;
+      ctx.beginPath();
+      ctx.roundRect(pillX, cardY + 8, pillW, 14, 4);
+      ctx.fill();
+      ctx.fillStyle = statusColor;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(statusText, pillX + pillW * 0.5, cardY + 15.2);
+
+      ctx.textAlign = 'left';
+      ctx.font = '700 11.5px "Chakra Petch", system-ui, sans-serif';
       ctx.fillStyle = unlocked ? '#f8fafc' : '#94a3b8';
-      ctx.fillText(label, n.x, labelY - 5.5);
+      const titleMaxW = Math.max(48, pillX - (cardX + 10) - 6);
+      ctx.fillText(`0${n.idx + 1} · ${n.planet.name.toUpperCase()}`, cardX + 10, cardY + 15.5, titleMaxW);
 
-      ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = owned ? '#fde047' : isCurrent ? '#7dd3fc' : unlocked ? '#86efac' : '#64748b';
-      ctx.fillText(subLabel, n.x, labelY + 6.5);
+      // Middle row: biome subtitle
+      ctx.font = '500 9.5px "Inter", system-ui, sans-serif';
+      ctx.fillStyle = unlocked ? '#94a3b8' : '#64748b';
+      ctx.fillText(n.planet.subtitle, cardX + 10, cardY + 30.5, cardW - 20);
 
+      // Bottom row: progress bar + X/12 tabular count
+      const barX = cardX + 10;
+      const barY = cardY + 42.5;
+      const barW = cardW - 48;
+      const frac = Math.max(0, Math.min(1, zonesDone / 12));
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, 5, 3);
+      ctx.fill();
+      if (frac > 0) {
+        ctx.fillStyle = owned ? '#facc15' : accentHex;
+        ctx.beginPath();
+        ctx.roundRect(barX, barY, Math.max(5, barW * frac), 5, 3);
+        ctx.fill();
+      }
+
+      ctx.textAlign = 'right';
+      ctx.font = '700 9.5px "Chakra Petch", system-ui, sans-serif';
+      ctx.fillStyle = owned ? '#fde047' : unlocked ? '#cbd5e1' : '#64748b';
+      ctx.fillText(`${zonesDone}/12`, cardX + cardW - 8, barY + 3);
+      ctx.restore();
+
+      // Tribute vault badge floating cleanly above planet when coins are ready
       const pending = this.planetPendingCoins[n.idx] ?? 0;
       if (unlocked && pending > 0) {
-        const badgeText = `🏦 +${pending}$`;
-        ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
-        const bw = ctx.measureText(badgeText).width + 12;
+        const badgeText = `+$${pending}`;
+        ctx.font = '700 10px "Chakra Petch", system-ui, sans-serif';
+        const bw = ctx.measureText(badgeText).width + 14;
         const bh = 18;
-        const by = Math.max(16, n.y - n.r - 18);
+        const by = Math.max(48, n.y - n.r - 18);
+        ctx.save();
         ctx.fillStyle = 'rgba(113, 63, 18, 0.94)';
         ctx.beginPath();
-        ctx.roundRect(n.x - bw / 2, by - bh / 2, bw, bh, 9);
+        ctx.roundRect(n.x - bw * 0.5, by - bh * 0.5, bw, bh, 9);
         ctx.fill();
         ctx.lineWidth = 1.2;
         ctx.strokeStyle = '#facc15';
         ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.fillStyle = '#fef08a';
         ctx.fillText(badgeText, n.x, by + 0.5);
+        ctx.restore();
       }
+
+      this.hitRegions.push({
+        idx: n.idx,
+        cx: n.x,
+        cy: n.y,
+        cr: n.r,
+        rx: cardX,
+        ry: cardY,
+        rw: cardW,
+        rh: cardH
+      });
     }
   }
 
   public dispose(): void {
     cancelAnimationFrame(this.animRaf);
+    this.planetSprites.clear();
+    this.bgCache = null;
   }
 }
