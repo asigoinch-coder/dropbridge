@@ -344,12 +344,12 @@ export class LastBridgeEngine {
 
   private status: GameStatus = 'menu';
   private campaign: CampaignSave;
-  private readonly previewPlanet: PlanetId | null = null;
-  private readonly previewPlanetIdx: number = -1;
-  private readonly previewGalaxy: boolean = false;
-  private readonly previewTd: PlanetId | null = null;
-  private readonly previewTdEntrance: number | undefined = undefined;
-  private readonly previewSpace: PlanetId | null = null;
+  private previewPlanet: PlanetId | null = null;
+  private previewPlanetIdx: number = -1;
+  private previewGalaxy: boolean = false;
+  private previewTd: PlanetId | null = null;
+  private previewTdEntrance: number | undefined = undefined;
+  private previewSpace: PlanetId | null = null;
   private previewAutoplay: boolean = false;
   private readonly capitalTd: CapitalTowerDefenseController;
   private readonly spaceTravel: SpaceTravelController;
@@ -966,6 +966,26 @@ export class LastBridgeEngine {
       this.previewSectorComic !== null ||
       this.previewCapital !== null
     );
+  }
+
+  private clearPreviewMode(): void {
+    this.previewPlanet = null;
+    this.previewPlanetIdx = -1;
+    this.previewGalaxy = false;
+    this.previewTd = null;
+    this.previewTdEntrance = undefined;
+    this.previewSpace = null;
+    this.previewAutoplay = false;
+    this.previewTutorial = null;
+    this.previewSectorComic = null;
+    this.previewCapital = null;
+    try {
+      if (window.location.search) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    } catch {
+      // Ignore history errors in restricted contexts
+    }
   }
 
   private hasSeenTutorial(step: TutorialStep): boolean {
@@ -2014,6 +2034,9 @@ export class LastBridgeEngine {
 
   public adminLaunch(req: AdminLaunchRequest): void {
     if (!this.assetsReady || !this.assets) return;
+    if (!this.qaCampaign && this.isPreviewMode()) {
+      this.clearPreviewMode();
+    }
     this.ensureAdminBackup();
     this.adminPaused = false;
     this.sound.unlock();
@@ -2563,6 +2586,9 @@ export class LastBridgeEngine {
     this.adminPaused = false;
     this.inCapitalGauntlet = false;
     this.capitalBossPhase = false;
+    if (!this.qaCampaign && this.isPreviewMode()) {
+      this.clearPreviewMode();
+    }
     const wasVictory = this.status === 'victory';
     const wasExitTutorial = this.activeTutorial === 'exit_to_map';
     this.clearEntities();
@@ -2602,6 +2628,9 @@ export class LastBridgeEngine {
   }
 
   public resetProgress(): void {
+    if (!this.qaCampaign && this.isPreviewMode()) {
+      this.clearPreviewMode();
+    }
     try {
       localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
     } catch {
