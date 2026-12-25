@@ -1092,7 +1092,14 @@ export class CapitalTowerDefenseController {
   private raycaster = new THREE.Raycaster();
 
   private planet: PlanetDef | null = null;
-  private metaSnapshot: MetaUpgrades = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
+  private metaSnapshot: MetaUpgrades = {
+    coins: 0,
+    startSquadLevel: 0,
+    damageLevel: 0,
+    fireRateLevel: 0,
+    ownedSkins: ['vanguard'],
+    equippedSkin: 'vanguard'
+  };
   private planetScale = 1;
   private assets: LoadedAssets | null = null;
 

@@ -37,6 +37,7 @@ import {
   getPlanetFinalBossConfig
 } from './bossController';
 import { CapitalTowerDefenseController } from './capitalTd';
+import { applyMarineSkin } from './comicModels';
 import { getZoneRunnerLevel } from './levels';
 import {
   createBarrelMesh,
@@ -64,7 +65,9 @@ import {
   getEffectiveFireRateMult,
   getEffectiveStartSquad,
   getUpgradeCost,
+  MARINE_SKINS,
   PASSIVE_VAULT_MAX_SEC,
+  SHOP_COIN_PACKS,
   WEAPON_CONFIGS,
   type AdminLaunchRequest,
   type BarrelReward,
@@ -76,6 +79,7 @@ import {
   type LandingPhase,
   type LandingStage,
   type LevelDefinition,
+  type MarineSkinId,
   type MetaUpgrades,
   type TdBuildKind,
   type TrapKind,
@@ -241,23 +245,54 @@ function sanitizeNonNegFinite(v: unknown): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+const VALID_SKIN_IDS = new Set<string>(MARINE_SKINS.map((s) => s.id));
+
+function sanitizeOwnedSkins(raw: unknown): MarineSkinId[] {
+  const out = new Set<MarineSkinId>(['vanguard']);
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && VALID_SKIN_IDS.has(item)) {
+        out.add(item as MarineSkinId);
+      }
+    }
+  }
+  return Array.from(out);
+}
+
+function sanitizeEquippedSkin(raw: unknown, owned: MarineSkinId[]): MarineSkinId {
+  if (typeof raw === 'string' && owned.includes(raw as MarineSkinId)) {
+    return raw as MarineSkinId;
+  }
+  return 'vanguard';
+}
+
 function loadMeta(): MetaUpgrades {
   try {
     localStorage.removeItem('lastbridge_meta_v1');
     const raw = localStorage.getItem(STORAGE_META_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<MetaUpgrades>;
+      const ownedSkins = sanitizeOwnedSkins(parsed.ownedSkins);
       return {
         coins: sanitizeNonNegFinite(parsed.coins),
         startSquadLevel: sanitizeNonNegFinite(parsed.startSquadLevel),
         damageLevel: sanitizeNonNegFinite(parsed.damageLevel),
-        fireRateLevel: sanitizeNonNegFinite(parsed.fireRateLevel)
+        fireRateLevel: sanitizeNonNegFinite(parsed.fireRateLevel),
+        ownedSkins,
+        equippedSkin: sanitizeEquippedSkin(parsed.equippedSkin, ownedSkins)
       };
     }
   } catch {
     // Ignore storage parse failure
   }
-  return { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
+  return {
+    coins: 0,
+    startSquadLevel: 0,
+    damageLevel: 0,
+    fireRateLevel: 0,
+    ownedSkins: ['vanguard'],
+    equippedSkin: 'vanguard'
+  };
 }
 
 function loadCampaign(): CampaignSave {
@@ -614,7 +649,14 @@ export class LastBridgeEngine {
       }
     }
     if (this.qaCampaign) {
-      this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
+      this.meta = {
+        coins: 0,
+        startSquadLevel: 0,
+        damageLevel: 0,
+        fireRateLevel: 0,
+        ownedSkins: ['vanguard'],
+        equippedSkin: 'vanguard'
+      };
       this.campaign = {
         conqueredCities: [],
         defendedZones: [],
@@ -801,6 +843,7 @@ export class LastBridgeEngine {
 
     void loadGameAssets().then((loaded) => {
       this.assets = loaded;
+      applyMarineSkin(this.meta.equippedSkin);
       for (let i = 0; i < MAX_VISIBLE_SOLDIERS; i++) {
         const rig = instantiateAnimatedRig(loaded.marine, loaded.guns, 'player');
         rig.root.add(createContactShadow(0.46));
@@ -1460,6 +1503,46 @@ export class LastBridgeEngine {
     return amount;
   }
 
+  public equipSkin(skinId: MarineSkinId): boolean {
+    if (!this.meta.ownedSkins.includes(skinId)) return false;
+    this.sound.unlock();
+    this.meta.equippedSkin = skinId;
+    applyMarineSkin(skinId);
+    this.saveMeta();
+    this.sound.playUpgrade();
+    const def = MARINE_SKINS.find((s) => s.id === skinId);
+    this.showToast(`🛡️ SKIN EQUIPADA: ${(def?.name ?? skinId).toUpperCase()}`);
+    this.emitHud();
+    return true;
+  }
+
+  public purchaseSkin(skinId: MarineSkinId): boolean {
+    const def = MARINE_SKINS.find((s) => s.id === skinId);
+    if (!def) return false;
+    this.sound.unlock();
+    if (!this.meta.ownedSkins.includes(skinId)) {
+      this.meta.ownedSkins = [...this.meta.ownedSkins, skinId];
+    }
+    this.meta.equippedSkin = skinId;
+    applyMarineSkin(skinId);
+    this.saveMeta();
+    this.sound.playVictory();
+    this.showToast(`✨ SKIN DESBLOQUEADA: ${def.name.toUpperCase()}`);
+    this.emitHud();
+    return true;
+  }
+
+  public purchaseCoinPack(packId: string): number {
+    const pack = SHOP_COIN_PACKS.find((p) => p.id === packId);
+    if (!pack) return 0;
+    this.sound.unlock();
+    this.addCoins(pack.coins);
+    this.sound.playVictory();
+    this.showToast(`💰 +${pack.coins} $ AÑADIDAS`);
+    this.emitHud();
+    return pack.coins;
+  }
+
   public startCity(): void {
     if (!this.assetsReady) return;
     this.sound.unlock();
@@ -1903,12 +1986,16 @@ export class LastBridgeEngine {
       if (!raw) return false;
       const parsed = JSON.parse(raw) as { meta?: MetaUpgrades; campaign?: CampaignSave };
       if (parsed.meta) {
+        const ownedSkins = sanitizeOwnedSkins(parsed.meta.ownedSkins);
         this.meta = {
           coins: Number(parsed.meta.coins) || 0,
           startSquadLevel: Number(parsed.meta.startSquadLevel) || 0,
           damageLevel: Number(parsed.meta.damageLevel) || 0,
-          fireRateLevel: Number(parsed.meta.fireRateLevel) || 0
+          fireRateLevel: Number(parsed.meta.fireRateLevel) || 0,
+          ownedSkins,
+          equippedSkin: sanitizeEquippedSkin(parsed.meta.equippedSkin, ownedSkins)
         };
+        applyMarineSkin(this.meta.equippedSkin);
       }
       if (parsed.campaign) {
         this.campaign = {
@@ -2086,7 +2173,12 @@ export class LastBridgeEngine {
     this.saveCampaign();
 
     if (req.autoLevel) {
-      this.meta = computeAdminRecommendedMeta(pIdx, zone.level, city.isCitadel);
+      const rec = computeAdminRecommendedMeta(pIdx, zone.level, city.isCitadel);
+      this.meta = {
+        ...rec,
+        ownedSkins: this.meta.ownedSkins,
+        equippedSkin: this.meta.equippedSkin
+      };
       this.saveMeta();
     }
 
@@ -2320,7 +2412,12 @@ export class LastBridgeEngine {
     this.campaign.selectedRegionIndex = 11;
     this.campaign.selectedTerritoryIndex = planet.regions[11].territories.length - 1;
     this.campaign.selectedCityIndex = 2;
-    this.meta = computeAdminRecommendedMeta(pIdx, 5, true);
+    const rec = computeAdminRecommendedMeta(pIdx, 5, true);
+    this.meta = {
+      ...rec,
+      ownedSkins: this.meta.ownedSkins,
+      equippedSkin: this.meta.equippedSkin
+    };
     this.env.applyBiome(planet.biome);
     this.inCapitalGauntlet = true;
     this.capitalBossPhase = false;
@@ -2666,7 +2763,14 @@ export class LastBridgeEngine {
       // Ignore
     }
     this.adminPaused = false;
-    this.meta = { coins: 0, startSquadLevel: 0, damageLevel: 0, fireRateLevel: 0 };
+    this.meta = {
+      coins: 0,
+      startSquadLevel: 0,
+      damageLevel: 0,
+      fireRateLevel: 0,
+      ownedSkins: this.meta.ownedSkins,
+      equippedSkin: this.meta.equippedSkin
+    };
     this.campaign = {
       conqueredCities: [],
       defendedZones: [],

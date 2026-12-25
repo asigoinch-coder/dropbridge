@@ -38,12 +38,16 @@ import {
   getEffectiveFireRateMult,
   getEffectiveStartSquad,
   getUpgradeCost,
+  MARINE_SKINS,
   PASSIVE_VAULT_MAX_SEC,
+  SHOP_COIN_PACKS,
   TD_BUILD_CONFIGS,
   type AdminLaunchMode,
   type AdminLaunchRequest,
   type BossArchetype,
   type HudSnapshot,
+  type MarineSkinDef,
+  type MarineSkinId,
   type TdBuildKind,
   type TutorialStep,
   type UpgradeKey
@@ -61,6 +65,9 @@ export interface UiHandlers {
   onBuyUpgrade: (key: UpgradeKey) => void;
   onGrantAdUpgrade: (key: UpgradeKey) => void;
   onGrantAdCoins: () => void;
+  onEquipSkin: (skinId: MarineSkinId) => void;
+  onPurchaseSkin: (skinId: MarineSkinId) => void;
+  onPurchaseCoinPack: (packId: string) => void;
   onSelectRegion: (regionIdx: number) => void;
   onSelectTerritory: (territoryIdx: number) => void;
   onSelectCity: (cityIdx: number) => void;
@@ -155,14 +162,25 @@ export class GameUi {
   private mapMuteBtn = document.getElementById('map-mute-btn') as HTMLButtonElement;
   private mapMuteLabel = document.getElementById('map-mute-label')!;
   private resetBtnLabel = document.getElementById('reset-btn-label')!;
-  private squadSheet = document.getElementById('squad-sheet')!;
-  private squadSheetBackdrop = document.getElementById('squad-sheet-backdrop')!;
-  private squadSheetClose = document.getElementById('squad-sheet-close') as HTMLButtonElement;
+  private shopSheet = document.getElementById('shop-sheet')!;
+  private shopSheetBackdrop = document.getElementById('shop-sheet-backdrop')!;
+  private shopSheetClose = document.getElementById('shop-sheet-close') as HTMLButtonElement;
+  private shopSkinsGrid = document.getElementById('shop-skins-grid')!;
+  private shopCoinsGrid = document.getElementById('shop-coins-grid')!;
+  private shopVideoSub = document.getElementById('shop-video-sub')!;
   private navCampaignBtn = document.getElementById('nav-campaign-btn') as HTMLButtonElement;
-  private navSquadBtn = document.getElementById('nav-squad-btn') as HTMLButtonElement;
-  private navSquadDot = document.getElementById('nav-squad-dot')!;
+  private navShopBtn = document.getElementById('nav-shop-btn') as HTMLButtonElement;
+  private navShopDot = document.getElementById('nav-shop-dot')!;
   private navGalaxyDot = document.getElementById('nav-galaxy-dot')!;
-  private squadSheetOpen = false;
+  private overlayIap = document.getElementById('overlay-iap')!;
+  private iapItemTitle = document.getElementById('iap-item-title')!;
+  private iapItemDesc = document.getElementById('iap-item-desc')!;
+  private iapItemPrice = document.getElementById('iap-item-price')!;
+  private iapConfirmBtn = document.getElementById('iap-confirm-btn') as HTMLButtonElement;
+  private iapCancelBtn = document.getElementById('iap-cancel-btn') as HTMLButtonElement;
+  private pendingIapConfirm: (() => void) | null = null;
+  private shopSheetOpen = false;
+  private lastShopSig = '';
   private overlayPassive = document.getElementById('overlay-passive')!;
   private passivePlanetTitle = document.getElementById('passive-planet-title')!;
   private passiveCloseBtn = document.getElementById('passive-close-btn') as HTMLButtonElement;
@@ -298,16 +316,23 @@ export class GameUi {
     });
 
     this.navCampaignBtn.addEventListener('click', () => {
-      this.setSquadSheetOpen(false);
+      this.setShopSheetOpen(false);
       if (this.mapLevel === 'galaxy') {
         this.setMapLevel('globe');
       }
     });
-    this.navSquadBtn.addEventListener('click', () => {
-      this.setSquadSheetOpen(!this.squadSheetOpen);
+    this.navShopBtn.addEventListener('click', () => {
+      this.setShopSheetOpen(!this.shopSheetOpen);
     });
-    this.squadSheetBackdrop.addEventListener('click', () => this.setSquadSheetOpen(false));
-    this.squadSheetClose.addEventListener('click', () => this.setSquadSheetOpen(false));
+    this.shopSheetBackdrop.addEventListener('click', () => this.setShopSheetOpen(false));
+    this.shopSheetClose.addEventListener('click', () => this.setShopSheetOpen(false));
+    this.iapCancelBtn.addEventListener('click', () => this.closeIapModal());
+    this.iapConfirmBtn.addEventListener('click', () => {
+      const fn = this.pendingIapConfirm;
+      this.closeIapModal();
+      if (fn) fn();
+    });
+    this.renderShopCoinPacks();
 
     this.mapSettingsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -329,7 +354,7 @@ export class GameUi {
     });
 
     this.openGalaxyBtn.addEventListener('click', () => {
-      this.setSquadSheetOpen(false);
+      this.setShopSheetOpen(false);
       if (this.lastSnapshot) {
         this.galaxyTargetPlanetIdx = this.lastSnapshot.planetIndex;
       }
@@ -444,7 +469,7 @@ export class GameUi {
       this.resetBtn.classList.remove('confirm');
       this.resetBtnLabel.textContent = 'Reiniciar';
       this.closeSettingsMenu();
-      this.setSquadSheetOpen(false);
+      this.setShopSheetOpen(false);
       this.mapLevel = 'globe';
       this.lastMapSignature = '';
       this.globeView.resetZoomInstant();
@@ -867,22 +892,135 @@ export class GameUi {
     this.mapSettingsBtn.setAttribute('aria-expanded', 'false');
   }
 
-  private setSquadSheetOpen(open: boolean): void {
-    this.squadSheetOpen = open;
-    this.squadSheet.classList.toggle('hidden', !open);
+  private buildSkinPreviewSvg(skin: MarineSkinDef): string {
+    return `<svg class="skin-preview-svg" viewBox="0 0 64 72" aria-hidden="true">
+      <rect x="26" y="18" width="12" height="8" rx="3" fill="${skin.skinToneHex}" />
+      <rect x="12" y="25" width="9" height="10" rx="3" fill="${skin.fatiguesHex}" />
+      <rect x="12" y="34" width="8" height="18" rx="3.5" fill="${skin.skinToneHex}" />
+      <rect x="12" y="47" width="8" height="7" rx="2.5" fill="#1e2430" />
+      <rect x="43" y="25" width="9" height="10" rx="3" fill="${skin.fatiguesHex}" />
+      <rect x="44" y="34" width="8" height="18" rx="3.5" fill="${skin.skinToneHex}" />
+      <rect x="44" y="47" width="8" height="7" rx="2.5" fill="#1e2430" />
+      <rect x="21" y="44" width="9" height="18" rx="3" fill="${skin.fatiguesHex}" />
+      <rect x="34" y="44" width="9" height="18" rx="3" fill="${skin.fatiguesHex}" />
+      <rect x="20" y="60" width="11" height="8" rx="2" fill="#2a221d" />
+      <rect x="33" y="60" width="11" height="8" rx="2" fill="#2a221d" />
+      <rect x="20" y="23" width="24" height="21" rx="4" fill="${skin.primaryHex}" />
+      <rect x="19" y="22" width="10" height="8" rx="4" fill="${skin.secondaryHex}" />
+      <rect x="35" y="22" width="10" height="8" rx="4" fill="${skin.secondaryHex}" />
+      <rect x="20" y="40" width="24" height="5" rx="1.5" fill="#1b2433" />
+      <rect x="22" y="3" width="20" height="17" rx="8" fill="${skin.primaryHex}" />
+      <rect x="25" y="9" width="14" height="5" rx="2" fill="${skin.accentHex}" />
+      <rect x="29" y="14" width="6" height="4" rx="1" fill="${skin.skinToneHex}" />
+    </svg>`;
+  }
+
+  private openIapModal(title: string, desc: string, priceEur: string, onConfirm: () => void): void {
+    this.iapItemTitle.textContent = title;
+    this.iapItemDesc.textContent = desc;
+    this.iapItemPrice.textContent = priceEur;
+    this.pendingIapConfirm = onConfirm;
+    this.overlayIap.classList.remove('hidden');
+  }
+
+  private closeIapModal(): void {
+    this.pendingIapConfirm = null;
+    this.overlayIap.classList.add('hidden');
+  }
+
+  private renderShopCoinPacks(): void {
+    this.shopCoinsGrid.innerHTML = '';
+    for (const pack of SHOP_COIN_PACKS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'coin-pack-card';
+      btn.innerHTML = `
+        ${pack.badge ? `<span class="coin-pack-badge">${pack.badge}</span>` : ''}
+        <span class="coin-pack-amount">+${pack.coins.toLocaleString('es-ES')} $</span>
+        <span class="coin-pack-name">${pack.name}</span>
+        <span class="coin-pack-price">${pack.priceEur}</span>
+      `;
+      btn.addEventListener('click', () => {
+        this.openIapModal(
+          `${pack.name} (+${pack.coins.toLocaleString('es-ES')} $)`,
+          'Pack de monedas para subir de nivel tu escuadrón',
+          pack.priceEur,
+          () => this.handlers.onPurchaseCoinPack(pack.id)
+        );
+      });
+      this.shopCoinsGrid.appendChild(btn);
+    }
+  }
+
+  private renderShopSkins(ownedSkins: MarineSkinId[], equippedSkin: MarineSkinId): void {
+    const sig = `${equippedSkin}|${ownedSkins.join(',')}`;
+    if (sig === this.lastShopSig) return;
+    this.lastShopSig = sig;
+    this.shopSkinsGrid.innerHTML = '';
+
+    for (const skin of MARINE_SKINS) {
+      const owned = ownedSkins.includes(skin.id);
+      const equipped = equippedSkin === skin.id;
+      const rarityClass =
+        skin.rarity === 'RARA'
+          ? 'rarity-rara'
+          : skin.rarity === 'ÉPICA'
+            ? 'rarity-epica'
+            : skin.rarity === 'LEGENDARIA'
+              ? 'rarity-legendaria'
+              : '';
+
+      const card = document.createElement('div');
+      card.className = `skin-card${equipped ? ' equipped' : ''}`;
+      const btnLabel = equipped
+        ? '✓ EQUIPADA'
+        : owned
+          ? 'EQUIPAR'
+          : `COMPRAR · ${skin.priceEur ?? 'Gratis'}`;
+      const btnClass = `skin-action-btn${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+      card.innerHTML = `
+        <div class="skin-preview-box">
+          <span class="skin-rarity ${rarityClass}">${skin.rarity}</span>
+          ${this.buildSkinPreviewSvg(skin)}
+        </div>
+        <div class="skin-name">${skin.name}</div>
+        <div class="skin-tagline">${skin.tagline}</div>
+        <button type="button" class="${btnClass}" ${equipped ? 'disabled' : ''}>${btnLabel}</button>
+      `;
+      const actionBtn = card.querySelector('button')!;
+      actionBtn.addEventListener('click', () => {
+        if (equipped) return;
+        if (owned) {
+          this.handlers.onEquipSkin(skin.id);
+        } else {
+          this.openIapModal(
+            skin.name,
+            `${skin.tagline} · Se aplica a todo tu escuadrón`,
+            skin.priceEur ?? '1,99 €',
+            () => this.handlers.onPurchaseSkin(skin.id)
+          );
+        }
+      });
+      this.shopSkinsGrid.appendChild(card);
+    }
+  }
+
+  private setShopSheetOpen(open: boolean): void {
+    this.shopSheetOpen = open;
+    this.shopSheet.classList.toggle('hidden', !open);
     this.syncBottomNavState();
   }
 
   private syncBottomNavState(): void {
-    this.navCampaignBtn.classList.toggle('active', !this.squadSheetOpen && this.mapLevel !== 'galaxy');
-    this.navSquadBtn.classList.toggle('active', this.squadSheetOpen);
-    this.openGalaxyBtn.classList.toggle('active', !this.squadSheetOpen && this.mapLevel === 'galaxy');
+    this.navCampaignBtn.classList.toggle('active', !this.shopSheetOpen && this.mapLevel !== 'galaxy');
+    this.navShopBtn.classList.toggle('active', this.shopSheetOpen);
+    this.openGalaxyBtn.classList.toggle('active', !this.shopSheetOpen && this.mapLevel === 'galaxy');
   }
 
   private setMapLevel(level: 'galaxy' | 'globe' | 'zone'): void {
     this.mapLevel = level;
-    this.squadSheetOpen = false;
-    this.squadSheet.classList.add('hidden');
+    this.shopSheetOpen = false;
+    this.shopSheet.classList.add('hidden');
     this.syncBottomNavState();
     this.lastMapSignature = '';
     this.mapLockNotice.classList.add('hidden');
@@ -1523,17 +1661,20 @@ export class GameUi {
       el.textContent = String(snapshot.coins);
     }
     for (const btn of this.adCoinsButtons) {
+      if (btn.classList.contains('shop-video-banner')) continue;
       btn.textContent = btn.classList.contains('compact')
         ? `+${adCoinsReward} $ · Vídeo`
         : `+${adCoinsReward} $ · Ver vídeo gratis`;
     }
+    this.shopVideoSub.textContent = `+${adCoinsReward} $ gratis · Sin límite diario`;
+    this.renderShopSkins(snapshot.meta.ownedSkins, snapshot.meta.equippedSkin);
 
     const minUpgCost = Math.min(
       getUpgradeCost('squad', snapshot.meta),
       getUpgradeCost('damage', snapshot.meta),
       getUpgradeCost('fireRate', snapshot.meta)
     );
-    this.navSquadDot.classList.toggle('hidden', snapshot.coins < minUpgCost);
+    this.navShopDot.classList.toggle('hidden', snapshot.coins < minUpgCost);
 
     for (const btn of this.upgradeButtons) {
       const key = btn.dataset.upgrade as UpgradeKey;

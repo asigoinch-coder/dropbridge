@@ -199,11 +199,123 @@ export interface AdminLaunchRequest {
 
 export type UpgradeKey = 'squad' | 'damage' | 'fireRate';
 
+export type MarineSkinId =
+  | 'vanguard'
+  | 'desert_commando'
+  | 'arctic_ghost'
+  | 'crimson_ops'
+  | 'cyber_ronin'
+  | 'golden_commander';
+
+export interface MarineSkinDef {
+  id: MarineSkinId;
+  name: string;
+  tagline: string;
+  rarity: 'COMÚN' | 'RARA' | 'ÉPICA' | 'LEGENDARIA';
+  priceEur: string | null;
+  primaryHex: string;
+  secondaryHex: string;
+  accentHex: string;
+  fatiguesHex: string;
+  skinToneHex: string;
+}
+
+export const MARINE_SKINS: MarineSkinDef[] = [
+  {
+    id: 'vanguard',
+    name: 'Vanguard Clásico',
+    tagline: 'Infantería humana estándar',
+    rarity: 'COMÚN',
+    priceEur: null,
+    primaryHex: '#3472dc',
+    secondaryHex: '#214a96',
+    accentHex: '#38bdf8',
+    fatiguesHex: '#3b4858',
+    skinToneHex: '#e0ab84'
+  },
+  {
+    id: 'desert_commando',
+    name: 'Comando Duna',
+    tagline: 'Pañuelo táctico y camuflaje árido',
+    rarity: 'RARA',
+    priceEur: '1,99 €',
+    primaryHex: '#c89a5b',
+    secondaryHex: '#8c6334',
+    accentHex: '#fbbf24',
+    fatiguesHex: '#7c6a4d',
+    skinToneHex: '#d69b72'
+  },
+  {
+    id: 'arctic_ghost',
+    name: 'Espectro Glacial',
+    tagline: 'Cuello térmico y blindaje polar',
+    rarity: 'RARA',
+    priceEur: '2,49 €',
+    primaryHex: '#e8f1fa',
+    secondaryHex: '#93c5fd',
+    accentHex: '#22d3ee',
+    fatiguesHex: '#647a92',
+    skinToneHex: '#e5b89a'
+  },
+  {
+    id: 'crimson_ops',
+    name: 'Operaciones Carmesí',
+    tagline: 'Visor nocturno cuádruple y aletas rojas',
+    rarity: 'ÉPICA',
+    priceEur: '2,99 €',
+    primaryHex: '#272c36',
+    secondaryHex: '#b91c1c',
+    accentHex: '#ff2a2a',
+    fatiguesHex: '#1c2028',
+    skinToneHex: '#d8a17c'
+  },
+  {
+    id: 'cyber_ronin',
+    name: 'Ronin Cuántico',
+    tagline: 'Cresta neón y anillos de energía',
+    rarity: 'ÉPICA',
+    priceEur: '3,99 €',
+    primaryHex: '#1e1b4b',
+    secondaryHex: '#7e22ce',
+    accentHex: '#e879f9',
+    fatiguesHex: '#23253e',
+    skinToneHex: '#dba683'
+  },
+  {
+    id: 'golden_commander',
+    name: 'Comandante Dorado',
+    tagline: 'Capa imperial carmesí y oro real',
+    rarity: 'LEGENDARIA',
+    priceEur: '4,99 €',
+    primaryHex: '#f1f5f9',
+    secondaryHex: '#d99b1e',
+    accentHex: '#facc15',
+    fatiguesHex: '#1e2d4d',
+    skinToneHex: '#dfa984'
+  }
+];
+
+export interface ShopCoinPackDef {
+  id: string;
+  name: string;
+  coins: number;
+  priceEur: string;
+  badge?: string;
+}
+
+export const SHOP_COIN_PACKS: ShopCoinPackDef[] = [
+  { id: 'pack_small', name: 'Puñado Táctico', coins: 750, priceEur: '0,99 €' },
+  { id: 'pack_medium', name: 'Cofre de Asalto', coins: 2500, priceEur: '2,99 €', badge: 'POPULAR' },
+  { id: 'pack_large', name: 'Bóveda Imperial', coins: 7500, priceEur: '7,99 €', badge: 'MEJOR VALOR' }
+];
+
 export interface MetaUpgrades {
   coins: number;
   startSquadLevel: number;
   damageLevel: number;
   fireRateLevel: number;
+  ownedSkins: MarineSkinId[];
+  equippedSkin: MarineSkinId;
 }
 
 export const PASSIVE_VAULT_MAX_SEC = 3600;
@@ -307,7 +419,7 @@ export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {
       : key === 'damage'
         ? meta.damageLevel
         : meta.fireRateLevel;
-  return Math.round(90 + lvl * 60 + Math.pow(lvl, 1.65) * 14);
+  return Math.round(160 + lvl * 115 + Math.pow(lvl, 1.75) * 28);
 }
 
 export function getAdCoinsReward(meta: MetaUpgrades): number {
@@ -316,7 +428,7 @@ export function getAdCoinsReward(meta: MetaUpgrades): number {
     getUpgradeCost('damage', meta),
     getUpgradeCost('fireRate', meta)
   );
-  return Math.max(120, Math.round((minCost * 0.6) / 10) * 10);
+  return Math.max(110, Math.round((minCost * 0.42) / 10) * 10);
 }
 
 export function getEffectiveStartSquad(meta: MetaUpgrades): number {
@@ -348,7 +460,9 @@ export function computeAdminRecommendedMeta(
     startSquadLevel: Math.max(1, Math.round(1 + tier * 1.0)),
     damageLevel: Math.max(1, Math.round(1 + tier * 1.12)),
     fireRateLevel: Math.max(1, Math.round(1 + tier * 0.95)),
-    coins: Math.round(250 + tier * 300)
+    coins: Math.round(450 + tier * 520),
+    ownedSkins: ['vanguard'],
+    equippedSkin: 'vanguard'
   };
 }
 

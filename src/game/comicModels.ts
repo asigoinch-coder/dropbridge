@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlanetId } from './campaign';
 import type { AnimatedRig } from './assets';
+import type { MarineSkinId } from './types';
 import { PLANET_ENEMY_PALETTES } from './assets';
 import {
   getSciFiArmorTextures,
@@ -49,18 +50,156 @@ function beveledPlate(
 }
 
 // ---------------------------------------------------------------------------
-// 1. Vanguard Space Marine Armor Kit (matches Panel 3)
+// 1. Human Tactical Marine Armor & Live Multi-Skin System
 // ---------------------------------------------------------------------------
+interface MarineSkinPalette {
+  armor: number;
+  armorDark: number;
+  fatigues: number;
+  fatiguesDark: number;
+  skin: number;
+  glove: number;
+  boot: number;
+  charcoal: number;
+  visor: number;
+  visorEmissive: number;
+  visorCore: number;
+  pouch: number;
+  pouchDark: number;
+  buckle: number;
+  accentTrim: number;
+}
+
+const MARINE_SKIN_PALETTES: Record<MarineSkinId, MarineSkinPalette> = {
+  vanguard: {
+    armor: 0x3472dc,
+    armorDark: 0x214a96,
+    fatigues: 0x3b4858,
+    fatiguesDark: 0x2a3442,
+    skin: 0xe0ab84,
+    glove: 0x1f2633,
+    boot: 0x2b2420,
+    charcoal: 0x1b2433,
+    visor: 0x38bdf8,
+    visorEmissive: 0x0ea5e9,
+    visorCore: 0x93f5ff,
+    pouch: 0x9a7048,
+    pouchDark: 0x6b4a2e,
+    buckle: 0x94a3b8,
+    accentTrim: 0x38bdf8
+  },
+  desert_commando: {
+    armor: 0xc89a5b,
+    armorDark: 0x8c6334,
+    fatigues: 0x7c6a4d,
+    fatiguesDark: 0x594b36,
+    skin: 0xd69b72,
+    glove: 0x3a2c20,
+    boot: 0x4f3b26,
+    charcoal: 0x2b241c,
+    visor: 0xfbbf24,
+    visorEmissive: 0xd97706,
+    visorCore: 0xfef08a,
+    pouch: 0x8a643d,
+    pouchDark: 0x5c4328,
+    buckle: 0xd6b888,
+    accentTrim: 0xd4b483
+  },
+  arctic_ghost: {
+    armor: 0xe8f1fa,
+    armorDark: 0x93c5fd,
+    fatigues: 0x647a92,
+    fatiguesDark: 0x475569,
+    skin: 0xe5b89a,
+    glove: 0x334155,
+    boot: 0x475569,
+    charcoal: 0x253244,
+    visor: 0x22d3ee,
+    visorEmissive: 0x0284c7,
+    visorCore: 0xcffafe,
+    pouch: 0x64748b,
+    pouchDark: 0x475569,
+    buckle: 0xe2e8f0,
+    accentTrim: 0xf1f5f9
+  },
+  crimson_ops: {
+    armor: 0x272c36,
+    armorDark: 0x991b1b,
+    fatigues: 0x1c2028,
+    fatiguesDark: 0x13161c,
+    skin: 0xd8a17c,
+    glove: 0x18181b,
+    boot: 0x1a1616,
+    charcoal: 0x14171f,
+    visor: 0xff2a2a,
+    visorEmissive: 0xdc2626,
+    visorCore: 0xfca5a5,
+    pouch: 0x3b2626,
+    pouchDark: 0x261717,
+    buckle: 0xef4444,
+    accentTrim: 0xdc2626
+  },
+  cyber_ronin: {
+    armor: 0x1e1b4b,
+    armorDark: 0x7e22ce,
+    fatigues: 0x23253e,
+    fatiguesDark: 0x17182b,
+    skin: 0xdba683,
+    glove: 0x19162e,
+    boot: 0x1e1a30,
+    charcoal: 0x121024,
+    visor: 0xe879f9,
+    visorEmissive: 0xc026d3,
+    visorCore: 0x67e8f9,
+    pouch: 0x3b2656,
+    pouchDark: 0x28183b,
+    buckle: 0x22d3ee,
+    accentTrim: 0xe879f9
+  },
+  golden_commander: {
+    armor: 0xf1f5f9,
+    armorDark: 0xd99b1e,
+    fatigues: 0x1e2d4d,
+    fatiguesDark: 0x15203a,
+    skin: 0xdfa984,
+    glove: 0x2b241d,
+    boot: 0x292018,
+    charcoal: 0x1d2433,
+    visor: 0xfacc15,
+    visorEmissive: 0xd97706,
+    visorCore: 0xfef9c3,
+    pouch: 0x996f24,
+    pouchDark: 0x6e4f16,
+    buckle: 0xfacc15,
+    accentTrim: 0xb91c1c
+  }
+};
+
 let marineMatsCache: {
   cobalt: THREE.MeshStandardMaterial;
   cobaltDark: THREE.MeshStandardMaterial;
+  fatigues: THREE.MeshStandardMaterial;
+  fatiguesDark: THREE.MeshStandardMaterial;
+  skin: THREE.MeshStandardMaterial;
+  glove: THREE.MeshStandardMaterial;
+  boot: THREE.MeshStandardMaterial;
   charcoal: THREE.MeshStandardMaterial;
   visor: THREE.MeshStandardMaterial;
   visorCore: THREE.MeshBasicMaterial;
   pouch: THREE.MeshStandardMaterial;
   pouchDark: THREE.MeshStandardMaterial;
   buckle: THREE.MeshStandardMaterial;
+  accentTrim: THREE.MeshStandardMaterial;
 } | null = null;
+
+let activeMarineSkinId: MarineSkinId = 'vanguard';
+const skinAccessoryRegistry = new Set<THREE.Object3D>();
+
+function registerSkinAccessory(obj: THREE.Object3D, skinId: MarineSkinId): void {
+  obj.userData.skinOnly = skinId;
+  obj.visible = activeMarineSkinId === skinId;
+  skinAccessoryRegistry.add(obj);
+}
 
 function getMarineMats() {
   if (marineMatsCache) return marineMatsCache;
@@ -85,6 +224,37 @@ function getMarineMats() {
       roughnessMap: armorTex.roughnessMap,
       roughness: 0.46,
       metalness: 0.56
+    }),
+    fatigues: new THREE.MeshStandardMaterial({
+      color: 0x3b4858,
+      map: fabricTex.map,
+      bumpMap: fabricTex.bumpMap,
+      bumpScale: 0.028,
+      roughness: 0.88,
+      metalness: 0.04
+    }),
+    fatiguesDark: new THREE.MeshStandardMaterial({
+      color: 0x2a3442,
+      map: fabricTex.map,
+      bumpMap: fabricTex.bumpMap,
+      bumpScale: 0.028,
+      roughness: 0.9,
+      metalness: 0.04
+    }),
+    skin: new THREE.MeshStandardMaterial({
+      color: 0xe0ab84,
+      roughness: 0.76,
+      metalness: 0.0
+    }),
+    glove: new THREE.MeshStandardMaterial({
+      color: 0x1f2633,
+      roughness: 0.65,
+      metalness: 0.12
+    }),
+    boot: new THREE.MeshStandardMaterial({
+      color: 0x2b2420,
+      roughness: 0.78,
+      metalness: 0.12
     }),
     charcoal: new THREE.MeshStandardMaterial({
       color: 0x1b2433,
@@ -123,21 +293,58 @@ function getMarineMats() {
       color: 0x94a3b8,
       roughness: 0.28,
       metalness: 0.82
+    }),
+    accentTrim: new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      roughness: 0.52,
+      metalness: 0.18,
+      side: THREE.DoubleSide
     })
   };
   return marineMatsCache;
 }
 
+/** Instantly swaps colors & skin-exclusive 3D accessories across all pooled & spawned Marines. */
+export function applyMarineSkin(skinId: MarineSkinId): void {
+  activeMarineSkinId = MARINE_SKIN_PALETTES[skinId] ? skinId : 'vanguard';
+  const pal = MARINE_SKIN_PALETTES[activeMarineSkinId];
+  const m = getMarineMats();
+  m.cobalt.color.setHex(pal.armor);
+  m.cobaltDark.color.setHex(pal.armorDark);
+  m.fatigues.color.setHex(pal.fatigues);
+  m.fatiguesDark.color.setHex(pal.fatiguesDark);
+  m.skin.color.setHex(pal.skin);
+  m.glove.color.setHex(pal.glove);
+  m.boot.color.setHex(pal.boot);
+  m.charcoal.color.setHex(pal.charcoal);
+  m.visor.color.setHex(pal.visor);
+  m.visor.emissive.setHex(pal.visorEmissive);
+  m.visorCore.color.setHex(pal.visorCore);
+  m.pouch.color.setHex(pal.pouch);
+  m.pouchDark.color.setHex(pal.pouchDark);
+  m.buckle.color.setHex(pal.buckle);
+  m.accentTrim.color.setHex(pal.accentTrim);
+
+  for (const acc of skinAccessoryRegistry) {
+    if (!acc.parent) {
+      skinAccessoryRegistry.delete(acc);
+      continue;
+    }
+    acc.visible = acc.userData.skinOnly === activeMarineSkinId;
+  }
+}
+
 /**
- * Transforms marine_cyber.glb into the Panel 3 Vanguard Power-Armor Marine
- * while preserving the smooth skeletal Run_Shoot / Idle_Gun_Pointing animations.
+ * Replaces the robotic GLB body meshes with sculpted human anatomy (visible skin arms,
+ * neck, hands, cloth tactical trousers, combat boots) + modular tactical armor & skins,
+ * preserving CharacterArmature's smooth skeletal Run_Shoot / Idle_Gun_Pointing animations.
  */
 export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
   const m = getMarineMats();
 
-  // Hide generic cyber accents / sword so nothing clips through the sculpted armor
+  // Hide ALL robotic GLB meshes (GLTFLoader strips dots, e.g. Cube.009 -> Cube009); keep only CharacterArmature bones
   clonedGlb.traverse((obj) => {
-    if (obj.name === 'Sword' || obj.name === 'Cube.007') {
+    if ((obj as THREE.Mesh).isMesh) {
       obj.visible = false;
     }
   });
@@ -145,12 +352,39 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
   // Bone space sits inside CharacterArmature scaled 100x -> 0.01 inverse scale ≈ raw meters
   const INV_SCALE = 0.01;
 
-  // --- Head: Sculpted Cobalt Vanguard Combat Helmet + Glowing Cyan T-Visor ---
+  // --- Neck: Visible Warm Human Skin Neck ---
+  const neckBone = clonedGlb.getObjectByName('Neck');
+  if (neckBone) {
+    const nWrap = new THREE.Group();
+    nWrap.scale.setScalar(INV_SCALE);
+    const neckMesh = shadowMesh(
+      new THREE.Mesh(geo('human_neck', () => new THREE.CylinderGeometry(0.064, 0.072, 0.145, 10)), m.skin)
+    );
+    neckMesh.position.set(0, 0.055, 0);
+    nWrap.add(neckMesh);
+    neckBone.add(nWrap);
+  }
+
+  // --- Head: Sculpted Tactical Combat Helmet + Visible Human Jaw/Nape + Skin Accessories ---
   const headBone = clonedGlb.getObjectByName('Head');
   if (headBone) {
     const wrap = new THREE.Group();
     wrap.scale.setScalar(INV_SCALE);
     wrap.position.set(0, 0.00115, 0.00005);
+
+    // Visible human lower jaw & nape of neck beneath the combat helmet rim
+    const nape = shadowMesh(
+      new THREE.Mesh(geo('human_nape', () => new THREE.CylinderGeometry(0.095, 0.078, 0.095, 10)), m.skin)
+    );
+    nape.position.set(0, -0.088, -0.02);
+    wrap.add(nape);
+
+    const jaw = shadowMesh(
+      new THREE.Mesh(geo('human_jaw', () => new THREE.SphereGeometry(0.095, 10, 8)), m.skin)
+    );
+    jaw.scale.set(0.95, 0.65, 1.0);
+    jaw.position.set(0, -0.068, 0.062);
+    wrap.add(jaw);
 
     const dome = shadowMesh(
       new THREE.Mesh(geo('marine_helm_dome', () => new THREE.SphereGeometry(0.142, 14, 12)), m.cobalt)
@@ -222,7 +456,54 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
     rearLight.position.set(0, 0.036, -0.174);
 
     wrap.add(dome, brow, topCrest, faceRecess, visorBar, visorMid, chinGuard, rearVent, rearLight);
+
+    // Skin-exclusive helmet accessories
+    const crimsonNvg = new THREE.Group();
+    for (const ox of [-0.072, -0.024, 0.024, 0.072]) {
+      const lens = new THREE.Mesh(
+        geo('nvg_lens', () => new THREE.CylinderGeometry(0.018, 0.018, 0.05, 8)),
+        m.visor
+      );
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(ox, 0.088, 0.165);
+      crimsonNvg.add(lens);
+    }
+    registerSkinAccessory(crimsonNvg, 'crimson_ops');
+    wrap.add(crimsonNvg);
+
+    const roninFin = new THREE.Mesh(
+      geo('ronin_fin', () => new THREE.BoxGeometry(0.022, 0.16, 0.24)),
+      m.visor
+    );
+    roninFin.position.set(0, 0.21, -0.04);
+    roninFin.rotation.x = -0.25;
+    registerSkinAccessory(roninFin, 'cyber_ronin');
+    wrap.add(roninFin);
+
+    const goldPlume = new THREE.Mesh(
+      geo('gold_plume', () => new THREE.BoxGeometry(0.045, 0.095, 0.26)),
+      m.visor
+    );
+    goldPlume.position.set(0, 0.2, -0.025);
+    goldPlume.rotation.x = -0.14;
+    registerSkinAccessory(goldPlume, 'golden_commander');
+    wrap.add(goldPlume);
+
     headBone.add(wrap);
+  }
+
+  // --- Abdomen / Torso: Fitted Cloth Tactical Shirt connecting belt to chestplate ---
+  const abdomenBone = clonedGlb.getObjectByName('Abdomen');
+  if (abdomenBone) {
+    const aWrap = new THREE.Group();
+    aWrap.scale.setScalar(INV_SCALE);
+    const waist = shadowMesh(
+      new THREE.Mesh(geo('human_waist', () => new THREE.CylinderGeometry(0.145, 0.132, 0.24, 12)), m.fatigues)
+    );
+    waist.scale.set(1.06, 1.0, 0.84);
+    waist.position.set(0, 0.075, 0);
+    aWrap.add(waist);
+    abdomenBone.add(aWrap);
   }
 
   // --- Chest: Angular Cobalt Chestplate + Armored Back Power-Pack + Layered Pauldrons ---
@@ -338,6 +619,49 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
     }
 
     wrap.add(chestCore, sternum, collar, packBody, packCore);
+
+    // Skin-exclusive torso / shoulder accessories
+    const desertScarf = new THREE.Mesh(
+      geo('desert_scarf', () => new THREE.TorusGeometry(0.155, 0.046, 8, 14)),
+      m.accentTrim
+    );
+    desertScarf.rotation.x = Math.PI / 2;
+    desertScarf.position.set(0, 0.165, 0.01);
+    registerSkinAccessory(desertScarf, 'desert_commando');
+    wrap.add(desertScarf);
+
+    const arcticCollar = new THREE.Mesh(
+      geo('arctic_collar', () => new THREE.TorusGeometry(0.172, 0.056, 8, 14)),
+      m.accentTrim
+    );
+    arcticCollar.rotation.x = Math.PI / 2;
+    arcticCollar.position.set(0, 0.165, 0.005);
+    registerSkinAccessory(arcticCollar, 'arctic_ghost');
+    wrap.add(arcticCollar);
+
+    const crimsonFins = new THREE.Group();
+    for (const sx of [-1, 1]) {
+      const fin = new THREE.Mesh(
+        geo('crimson_fin', () => new THREE.BoxGeometry(0.025, 0.22, 0.12)),
+        m.visor
+      );
+      fin.position.set(sx * 0.24, 0.18, -0.08);
+      fin.rotation.z = sx * -0.3;
+      fin.rotation.x = -0.35;
+      crimsonFins.add(fin);
+    }
+    registerSkinAccessory(crimsonFins, 'crimson_ops');
+    wrap.add(crimsonFins);
+
+    const commanderCape = new THREE.Mesh(
+      geo('commander_cape', () => new THREE.PlaneGeometry(0.38, 0.72, 2, 2)),
+      m.accentTrim
+    );
+    commanderCape.position.set(0, -0.19, -0.24);
+    commanderCape.rotation.x = 0.26;
+    registerSkinAccessory(commanderCape, 'golden_commander');
+    wrap.add(commanderCape);
+
     chestBone.add(wrap);
   }
 
@@ -380,7 +704,146 @@ export function attachComicMarineArmor(clonedGlb: THREE.Group): void {
       wrap.add(pGroup);
     }
 
+    // Solid cloth tactical pelvis beneath the belt so hips look human & seamless
+    const pelvisMesh = shadowMesh(
+      new THREE.Mesh(geo('human_pelvis', () => new THREE.SphereGeometry(0.155, 12, 10)), m.fatiguesDark)
+    );
+    pelvisMesh.scale.set(1.06, 0.78, 0.85);
+    pelvisMesh.position.set(0, -0.045, 0);
+    wrap.add(pelvisMesh);
+
     hipsBone.add(wrap);
+  }
+
+  // --- Human Arms (short tactical sleeve + exposed skin bicep & forearm + fingerless glove) ---
+  for (const side of ['L', 'R'] as const) {
+    const upperArm = clonedGlb.getObjectByName(`UpperArm.${side}`);
+    if (upperArm) {
+      const wrap = new THREE.Group();
+      wrap.scale.setScalar(INV_SCALE);
+
+      const sleeve = shadowMesh(
+        new THREE.Mesh(geo('human_sleeve', () => new THREE.CylinderGeometry(0.068, 0.062, 0.115, 10)), m.fatigues)
+      );
+      sleeve.position.set(0, 0.055, 0);
+
+      const bicep = shadowMesh(
+        new THREE.Mesh(geo('human_bicep', () => new THREE.CylinderGeometry(0.056, 0.05, 0.135, 10)), m.skin)
+      );
+      bicep.position.set(0, 0.175, 0);
+
+      const elbow = shadowMesh(
+        new THREE.Mesh(geo('human_elbow', () => new THREE.SphereGeometry(0.049, 10, 8)), m.skin)
+      );
+      elbow.position.set(0, 0.24, 0);
+
+      wrap.add(sleeve, bicep, elbow);
+      upperArm.add(wrap);
+    }
+
+    const lowerArm = clonedGlb.getObjectByName(`LowerArm.${side}`);
+    if (lowerArm) {
+      const wrap = new THREE.Group();
+      wrap.scale.setScalar(INV_SCALE);
+
+      const forearm = shadowMesh(
+        new THREE.Mesh(geo('human_forearm', () => new THREE.CylinderGeometry(0.048, 0.038, 0.23, 10)), m.skin)
+      );
+      forearm.position.set(0, 0.11, 0);
+
+      const bracer = shadowMesh(
+        new THREE.Mesh(geo('human_bracer', () => new THREE.CylinderGeometry(0.044, 0.041, 0.075, 10)), m.glove)
+      );
+      bracer.position.set(0, 0.235, 0);
+
+      const roninRing = new THREE.Mesh(
+        geo('ronin_arm_ring', () => new THREE.TorusGeometry(0.046, 0.008, 6, 12)),
+        m.visor
+      );
+      roninRing.rotation.x = Math.PI / 2;
+      roninRing.position.set(0, 0.18, 0);
+      registerSkinAccessory(roninRing, 'cyber_ronin');
+
+      wrap.add(forearm, bracer, roninRing);
+      lowerArm.add(wrap);
+    }
+
+    const hand = clonedGlb.getObjectByName(`Hand.${side}`);
+    if (hand) {
+      const wrap = new THREE.Group();
+      wrap.scale.setScalar(INV_SCALE);
+
+      const palm = shadowMesh(
+        new THREE.Mesh(geo('human_palm', () => new THREE.BoxGeometry(0.068, 0.065, 0.048)), m.glove)
+      );
+      palm.position.set(0, 0.03, 0);
+
+      const fingers = shadowMesh(
+        new THREE.Mesh(geo('human_fingers', () => new THREE.BoxGeometry(0.062, 0.052, 0.04)), m.skin)
+      );
+      fingers.position.set(0, 0.075, 0.006);
+
+      wrap.add(palm, fingers);
+      hand.add(wrap);
+    }
+  }
+
+  // --- Human Legs (athletic cloth tactical trousers + knee pads + military combat boots) ---
+  for (const side of ['L', 'R'] as const) {
+    const upperLeg = clonedGlb.getObjectByName(`UpperLeg.${side}`);
+    if (upperLeg) {
+      const wrap = new THREE.Group();
+      wrap.scale.setScalar(INV_SCALE);
+
+      const hipCap = shadowMesh(
+        new THREE.Mesh(geo('human_hip_cap', () => new THREE.SphereGeometry(0.092, 10, 8)), m.fatiguesDark)
+      );
+      hipCap.position.set(0, 0.02, 0);
+
+      const thigh = shadowMesh(
+        new THREE.Mesh(geo('human_thigh', () => new THREE.CylinderGeometry(0.092, 0.072, 0.30, 12)), m.fatigues)
+      );
+      thigh.position.set(0, 0.165, 0);
+
+      const holsterStrap = new THREE.Mesh(
+        geo('human_thigh_strap', () => new THREE.CylinderGeometry(0.086, 0.083, 0.035, 12)),
+        m.pouchDark
+      );
+      holsterStrap.position.set(0, 0.14, 0);
+
+      wrap.add(hipCap, thigh, holsterStrap);
+      upperLeg.add(wrap);
+    }
+
+    const lowerLeg = clonedGlb.getObjectByName(`LowerLeg.${side}`);
+    if (lowerLeg) {
+      const wrap = new THREE.Group();
+      wrap.scale.setScalar(INV_SCALE);
+
+      const kneePad = shadowMesh(
+        new THREE.Mesh(geo('human_knee_pad', () => new THREE.SphereGeometry(0.076, 10, 8)), m.charcoal)
+      );
+      kneePad.scale.set(0.96, 0.92, 1.08);
+      kneePad.position.set(0, 0.015, 0.012);
+
+      const calf = shadowMesh(
+        new THREE.Mesh(geo('human_calf', () => new THREE.CylinderGeometry(0.071, 0.054, 0.22, 10)), m.fatigues)
+      );
+      calf.position.set(0, 0.135, 0);
+
+      const bootShaft = shadowMesh(
+        new THREE.Mesh(geo('human_boot_shaft', () => new THREE.CylinderGeometry(0.06, 0.058, 0.13, 10)), m.boot)
+      );
+      bootShaft.position.set(0, 0.295, 0);
+
+      const bootSole = shadowMesh(
+        new THREE.Mesh(geo('human_boot_sole', () => new THREE.BoxGeometry(0.11, 0.062, 0.21)), m.charcoal)
+      );
+      bootSole.position.set(0, 0.375, 0.042);
+
+      wrap.add(kneePad, calf, bootShaft, bootSole);
+      lowerLeg.add(wrap);
+    }
   }
 }
 

@@ -90,6 +90,12 @@
         <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M6 6l12 12M18 6L6 18" />
         </symbol>
+        <symbol id="ico-shop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9l1.5-5h13L20 9" />
+          <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9" fill="rgba(250,204,21,0.16)" />
+          <path d="M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 6 0 2.5 2.5 0 0 0 5 0" />
+          <path d="M9.5 14h5M12 14v6" />
+        </symbol>
       </defs>
     </svg>
     <div id="app">
@@ -399,6 +405,38 @@
 
             <div id="city-grid" class="city-grid" aria-label="Ciudades del distrito seleccionado"></div>
 
+            <div class="drawer-upgrades" aria-label="Subir de nivel el escuadrón">
+              <div class="upgrade-grid compact" data-upgrade-strip="menu">
+                <button type="button" class="upgrade-card" data-upgrade="squad">
+                  <span class="upg-icon"><svg class="ico" viewBox="0 0 24 24"><use href="#ico-squad" /></svg></span>
+                  <span class="upg-name">+1 Marine</span>
+                  <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
+                  <span class="upg-cost">
+                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
+                    <span data-upg-cost="squad">160</span>
+                  </span>
+                </button>
+                <button type="button" class="upgrade-card" data-upgrade="damage">
+                  <span class="upg-icon"><svg class="ico" viewBox="0 0 24 24"><use href="#ico-damage" /></svg></span>
+                  <span class="upg-name">+Daño</span>
+                  <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
+                  <span class="upg-cost">
+                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
+                    <span data-upg-cost="damage">160</span>
+                  </span>
+                </button>
+                <button type="button" class="upgrade-card" data-upgrade="fireRate">
+                  <span class="upg-icon"><svg class="ico" viewBox="0 0 24 24"><use href="#ico-rate" /></svg></span>
+                  <span class="upg-name">+Cadencia</span>
+                  <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
+                  <span class="upg-cost">
+                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
+                    <span data-upg-cost="fireRate">160</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
             <div class="city-brief-line hidden">
               <strong id="map-city-name">Puesto Alfa:</strong>
               <span id="map-city-brief"></span>
@@ -409,47 +447,38 @@
             </button>
           </div>
 
-          <div id="squad-sheet" class="squad-sheet hidden" role="dialog" aria-label="Mejorar Escuadrón">
-            <div class="squad-sheet-backdrop" id="squad-sheet-backdrop"></div>
-            <div class="squad-sheet-panel">
-              <div class="squad-sheet-head">
-                <span class="badge-tag">ESCUADRÓN · MEJORAS</span>
-                <button id="squad-sheet-close" type="button" class="icon-action-btn small" aria-label="Cerrar panel de escuadrón">
+          <div id="shop-sheet" class="shop-sheet hidden" role="dialog" aria-label="Tienda de Skins y Monedas">
+            <div class="shop-sheet-backdrop" id="shop-sheet-backdrop"></div>
+            <div class="shop-sheet-panel">
+              <div class="shop-sheet-head">
+                <div class="shop-head-left">
+                  <span class="badge-tag shop-tag">TIENDA · SKINS Y MONEDAS</span>
+                  <span class="postgame-coins-pill">
+                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
+                    <span data-postgame-coins>0</span>
+                  </span>
+                </div>
+                <button id="shop-sheet-close" type="button" class="icon-action-btn small" aria-label="Cerrar tienda">
                   <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-close" /></svg>
                 </button>
               </div>
-              <div class="upgrade-grid" data-upgrade-strip="menu">
-                <button type="button" class="upgrade-card" data-upgrade="squad">
-                  <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-squad" /></svg></span>
-                  <span class="upg-name">+1 Marine</span>
-                  <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
-                  <span class="upg-cost">
-                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
-                    <span data-upg-cost="squad">90</span>
+
+              <div class="shop-scroll">
+                <h3 class="shop-section-title">SKINS HUMANAS DEL ESCUADRÓN</h3>
+                <div id="shop-skins-grid" class="shop-skins-grid"></div>
+
+                <h3 class="shop-section-title">MONEDAS GRATIS</h3>
+                <button type="button" class="shop-video-banner" data-ad-coins>
+                  <svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-video" /></svg>
+                  <span class="shop-video-copy">
+                    <strong>VER VÍDEO BONIFICADO</strong>
+                    <span id="shop-video-sub">+110 $ gratis · Sin límite diario</span>
                   </span>
                 </button>
-                <button type="button" class="upgrade-card" data-upgrade="damage">
-                  <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-damage" /></svg></span>
-                  <span class="upg-name">+Daño</span>
-                  <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
-                  <span class="upg-cost">
-                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
-                    <span data-upg-cost="damage">90</span>
-                  </span>
-                </button>
-                <button type="button" class="upgrade-card" data-upgrade="fireRate">
-                  <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-rate" /></svg></span>
-                  <span class="upg-name">+Cadencia</span>
-                  <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
-                  <span class="upg-cost">
-                    <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
-                    <span data-upg-cost="fireRate">90</span>
-                  </span>
-                </button>
+
+                <h3 class="shop-section-title">PACKS DE MONEDAS</h3>
+                <div id="shop-coins-grid" class="shop-coins-grid"></div>
               </div>
-              <button type="button" class="ad-coins-btn" data-ad-coins>
-                +120 $ · Ver vídeo
-              </button>
             </div>
           </div>
 
@@ -458,10 +487,10 @@
               <svg class="ico" viewBox="0 0 24 24"><use href="#ico-campaign" /></svg>
               <span>Campaña</span>
             </button>
-            <button id="nav-squad-btn" type="button" class="nav-tab">
-              <span id="nav-squad-dot" class="nav-dot hidden"></span>
-              <svg class="ico" viewBox="0 0 24 24"><use href="#ico-squad" /></svg>
-              <span>Escuadrón</span>
+            <button id="nav-shop-btn" type="button" class="nav-tab">
+              <span id="nav-shop-dot" class="nav-dot hidden"></span>
+              <svg class="ico" viewBox="0 0 24 24"><use href="#ico-shop" /></svg>
+              <span>Tienda</span>
             </button>
             <button id="open-galaxy-btn" type="button" class="nav-tab">
               <span id="nav-galaxy-dot" class="nav-dot hidden"></span>
@@ -617,6 +646,22 @@
             <p id="ad-countdown" class="ad-countdown">Recompensa en 5s...</p>
             <button id="ad-cancel-btn" type="button" class="secondary-btn">
               Cancelar sin recompensa
+            </button>
+          </div>
+        </div>
+
+        <div id="overlay-iap" class="overlay iap-overlay hidden" role="dialog" aria-modal="true" aria-label="Confirmar compra">
+          <div class="overlay-card iap-card">
+            <div class="badge-tag iap-tag">🛒 TIENDA OFICIAL · PAGO SIMULADO</div>
+            <h2 id="iap-item-title" class="overlay-title iap-title">Comando Duna</h2>
+            <p id="iap-item-desc" class="iap-desc">Skin humana para todo el escuadrón</p>
+            <div id="iap-item-price" class="iap-price-pill">1,99 €</div>
+            <p class="iap-disclaimer">Modo demo local: no se realiza ningún cobro real.</p>
+            <button id="iap-confirm-btn" type="button" class="primary-btn">
+              CONFIRMAR COMPRA
+            </button>
+            <button id="iap-cancel-btn" type="button" class="secondary-btn">
+              Cancelar
             </button>
           </div>
         </div>
