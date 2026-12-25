@@ -193,6 +193,7 @@ export class GameUi {
   private iapCancelBtn = document.getElementById('iap-cancel-btn') as HTMLButtonElement;
   private pendingIapConfirm: (() => void) | null = null;
   private shopSheetOpen = false;
+  private shopCloseTimer = 0;
   private lastShopSig = '';
   private overlayPassive = document.getElementById('overlay-passive')!;
   private passivePlanetTitle = document.getElementById('passive-planet-title')!;
@@ -494,7 +495,7 @@ export class GameUi {
       this.closeRewardedAd();
       this.closeIapModal();
       this.closeSettingsMenu();
-      this.setShopSheetOpen(false);
+      this.setShopSheetOpen(false, true);
       this.mapLevel = 'globe';
       this.lastMapSignature = '';
       this.globeView.resetZoomInstant();
@@ -635,7 +636,7 @@ export class GameUi {
       const autoLevel = this.adminAutoLevelCheck.checked;
 
       this.overlayAdmin.classList.add('hidden');
-      this.setShopSheetOpen(false);
+      this.setShopSheetOpen(false, true);
       this.handlers.onAdminSetPaused(false);
       this.mapLevel = 'globe';
       this.lastMapSignature = '';
@@ -1090,14 +1091,16 @@ export class GameUi {
     }
   }
 
-  private setShopSheetOpen(open: boolean): void {
+  private setShopSheetOpen(open: boolean, instant = false): void {
+    window.clearTimeout(this.shopCloseTimer);
+    this.shopCloseTimer = 0;
     this.shopSheetOpen = open;
-    this.shopSheet.classList.toggle('hidden', !open);
     this.syncBottomNavState();
     const owned = this.lastSnapshot?.meta.ownedSkins ?? ['vanguard'];
     const equipped = this.lastSnapshot?.meta.equippedSkin ?? 'vanguard';
     const coins = this.lastSnapshot?.coins ?? 0;
     if (open) {
+      this.shopSheet.classList.remove('closing', 'hidden');
       this.globeView.resetZoomInstant();
       const inspected = this.getInspectedSkin(owned, equipped);
       this.updateShopShowcaseMeta(inspected, owned, equipped, coins);
@@ -1119,6 +1122,19 @@ export class GameUi {
       this.closeIapModal();
       this.closeRewardedAd();
       this.skinShowcase.close(equipped);
+      if (instant || this.shopSheet.classList.contains('hidden')) {
+        this.shopSheet.classList.remove('closing');
+        this.shopSheet.classList.add('hidden');
+      } else {
+        this.shopSheet.classList.add('closing');
+        this.shopCloseTimer = window.setTimeout(() => {
+          this.shopCloseTimer = 0;
+          if (!this.shopSheetOpen) {
+            this.shopSheet.classList.remove('closing');
+            this.shopSheet.classList.add('hidden');
+          }
+        }, 280);
+      }
     }
   }
 
