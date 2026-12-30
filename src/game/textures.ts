@@ -31,6 +31,23 @@ function seededNoise(seed: number): () => number {
   };
 }
 
+function strokeWrappedPath(
+  ctx: CanvasRenderingContext2D,
+  pts: Array<[number, number]>,
+  size: number
+): void {
+  for (const ox of [-size, 0, size]) {
+    for (const oy of [-size, 0, size]) {
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) => {
+        if (idx === 0) ctx.moveTo(px + ox, py + oy);
+        else ctx.lineTo(px + ox, py + oy);
+      });
+      ctx.stroke();
+    }
+  }
+}
+
 let cachedAsphalt: TexturePair | null = null;
 export function getAsphaltTextures(): TexturePair {
   if (cachedAsphalt) return cachedAsphalt;
@@ -81,20 +98,19 @@ export function getAsphaltTextures(): TexturePair {
     bctx.fillRect(x, y, size, size);
   }
 
-  // Subtle weathered longitudinal micro-cracks + transverse bridge expansion joints
+  // Subtle weathered longitudinal micro-cracks wrapped seamlessly across tile edges
   dctx.strokeStyle = 'rgba(35, 36, 40, 0.25)';
   dctx.lineWidth = 1.4;
   for (let c = 0; c < 6; c++) {
     let cx = 60 + rand() * (w - 120);
     let cy = rand() * h;
-    dctx.beginPath();
-    dctx.moveTo(cx, cy);
+    const pts: Array<[number, number]> = [[cx, cy]];
     for (let s = 0; s < 8; s++) {
       cx += (rand() - 0.5) * 14;
       cy += 18 + rand() * 22;
-      dctx.lineTo(cx, cy);
+      pts.push([cx, cy]);
     }
-    dctx.stroke();
+    strokeWrappedPath(dctx, pts, h);
   }
 
   for (const jy of [h * 0.25, h * 0.75]) {
@@ -652,27 +668,28 @@ export function getBiomeFloorTextures(planetId: PlanetId): TexturePair {
       bctx.fillRect(0, y, size, 7);
     }
 
-    // Crisp glacial fractures
+    // Crisp glacial fractures (toroidally wrapped for seamless tiling)
     const rand = seededNoise(2197);
     for (let c = 0; c < 14; c++) {
       let cx = rand() * size;
       let cy = rand() * size;
-      dctx.strokeStyle = c % 2 === 0 ? 'rgba(3, 105, 161, 0.65)' : 'rgba(14, 165, 233, 0.62)';
-      dctx.lineWidth = 2.0 + rand() * 1.6;
-      bctx.strokeStyle = '#282828';
-      bctx.lineWidth = 2.4;
-      dctx.beginPath();
-      bctx.beginPath();
-      dctx.moveTo(cx, cy);
-      bctx.moveTo(cx, cy);
+      const pts: Array<[number, number]> = [[cx, cy]];
       for (let s = 0; s < 7; s++) {
         cx += (rand() - 0.5) * 68;
         cy += (rand() - 0.5) * 68;
-        dctx.lineTo(cx, cy);
-        bctx.lineTo(cx, cy);
+        pts.push([cx, cy]);
       }
-      dctx.stroke();
-      bctx.stroke();
+      dctx.strokeStyle = c % 2 === 0 ? 'rgba(3, 105, 161, 0.65)' : 'rgba(14, 165, 233, 0.62)';
+      dctx.lineWidth = 2.0 + rand() * 1.6;
+      dctx.lineCap = 'round';
+      dctx.lineJoin = 'round';
+      strokeWrappedPath(dctx, pts, size);
+
+      bctx.strokeStyle = '#282828';
+      bctx.lineWidth = 2.4;
+      bctx.lineCap = 'round';
+      bctx.lineJoin = 'round';
+      strokeWrappedPath(bctx, pts, size);
     }
 
     for (let i = 0; i < 3600; i++) {
@@ -708,18 +725,13 @@ export function getBiomeFloorTextures(planetId: PlanetId): TexturePair {
       bctx.fillRect(x, y, r, r);
     }
 
-    // Molten lava fissures (tileable across edges by wrapping segments)
+    // Molten lava fissures (wrapped across all 9 tile offsets so zero straight seam lines appear)
     const drawVein = (ctx: CanvasRenderingContext2D, pts: Array<[number, number]>, width: number, stroke: string) => {
       ctx.strokeStyle = stroke;
       ctx.lineWidth = width;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.beginPath();
-      pts.forEach(([px, py], idx) => {
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.stroke();
+      strokeWrappedPath(ctx, pts, size);
     };
 
     for (let v = 0; v < 14; v++) {

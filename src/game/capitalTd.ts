@@ -909,7 +909,7 @@ function buildTdBiomeDecorations(
       pool.renderOrder = 0;
       const rim = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.12, 12), poolRimMat);
       rim.rotation.x = -Math.PI / 2;
-      rim.position.set(x, 0.016, z);
+      rim.position.set(x, 0.026, z);
       rim.renderOrder = 0;
       group.add(pool, rim);
     });
@@ -931,36 +931,51 @@ function buildTdBiomeDecorations(
       depthWrite: false
     });
 
+    const emberCrystalMat = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 1.25,
+      roughness: 0.2,
+      flatShading: true
+    });
+
     const cragGeo = new THREE.ConeGeometry(0.45, 1.45, 6);
+    const rockGeo = new THREE.DodecahedronGeometry(0.32, 0);
     heroPositions.forEach(([x, z], idx) => {
       const prop = new THREE.Group();
       const variant = idx % 3;
       if (variant === 0) {
-        // Jagged basalt spire encircled by a glowing magma ring
+        // Grounded obsidian spire cluster with nestled molten crystal shard (no floating ring)
         const crag = new THREE.Mesh(cragGeo, basaltMat);
         crag.position.y = 0.72;
         crag.rotation.z = (rand() - 0.5) * 0.22;
         crag.castShadow = true;
         const sideCrag = new THREE.Mesh(cragGeo, rimMat);
-        sideCrag.scale.set(0.65, 0.6, 0.65);
-        sideCrag.position.set(0.35, 0.42, 0.18);
+        sideCrag.scale.set(0.68, 0.62, 0.68);
+        sideCrag.position.set(0.34, 0.42, 0.18);
         sideCrag.rotation.z = -0.35;
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.09, 6, 12), magmaMat);
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = 0.1;
-        prop.add(crag, sideCrag, ring);
+        const boulder = new THREE.Mesh(rockGeo, rimMat);
+        boulder.scale.set(1.25, 0.65, 1.15);
+        boulder.position.set(-0.28, 0.18, 0.2);
+        const ember = new THREE.Mesh(cragGeo, emberCrystalMat);
+        ember.scale.set(0.36, 0.48, 0.36);
+        ember.position.set(-0.18, 0.28, -0.24);
+        ember.rotation.z = 0.28;
+        prop.add(crag, sideCrag, boulder, ember);
       } else if (variant === 1) {
-        // Volcanic lava vent pool with pulsing molten hotspot
+        // Volcanic lava vent crater with clear vertical separation (zero flicker)
         const crater = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.16, 6, 12), basaltMat);
         crater.rotation.x = Math.PI / 2;
         crater.position.y = 0.14;
         const pool = new THREE.Mesh(new THREE.CircleGeometry(0.46, 12), magmaMat);
         pool.rotation.x = -Math.PI / 2;
-        pool.position.y = 0.11;
+        pool.position.y = 0.08;
+        pool.renderOrder = 0;
         const core = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10), hotCoreMat);
         core.rotation.x = -Math.PI / 2;
-        core.position.y = 0.125;
-        animated.push({ obj: core, mode: 'pulse', phase: idx * 1.3, baseY: 0.125 });
+        core.position.y = 0.11;
+        core.renderOrder = 1;
+        animated.push({ obj: core, mode: 'pulse', phase: idx * 1.3, baseY: 0.11 });
         prop.add(crater, pool, core);
       } else {
         // Thermal foundry exhaust stack with glowing magma collar
@@ -982,15 +997,26 @@ function buildTdBiomeDecorations(
       group.add(prop);
     });
 
-    groundPositions.forEach(([x, z]) => {
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(0.38 + rand() * 0.2, 10), emberPatchMat);
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.set(x, 0.015, z);
-      pool.renderOrder = 0;
-      const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), basaltMat);
-      pebble.scale.set(1.2, 0.65, 1.0);
-      pebble.position.set(x + 0.28, 0.1, z);
-      group.add(pool, pebble);
+    groundPositions.forEach(([x, z], idx) => {
+      // Faceted volcanic rock cluster (replaces flat orange Pac-Man discs)
+      const cluster = new THREE.Group();
+      const s1 = new THREE.Mesh(rockGeo, basaltMat);
+      s1.scale.set(1.05, 0.45, 0.92);
+      s1.position.set(0, 0.11, 0);
+      s1.rotation.set(rand() * 0.3, rand() * Math.PI, rand() * 0.3);
+      const s2 = new THREE.Mesh(rockGeo, rimMat);
+      s2.scale.set(0.66, 0.38, 0.62);
+      s2.position.set(0.28, 0.08, 0.16);
+      s2.rotation.set(rand() * 0.3, rand() * Math.PI, 0);
+      cluster.add(s1, s2);
+      if (idx % 3 === 0) {
+        const shard = new THREE.Mesh(rockGeo, emberPatchMat);
+        shard.scale.set(0.34, 0.28, 0.34);
+        shard.position.set(-0.22, 0.06, -0.14);
+        cluster.add(shard);
+      }
+      cluster.position.set(x, 0, z);
+      group.add(cluster);
     });
   } else {
     // Nexo Zero — Cybernetic monoliths, conduit pylons, holo nodes & neon floor rings
@@ -1062,7 +1088,7 @@ function buildTdBiomeDecorations(
       ring.renderOrder = 0;
       const dot = new THREE.Mesh(new THREE.CircleGeometry(0.14, 6), idx % 2 === 0 ? violetMat : cyanMat);
       dot.rotation.x = -Math.PI / 2;
-      dot.position.set(x, 0.016, z);
+      dot.position.set(x, 0.026, z);
       dot.renderOrder = 0;
       group.add(ring, dot);
     });
@@ -1118,7 +1144,7 @@ export class CapitalTowerDefenseController {
   public introActive = false;
 
   private introElapsed = 0;
-  private readonly introDuration = 3.8;
+  private readonly introDuration = 3.2;
   private introHordeGroup: THREE.Group | null = null;
   private introUnits: Array<{ rig: AnimatedRig; speed: number }> = [];
   private introDrumPlayed = false;
@@ -1185,44 +1211,62 @@ export class CapitalTowerDefenseController {
   }
 
   private buildWarIntroHorde(planet: PlanetDef): void {
-    if (!this.root || !this.assets) return;
+    const assets = this.assets;
+    if (!this.root || !assets) return;
     const layout = CITY_ENTRANCES[this.entranceIndex];
     const horde = new THREE.Group();
     horde.userData.skipDispose = true;
     this.introUnits = [];
 
-    // Place a marching column directly on each highway road heading south from the horizon
-    for (const pts of layout.roads) {
+    // Hero marching column focused tightly along road[0] so the portrait camera frames it cleanly
+    layout.roads.forEach((pts, rIdx) => {
       const sx = pts[0][0];
-      const mechPositions: Array<[number, number]> = [
-        [sx - 0.42, -25.2],
-        [sx + 0.42, -29.2]
-      ];
+      const isHero = rIdx === 0;
+      const zStart = isHero ? -15.5 : -22.5;
+      const mechPositions: Array<[number, number]> = isHero
+        ? [
+            [sx - 0.44, zStart - 0.8],
+            [sx + 0.44, zStart - 4.4]
+          ]
+        : [[sx, zStart - 1.5]];
       for (const [mx, mz] of mechPositions) {
-        const rig = instantiateAnimatedRig(this.assets.boss, null, 'boss', planet.id);
-        rig.root.add(createContactShadow(1.15));
-        rig.root.scale.setScalar(0.65);
+        const rig = instantiateAnimatedRig(assets.boss, null, 'boss', planet.id);
+        rig.root.traverse((o) => {
+          if (o instanceof THREE.Mesh) o.castShadow = false;
+        });
+        const sh = createContactShadow(1.15);
+        sh.position.y = 0.042;
+        sh.renderOrder = 2;
+        rig.root.add(sh);
+        rig.root.scale.setScalar(0.62);
         rig.root.rotation.y = Math.PI;
         rig.root.position.set(mx, 0, mz);
         rig.setMode('run');
         horde.add(rig.root);
-        this.introUnits.push({ rig, speed: 1.9 + Math.random() * 0.12 });
+        this.introUnits.push({ rig, speed: 2.1 + Math.random() * 0.12 });
       }
-      for (let i = 0; i < 10; i++) {
+      const dCount = isHero ? 10 : 6;
+      for (let i = 0; i < dCount; i++) {
         const row = Math.floor(i / 2);
         const col = i % 2;
-        const dx = sx + (col === 0 ? -0.44 : 0.44);
-        const dz = -24.5 - row * 2.75;
-        const rig = instantiateAnimatedRig(this.assets.droid, null, 'enemy', planet.id);
-        rig.root.add(createContactShadow(0.42));
+        const dx = sx + (col === 0 ? -0.46 : 0.46);
+        const dz = zStart - row * 2.45;
+        const rig = instantiateAnimatedRig(assets.droid, null, 'enemy', planet.id);
+        rig.root.traverse((o) => {
+          if (o instanceof THREE.Mesh) o.castShadow = false;
+        });
+        const sh = createContactShadow(0.42);
+        sh.position.y = 0.042;
+        sh.renderOrder = 2;
+        rig.root.add(sh);
         rig.root.scale.setScalar(1.04);
         rig.root.rotation.y = Math.PI;
         rig.root.position.set(dx, 0, dz);
         rig.setMode('run');
         horde.add(rig.root);
-        this.introUnits.push({ rig, speed: 1.95 + Math.random() * 0.2 });
+        this.introUnits.push({ rig, speed: 2.15 + Math.random() * 0.18 });
       }
-    }
+    });
 
     this.root.add(horde);
     this.introHordeGroup = horde;
@@ -1335,13 +1379,22 @@ export class CapitalTowerDefenseController {
         const baseMesh = new THREE.Mesh(
           new THREE.CylinderGeometry(0.95, 1.08, 0.14, 12),
           new THREE.MeshStandardMaterial({
-            color: 0x0f172a,
-            metalness: 0.65,
-            roughness: 0.45
+            color: 0x334155,
+            metalness: 0.62,
+            roughness: 0.42
           })
         );
         baseMesh.receiveShadow = true;
-        padGroup.add(baseMesh);
+        const innerCap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.76, 0.78, 0.04, 12),
+          new THREE.MeshStandardMaterial({
+            color: 0x1e293b,
+            metalness: 0.55,
+            roughness: 0.52
+          })
+        );
+        innerCap.position.y = 0.075;
+        padGroup.add(baseMesh, innerCap);
       }
 
       const ringGeo = isBarricade
@@ -1695,6 +1748,10 @@ export class CapitalTowerDefenseController {
       this.planet.id
     );
     rig.root.userData.skipDispose = true;
+    // Use one clean contact shadow on overhead TD roads (avoids doubled offset leg shadows)
+    rig.root.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = false;
+    });
     const shadow = createContactShadow(kind === 'mech' ? 1.2 : 0.42);
     shadow.position.y = 0.042;
     shadow.renderOrder = 2;
@@ -1779,30 +1836,30 @@ export class CapitalTowerDefenseController {
       }
 
       if (camera) {
-        // Low-angle highway shot of oncoming column -> smooth pull-up to aerial TD view
-        const roadX = layout.roads.length > 1 ? 0 : layout.roads[0][0][0];
+        // Close single-road shot focusing straight down road[0] -> one smooth quintic crane sweep to aerial TD view
+        const focusX = layout.roads[0][0][0];
         const t = this.introElapsed;
-        if (t < 1.8) {
-          const p = Math.min(1, t / 1.8);
+        if (t < 1.35) {
+          const p = Math.min(1, t / 1.35);
           const ease = p * p * (3 - 2 * p);
           camera.position.set(
-            THREE.MathUtils.lerp(roadX * 0.94, roadX * 0.72, ease),
-            THREE.MathUtils.lerp(2.8, 4.4, ease),
-            THREE.MathUtils.lerp(-12.2, -8.5, ease)
+            focusX,
+            THREE.MathUtils.lerp(3.2, 4.2, ease),
+            THREE.MathUtils.lerp(-5.8, -4.2, ease)
           );
-          camera.lookAt(roadX, 1.35, -28.0);
+          camera.lookAt(focusX, 1.15, THREE.MathUtils.lerp(-18.5, -16.0, ease));
         } else {
-          const p = Math.min(1, (t - 1.8) / 2.0);
-          const ease = p * p * (3 - 2 * p);
+          const p = Math.min(1, (t - 1.35) / (this.introDuration - 1.35));
+          const ease = p * p * p * (p * (p * 6 - 15) + 10);
           camera.position.set(
-            THREE.MathUtils.lerp(roadX * 0.72, 0, ease),
-            THREE.MathUtils.lerp(4.4, 35.5, ease),
-            THREE.MathUtils.lerp(-8.5, 11.5, ease)
+            THREE.MathUtils.lerp(focusX, 0, ease),
+            THREE.MathUtils.lerp(4.2, 35.5, ease),
+            THREE.MathUtils.lerp(-4.2, 11.5, ease)
           );
           camera.lookAt(
-            THREE.MathUtils.lerp(roadX, 0, ease),
-            THREE.MathUtils.lerp(1.35, 0, ease),
-            THREE.MathUtils.lerp(-28.0, -0.5, ease)
+            THREE.MathUtils.lerp(focusX, 0, ease),
+            THREE.MathUtils.lerp(1.15, 0, ease),
+            THREE.MathUtils.lerp(-16.0, -0.5, ease)
           );
         }
       }

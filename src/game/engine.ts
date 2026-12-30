@@ -532,6 +532,7 @@ export class LastBridgeEngine {
   private fireTimer = 0;
   private animClock = 0;
   private shakeTime = 0;
+  private camBaseX = 0;
   private toastText: string | null = null;
   private toastTimer = 0;
 
@@ -1620,6 +1621,7 @@ export class LastBridgeEngine {
     this.squadCount = getEffectiveStartSquad(this.meta);
     this.playerX = 0;
     this.targetX = 0;
+    this.camBaseX = 0;
     this.weapon = 'rifle';
     this.bonusDamageMult = 1;
     this.fireTimer = 0;
@@ -2618,6 +2620,7 @@ export class LastBridgeEngine {
     this.squadCount = Math.max(10, this.squadCount, Math.round(getEffectiveStartSquad(this.meta) * 1.35));
     this.playerX = 0;
     this.targetX = 0;
+    this.camBaseX = 0;
     this.weapon = pIdx >= 1 ? 'minigun' : 'shotgun';
     this.squadGroup.visible = true;
     this.squadGroup.position.set(0, 0, PLAYER_Z);
@@ -5789,12 +5792,14 @@ export class LastBridgeEngine {
         if (this.toastTimer <= 0) this.toastText = null;
       }
 
+      this.camBaseX += (this.playerX * 0.2 - this.camBaseX) * Math.min(1, dt * 6);
       if (this.shakeTime > 0) {
-        this.shakeTime -= dt;
-        this.camera.position.x = (Math.random() - 0.5) * 0.42;
-        this.camera.position.y = RUNNER_CAM_POS.y + (Math.random() - 0.5) * 0.28;
+        this.shakeTime = Math.max(0, this.shakeTime - dt);
+        const amp = Math.min(1, this.shakeTime / 0.24);
+        this.camera.position.x = this.camBaseX + (Math.random() - 0.5) * 0.26 * amp;
+        this.camera.position.y = RUNNER_CAM_POS.y + (Math.random() - 0.5) * 0.18 * amp;
       } else {
-        this.camera.position.x += (this.playerX * 0.2 - this.camera.position.x) * Math.min(1, dt * 6);
+        this.camera.position.x = this.camBaseX;
         this.camera.position.y = RUNNER_CAM_POS.y;
       }
     } else if (this.status === 'boss') {

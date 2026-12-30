@@ -262,8 +262,8 @@ export function createEnvironment(
   sun.shadow.camera.right = 15;
   sun.shadow.camera.top = 38;
   sun.shadow.camera.bottom = -20;
-  sun.shadow.bias = -0.0003;
-  sun.shadow.normalBias = 0.03;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.04;
   group.add(sun);
 
   // Biome-tinted directional rim light so marines, mechs & bosses pop crisply
