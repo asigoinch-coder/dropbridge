@@ -1102,6 +1102,7 @@ export interface TdCallbacks {
   onDefeat: (scoreEarned: number) => void;
   onToast: (msg: string) => void;
   onHudDirty: () => void;
+  onIntroDrum?: () => void;
 }
 
 export class CapitalTowerDefenseController {
@@ -1146,6 +1147,9 @@ export class CapitalTowerDefenseController {
   private introElapsed = 0;
   private readonly introDuration = 3.2;
   private introHordeGroup: THREE.Group | null = null;
+  private introHorizonGlow: THREE.Mesh | null = null;
+  private introHorizonMat: THREE.ShaderMaterial | null = null;
+  private introDropPods: Array<{ group: THREE.Group; speedY: number; speedX: number; baseY: number; baseX: number }> = [];
   private introUnits: Array<{ rig: AnimatedRig; speed: number }> = [];
   private introDrumPlayed = false;
   private projectileMats = new Map<number, THREE.MeshBasicMaterial>();
@@ -1270,6 +1274,73 @@ export class CapitalTowerDefenseController {
 
     this.root.add(horde);
     this.introHordeGroup = horde;
+
+    // Crimson-tinted backlit horizon + 6 plunging enemy drop-pods (matches Alert Comic Panel 2!)
+    const glowHex =
+      planet.id === 'kryos'
+        ? 0xef4444
+        : planet.id === 'nexo'
+          ? 0xd946ef
+          : 0xdc2626;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+      uniforms: {
+        uColor: { value: new THREE.Color(glowHex) },
+        uOpacity: { value: 0.58 }
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float d = length(vec2(p.x * 0.85, p.y * 1.15));
+          float glow = pow(max(1.0 - d, 0.0), 2.2);
+          float band = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.45, vUv.y);
+          gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.94, 0.82), glow * 0.35), glow * band * uOpacity);
+        }
+      `
+    });
+    const bgGlow = new THREE.Mesh(new THREE.PlaneGeometry(60, 24), mat);
+    bgGlow.position.set(layout.roads[0][0][0], 5.6, -46);
+    bgGlow.renderOrder = -1;
+    this.root.add(bgGlow);
+    this.introHorizonGlow = bgGlow;
+    this.introHorizonMat = mat;
+
+    // 6 plunging fiery enemy dropships/drop-pods streaking across the visible red sky band
+    this.introDropPods = [];
+    const podMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, fog: false });
+    const trailMat = new THREE.MeshBasicMaterial({
+      color: 0xff7a1a,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    });
+    const focusX = layout.roads[0][0][0];
+    for (let i = 0; i < 6; i++) {
+      const pod = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.15, 5), podMat);
+      body.rotation.x = Math.PI;
+      const trail = new THREE.Mesh(new THREE.ConeGeometry(0.56, 7.6, 6), trailMat);
+      trail.position.y = 3.6;
+      pod.add(body, trail);
+      pod.rotation.z = 0.28;
+      const bx = focusX - 6.8 + i * 2.72;
+      const by = 4.6 + (i % 3) * 1.9;
+      pod.position.set(bx, by, -39 + (i % 2) * 3);
+      this.introDropPods.push({ group: pod, speedY: 2.2 + (i % 3) * 0.65, speedX: -0.6, baseY: by + 3.2, baseX: bx + 0.8 });
+    }
+    this.root.add(...this.introDropPods.map((p) => p.group));
   }
 
   public skipIntro(camera?: THREE.PerspectiveCamera): void {
@@ -1283,8 +1354,22 @@ export class CapitalTowerDefenseController {
       this.root.remove(this.introHordeGroup);
     }
     this.introHordeGroup = null;
+    if (this.introHorizonGlow && this.root) {
+      this.root.remove(this.introHorizonGlow);
+      this.introHorizonGlow.geometry.dispose();
+    }
+    this.introHorizonMat?.dispose();
+    this.introHorizonGlow = null;
+    this.introHorizonMat = null;
+    for (const pod of this.introDropPods) {
+      if (this.root) this.root.remove(pod.group);
+      this.disposeArenaTree(pod.group);
+    }
+    this.introDropPods = [];
     this.introUnits = [];
     if (camera) {
+      camera.fov = 40;
+      camera.updateProjectionMatrix();
       camera.position.set(0, 35.5, 11.5);
       camera.lookAt(0, 0, -0.5);
     }
@@ -1847,12 +1932,35 @@ export class CapitalTowerDefenseController {
       if (!this.introDrumPlayed && this.introElapsed >= 1.2) {
         this.introDrumPlayed = true;
         this.sound.playBarrelBreak();
+        this.callbacks.onIntroDrum?.();
+      }
+
+      if (this.introHorizonMat) {
+        const fadeOut =
+          this.introElapsed < 1.35
+            ? 0.58
+            : Math.max(0, 0.58 * (1 - (this.introElapsed - 1.35) / Math.max(0.1, this.introDuration - 1.85)));
+        this.introHorizonMat.uniforms.uOpacity.value = fadeOut;
+      }
+      const podScale =
+        this.introElapsed < 1.35
+          ? 1
+          : Math.max(0, 1 - (this.introElapsed - 1.35) / Math.max(0.1, this.introDuration - 1.85));
+      for (const pod of this.introDropPods) {
+        pod.group.position.y -= pod.speedY * dt;
+        pod.group.position.x += pod.speedX * dt;
+        pod.group.scale.setScalar(podScale);
+        if (pod.group.position.y < 1.2) {
+          pod.group.position.y = pod.baseY;
+          pod.group.position.x = pod.baseX;
+        }
       }
 
       if (camera) {
         // Close single-road shot focusing straight down road[0] -> one smooth quintic crane sweep to aerial TD view
         const focusX = layout.roads[0][0][0];
         const t = this.introElapsed;
+        let targetFov = 34;
         if (t < 1.35) {
           const p = Math.min(1, t / 1.35);
           const ease = p * p * (3 - 2 * p);
@@ -1865,6 +1973,7 @@ export class CapitalTowerDefenseController {
         } else {
           const p = Math.min(1, (t - 1.35) / (this.introDuration - 1.35));
           const ease = p * p * p * (p * (p * 6 - 15) + 10);
+          targetFov = THREE.MathUtils.lerp(34, 40, ease);
           camera.position.set(
             THREE.MathUtils.lerp(focusX, 0, ease),
             THREE.MathUtils.lerp(4.2, 35.5, ease),
@@ -1875,6 +1984,10 @@ export class CapitalTowerDefenseController {
             THREE.MathUtils.lerp(1.15, 0, ease),
             THREE.MathUtils.lerp(-16.0, -0.5, ease)
           );
+        }
+        if (Math.abs(camera.fov - targetFov) > 0.05) {
+          camera.fov = targetFov;
+          camera.updateProjectionMatrix();
         }
       }
 
@@ -2337,6 +2450,9 @@ export class CapitalTowerDefenseController {
     this.active = false;
     this.introActive = false;
     this.introHordeGroup = null;
+    this.introHorizonGlow = null;
+    this.introHorizonMat = null;
+    this.introDropPods = [];
     this.introUnits = [];
     if (this.root) {
       this.disposeArenaTree(this.root);

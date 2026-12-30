@@ -4,20 +4,39 @@ import { unregisterRigSkinAccessories } from './comicModels';
 import { SoundController } from './audio';
 import type { PlanetDef, PlanetId } from './campaign';
 import { createContactShadow } from './meshes';
-import { createSpacePlanetGroup, createVanguardDropship, type DropshipRig } from './spaceTravel';
+import {
+  createIonContrailRig,
+  createSpaceBackdropRig,
+  createSpacePlanetGroup,
+  createVanguardDropship,
+  type DropshipRig,
+  type IonContrailRig,
+  type SpaceBackdropRig
+} from './spaceTravel';
+import {
+  getBunkerConcreteTextures,
+  getCityFacadeTextures,
+  getGlowSpriteTexture,
+  getLavaPitTexture,
+  getSandTextures,
+  getSciFiArmorTextures,
+  getShadowBlobTexture,
+  getTechFrameTextures
+} from './textures';
 import type { LandingPhase, LandingStage } from './types';
 import { VfxManager } from './vfx';
 
 export interface LandingCallbacks {
   onPhaseChange: (phase: LandingPhase) => void;
   onComplete: () => void;
+  onPunch?: (chromaAmount: number) => void;
 }
 
 const CAMP_CENTER_Z = -10;
 const WILDERNESS_LZ_Z = 5.4;
 const APPROACH_END_SEC = 1.28;
 const TOUCHDOWN_SEC = 2.68;
-const HOLD_END_SEC = 3.45;
+const HOLD_END_SEC = 3.55;
 const DISEMBARK_END_SEC = 3.9;
 const SKIP_LOCKOUT_SEC = 0.35;
 const HERO_SHIP_YAW = -Math.PI * 0.24;
@@ -45,10 +64,123 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-interface ApproachStreak {
-  mesh: THREE.Mesh;
-  z: number;
+// ---------------------------------------------------------------------------
+// Custom GLSL Volumetric Shaft, Sleek Re-Entry Wedge & Thruster Downwash Shaders
+// ---------------------------------------------------------------------------
+const SHAFT_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SHAFT_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uSeed;
+  varying vec2 vUv;
+  void main() {
+    float sideFade = pow(max(sin(vUv.x * 3.14159265), 0.0001), 2.2);
+    float lenFade = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.14, vUv.y);
+    float shimmer = 0.78 + 0.22 * sin(vUv.y * 12.0 - uTime * 1.1 + uSeed);
+    float alpha = sideFade * lenFade * shimmer * uOpacity;
+    gl_FragColor = vec4(uColor * (1.2 + lenFade * 0.45), alpha);
+  }
+`;
+
+// Tapered chevron plasma sheath hugging wing/nose leading edges (zero round bubble!)
+const REENTRY_WEDGE_FRAG = /* glsl */ `
+  uniform float uIntensity;
+  uniform float uTime;
+  uniform vec3 uColor;
+  varying vec2 vUv;
+  void main() {
+    float tip = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.75, vUv.y);
+    float trail = pow(max(1.0 - vUv.y, 0.0), 1.4);
+    float across = pow(max(sin(vUv.x * 3.14159265), 0.0001), 2.6);
+    float flicker = 0.78 + 0.22 * sin(vUv.y * 22.0 - uTime * 34.0 + vUv.x * 8.0);
+    vec3 col = mix(uColor, vec3(1.0, 0.95, 0.78), trail * 0.7) * (1.25 + trail * 0.55);
+    gl_FragColor = vec4(col, across * tip * flicker * uIntensity);
+  }
+`;
+
+const DOWNWASH_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    float ring = smoothstep(0.28, 0.55, r) * smoothstep(1.0, 0.72, r);
+    float core = smoothstep(0.45, 0.0, r) * 0.28;
+    gl_FragColor = vec4(uColor * 1.45, (ring * 0.85 + core) * uOpacity);
+  }
+`;
+
+function createVanguardBannerTexture(): THREE.CanvasTexture {
+  const can = document.createElement('canvas');
+  can.width = 256;
+  can.height = 160;
+  const ctx = can.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 256, 160);
+  grad.addColorStop(0, '#1d4ed8');
+  grad.addColorStop(0.5, '#2563eb');
+  grad.addColorStop(1, '#1e3a8a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 160);
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, 244, 148);
+
+  // Stylized white winged-star emblem matching the comic liberation banners (zero text)
+  ctx.fillStyle = '#f8fafc';
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(128 + s * 22, 74);
+    ctx.lineTo(128 + s * 86, 56);
+    ctx.lineTo(128 + s * 74, 72);
+    ctx.lineTo(128 + s * 26, 86);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(128 + s * 24, 92);
+    ctx.lineTo(128 + s * 70, 82);
+    ctx.lineTo(128 + s * 58, 96);
+    ctx.lineTo(128 + s * 20, 102);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rad = i % 2 === 0 ? 30 : 12;
+    const px = 128 + Math.cos(ang) * rad;
+    const py = 80 + Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(can);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+interface WingmanEntry {
+  rig: DropshipRig;
+  contrails: IonContrailRig;
+  offset: THREE.Vector3;
+}
+
+interface ColonyShuttle {
+  group: THREE.Group;
   speed: number;
+  dir: number;
+  baseX: number;
+  rangeX: number;
 }
 
 export class PlanetLandingController {
@@ -60,20 +192,32 @@ export class PlanetLandingController {
   private root: THREE.Group | null = null;
   private approachGroup: THREE.Group | null = null;
   private surfaceGroup: THREE.Group | null = null;
+  private backdropRig: SpaceBackdropRig | null = null;
+  private approachContrails: IonContrailRig | null = null;
   private approachShip: DropshipRig | null = null;
+  private wingmen: WingmanEntry[] = [];
   private approachPlanet: THREE.Group | null = null;
-  private approachStreaks: ApproachStreak[] = [];
+  private reentryMats: THREE.ShaderMaterial[] = [];
+  private reentryPunched = false;
 
   private shipRig: DropshipRig | null = null;
+  private downwashMesh: THREE.Mesh | null = null;
+  private downwashMat: THREE.ShaderMaterial | null = null;
   private radarDish: THREE.Object3D | null = null;
-  private crownMesh: THREE.Object3D | null = null;
+  private cranePayloadPivot: THREE.Group | null = null;
+  private colonyShuttles: ColonyShuttle[] = [];
   private flagPivot: THREE.Group | null = null;
+  private bannerTex: THREE.CanvasTexture | null = null;
   private rampPivot: THREE.Group | null = null;
   private bayGlow: THREE.Mesh | null = null;
   private marinesGroup: THREE.Group | null = null;
   private marineRigs: AnimatedRig[] = [];
+  private sentryRigs: AnimatedRig[] = [];
   private marineTargetXs: number[] = [];
   private beaconMeshes: THREE.Mesh[] = [];
+  private shaftMats: THREE.ShaderMaterial[] = [];
+  private holoRings: THREE.Mesh[] = [];
+  private lavaFissureTex: THREE.CanvasTexture[] = [];
   private dustTimer = 0;
 
   public active = false;
@@ -121,34 +265,34 @@ export class PlanetLandingController {
     this.elapsed = 0;
     this.descentStarted = false;
     this.touchdownTriggered = false;
+    this.reentryPunched = false;
     this.shakeTimer = 0;
     this.dustTimer = 0;
     this.lzZ = stage === 'wilderness' ? WILDERNESS_LZ_Z : CAMP_CENTER_Z;
-    this.shipRestY = stage === 'capital' ? 0.86 : stage === 'camp' ? 0.72 : 0.68;
+    this.shipRestY = stage === 'capital' ? 0.88 : stage === 'camp' ? 0.72 : 0.68;
 
     const root = new THREE.Group();
     this.root = root;
 
-    // Phase 1: Orbital Dive into planetary atmosphere
+    // Phase 1: 3-Ship Vanguard Orbital Dive (matches Sector Comic Panel 2 & Intro Panel 8)
     const approachGroup = new THREE.Group();
     this.buildOrbitalApproach(approachGroup, planet);
     root.add(approachGroup);
     this.approachGroup = approachGroup;
 
-    // Phase 2 & 3: Surface descent breaking out of clouds (+ forward disembark on wilderness)
+    // Phase 2 & 3: Comic-matched surface environment + descent
     const surfaceGroup = new THREE.Group();
     surfaceGroup.visible = false;
     this.buildWildernessOutskirts(surfaceGroup, planet.id, stage === 'wilderness');
     if (stage === 'camp') {
-      this.buildMilitaryCamp(surfaceGroup, planet.id);
+      this.buildMilitaryCamp(surfaceGroup, planet.id, assets);
     } else if (stage === 'capital') {
-      this.buildCapitalStarport(surfaceGroup, planet.id);
+      this.buildCapitalStarport(surfaceGroup, planet.id, assets);
     }
 
     const shipRig = createVanguardDropship(true);
     shipRig.group.scale.setScalar(this.shipBaseScale);
     if (stage === 'wilderness') {
-      // Faces straight downrange (-Z) matching live runner direction
       shipRig.group.position.set(0, 14.2, this.lzZ + 8);
       shipRig.group.rotation.set(0.32, 0, 0);
     } else {
@@ -158,23 +302,43 @@ export class PlanetLandingController {
     surfaceGroup.add(shipRig.group);
     this.shipRig = shipRig;
 
+    // Soft radial contact shadow
     const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(2.1, 24),
+      new THREE.PlaneGeometry(5.6, 5.6),
       new THREE.MeshBasicMaterial({
+        map: getShadowBlobTexture(),
         color: 0x050811,
         transparent: true,
-        opacity: 0.44,
+        opacity: 0.62,
         depthWrite: false
       })
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.set(
       0,
-      stage === 'capital' ? 0.21 : stage === 'camp' ? 0.08 : 0.03,
+      stage === 'capital' ? 0.22 : stage === 'camp' ? 0.1 : 0.03,
       this.lzZ
     );
     shadow.name = 'landingShadow';
     surfaceGroup.add(shadow);
+
+    // Additive GLSL thruster downwash ring
+    this.downwashMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color(BIOME_RING_COLORS[planet.id]) },
+        uOpacity: { value: 0 }
+      },
+      vertexShader: SHAFT_VERT,
+      fragmentShader: DOWNWASH_FRAG
+    });
+    this.downwashMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 6.8), this.downwashMat);
+    this.downwashMesh.rotation.x = -Math.PI / 2;
+    this.downwashMesh.position.set(0, shadow.position.y + 0.02, this.lzZ);
+    surfaceGroup.add(this.downwashMesh);
 
     if (stage === 'wilderness') {
       this.buildDisembarkProps(surfaceGroup, assets, startSquadCount);
@@ -186,37 +350,48 @@ export class PlanetLandingController {
     this.callbacks.onPhaseChange('approach');
   }
 
-  private buildOrbitalApproach(group: THREE.Group, planet: PlanetDef): void {
-    const streakGeo = new THREE.BoxGeometry(0.055, 0.055, 2.0);
-    const streakMat = new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.72
-    });
-    for (let i = 0; i < 110; i++) {
-      const sx = (Math.random() - 0.5) * 32;
-      const sy = -14 + Math.random() * 28;
-      const sz = -46 + Math.random() * 64;
-      const m = new THREE.Mesh(streakGeo, streakMat);
-      m.position.set(sx, sy, sz);
-      group.add(m);
-      this.approachStreaks.push({ mesh: m, z: sz, speed: 24 + (i % 5) * 6 });
+  private getSharedBannerTexture(): THREE.CanvasTexture {
+    if (!this.bannerTex) {
+      this.bannerTex = createVanguardBannerTexture();
     }
+    return this.bannerTex;
+  }
 
-    const starPos = new Float32Array(70 * 3);
-    for (let i = 0; i < 70; i++) {
-      starPos[i * 3] = (Math.random() - 0.5) * 72;
-      starPos[i * 3 + 1] = -28 + Math.random() * 58;
-      starPos[i * 3 + 2] = -68 - Math.random() * 14;
+  private attachReentrySheath(shipGroup: THREE.Group, colorHex: number): THREE.ShaderMaterial {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false,
+      uniforms: {
+        uIntensity: { value: 0 },
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(colorHex) }
+      },
+      vertexShader: SHAFT_VERT,
+      fragmentShader: REENTRY_WEDGE_FRAG
+    });
+    // Sleek wing-edge & nose plasma streaks (no spherical bubble!)
+    const wingStreakGeo = new THREE.PlaneGeometry(0.55, 2.35);
+    for (const s of [-1, 1]) {
+      const m = new THREE.Mesh(wingStreakGeo, mat);
+      m.position.set(s * 0.96, -0.02, 0.25);
+      m.rotation.order = 'YXZ';
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.y = s * 0.34;
+      shipGroup.add(m);
     }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    group.add(
-      new THREE.Points(
-        starGeo,
-        new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.42, transparent: true, opacity: 0.85 })
-      )
-    );
+    const noseStreak = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 2.0), mat);
+    noseStreak.position.set(0, -0.06, -0.65);
+    noseStreak.rotation.x = -Math.PI / 2 + 0.14;
+    shipGroup.add(noseStreak);
+    return mat;
+  }
+
+  private buildOrbitalApproach(group: THREE.Group, planet: PlanetDef): void {
+    this.backdropRig = createSpaceBackdropRig(planet.id, false, 95);
+    group.add(this.backdropRig.group);
 
     const pGroup = createSpacePlanetGroup(planet, 7.2);
     pGroup.position.set(0.3, 1.4, -38);
@@ -224,11 +399,110 @@ export class PlanetLandingController {
     group.add(pGroup);
     this.approachPlanet = pGroup;
 
+    const heatCol = planet.id === 'kryos' ? 0x7dd3fc : 0xf97316;
+
+    // Lead Vanguard Dropship
     const ship = createVanguardDropship(false);
-    ship.group.scale.setScalar(0.92);
-    ship.group.position.set(-3.8, -1.6, 4.0);
+    ship.group.scale.setScalar(0.88);
+    ship.group.position.set(-3.4, -1.2, 4.0);
+    this.reentryMats.push(this.attachReentrySheath(ship.group, heatCol));
     group.add(ship.group);
     this.approachShip = ship;
+    this.approachContrails = createIonContrailRig(ship.group.position);
+    group.add(this.approachContrails.group);
+
+    // 2 flanking wingman Vanguard Dropships in V-formation (matches Sector Comic Panel 2!)
+    const offsets = [
+      new THREE.Vector3(-2.05, 0.72, 2.0),
+      new THREE.Vector3(2.1, 0.65, 2.25)
+    ];
+    for (const off of offsets) {
+      const wm = createVanguardDropship(false);
+      wm.group.scale.setScalar(0.68);
+      wm.group.position.copy(ship.group.position).add(off);
+      this.reentryMats.push(this.attachReentrySheath(wm.group, heatCol));
+      group.add(wm.group);
+      const wc = createIonContrailRig(wm.group.position);
+      group.add(wc.group);
+      this.wingmen.push({ rig: wm, contrails: wc, offset: off });
+    }
+  }
+
+  private addVolumetricShaft(
+    parent: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    length: number,
+    rotX: number,
+    rotZ: number,
+    colorHex: number,
+    opacity: number,
+    seed: number
+  ): void {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color(colorHex) },
+        uTime: { value: 0 },
+        uOpacity: { value: opacity },
+        uSeed: { value: seed }
+      },
+      vertexShader: SHAFT_VERT,
+      fragmentShader: SHAFT_FRAG
+    });
+    this.shaftMats.push(mat);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, length), mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(rotX, 0, rotZ);
+    parent.add(mesh);
+  }
+
+  private spawnSentryMarines(
+    root: THREE.Group,
+    assets: LoadedAssets | null,
+    coords: Array<[number, number, number]>
+  ): void {
+    if (!assets) return;
+    const sentryGroup = new THREE.Group();
+    sentryGroup.userData.skipDispose = true;
+    for (const [mx, mz, yaw] of coords) {
+      const rig = instantiateAnimatedRig(assets.marine, assets.guns, 'player');
+      rig.setWeapon('rifle');
+      rig.setMode('idle');
+      rig.root.add(createContactShadow(0.38));
+      rig.modelWrapper.rotation.y = yaw;
+      rig.root.position.set(mx, 0, mz);
+      sentryGroup.add(rig.root);
+      this.sentryRigs.push(rig);
+    }
+    root.add(sentryGroup);
+  }
+
+  private buildStylizedTree(x: number, y: number, z: number, scale = 1): THREE.Group {
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08 * scale, 0.13 * scale, 0.72 * scale, 6),
+      new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.92 })
+    );
+    trunk.position.y = 0.36 * scale;
+    const crownA = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.5 * scale, 1),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.78 })
+    );
+    crownA.position.y = 0.88 * scale;
+    const crownB = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.36 * scale, 1),
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 })
+    );
+    crownB.position.set(0.24 * scale, 0.72 * scale, 0.12 * scale);
+    tree.add(trunk, crownA, crownB);
+    tree.position.set(x, y, z);
+    return tree;
   }
 
   private buildDisembarkProps(
@@ -236,13 +510,20 @@ export class PlanetLandingController {
     assets: LoadedAssets | null,
     startSquadCount: number
   ): void {
-    // Drop-ramp extending straight forward (-Z) downrange toward the road
+    const frameTex = getTechFrameTextures();
     const rampPivot = new THREE.Group();
     rampPivot.position.set(0, 0.38, this.lzZ - 1.15);
     rampPivot.rotation.x = Math.PI * 0.48;
     const ramp = new THREE.Mesh(
       new THREE.BoxGeometry(1.22, 0.08, 1.45),
-      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.76, roughness: 0.34 })
+      new THREE.MeshStandardMaterial({
+        map: frameTex.map,
+        bumpMap: frameTex.bumpMap,
+        bumpScale: 0.03,
+        color: 0x64748b,
+        metalness: 0.78,
+        roughness: 0.34
+      })
     );
     ramp.position.set(0, 0, -0.7);
     rampPivot.add(ramp);
@@ -251,23 +532,24 @@ export class PlanetLandingController {
     this.rampPivot = rampPivot;
 
     const bayGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.3, 1.6),
+      new THREE.PlaneGeometry(2.8, 3.2),
       new THREE.MeshBasicMaterial({
+        map: getGlowSpriteTexture(),
         color: 0x38bdf8,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false
       })
     );
     bayGlow.rotation.x = -Math.PI / 2;
-    bayGlow.position.set(0, 0.04, this.lzZ - 1.35);
+    bayGlow.position.set(0, 0.05, this.lzZ - 1.35);
     root.add(bayGlow);
     this.bayGlow = bayGlow;
 
     if (!assets) return;
 
-    // Dedicated group flagged skipDispose so shared GLTF marine/gun geometries stay intact for the live runner
     const marinesGroup = new THREE.Group();
     marinesGroup.userData.skipDispose = true;
     marinesGroup.visible = false;
@@ -279,7 +561,6 @@ export class PlanetLandingController {
       rig.setWeapon('rifle');
       rig.setMode('run');
       rig.root.add(createContactShadow(0.42));
-      // Same facing direction as live runner (-Z downrange)
       rig.modelWrapper.rotation.y = 0;
       rig.root.position.set(0, 0, this.lzZ - 0.8);
       rig.root.scale.setScalar(0.05);
@@ -306,28 +587,34 @@ export class PlanetLandingController {
           [9.2, -5.8, 1.9]
         ]
       : [
-          [-8.8, -11.6, 3.6],
-          [0.0, -14.8, 4.2],
-          [8.6, -11.4, 3.4],
-          [-9.6, -5.8, 2.2],
-          [9.4, -5.2, 2.1]
+          [-9.6, -12.6, 3.8],
+          [9.6, -12.2, 3.6],
+          [-11.2, -6.4, 2.6],
+          [11.0, -5.8, 2.4]
         ];
 
     if (pid === 'valkar') {
+      const sandTex = getSandTextures();
       const rockMat = new THREE.MeshStandardMaterial({
-        color: 0xb46f43,
+        map: sandTex.map,
+        bumpMap: sandTex.bumpMap,
+        bumpScale: 0.16,
+        color: 0xc27b4b,
         roughness: 0.9,
         metalness: 0.05
       });
       const capMat = new THREE.MeshStandardMaterial({
-        color: 0xd49a6a,
+        map: sandTex.map,
+        bumpMap: sandTex.bumpMap,
+        bumpScale: 0.1,
+        color: 0xe2ad7d,
         roughness: 0.92,
         metalness: 0.04
       });
       spots.forEach(([x, dz, h], i) => {
         const z = this.lzZ + dz;
         const mesa = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.95 + (i % 2) * 0.5, 1.85 + (i % 3) * 0.35, h, 6),
+          new THREE.CylinderGeometry(0.95 + (i % 2) * 0.5, 1.85 + (i % 3) * 0.35, h, 7),
           rockMat
         );
         mesa.position.set(x, h * 0.5 - 0.05, z);
@@ -335,7 +622,7 @@ export class PlanetLandingController {
         mesa.castShadow = true;
         mesa.receiveShadow = true;
         const cap = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.8 + (i % 2) * 0.45, 1.02 + (i % 2) * 0.45, 0.25, 6),
+          new THREE.CylinderGeometry(0.8 + (i % 2) * 0.45, 1.02 + (i % 2) * 0.45, 0.25, 7),
           capMat
         );
         cap.position.set(x, h + 0.02, z);
@@ -350,7 +637,7 @@ export class PlanetLandingController {
           [5.2, -8.2, 0.58]
         ];
         for (const [bx, bdz, r] of boulderCoords) {
-          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), rockMat);
           rock.position.set(bx, r * 0.45, this.lzZ + bdz);
           rock.scale.set(1.25, 0.65, 1.05);
           root.add(rock);
@@ -360,14 +647,16 @@ export class PlanetLandingController {
     }
 
     if (pid === 'kryos') {
-      const iceMat = new THREE.MeshStandardMaterial({
+      const iceMat = new THREE.MeshPhysicalMaterial({
         color: 0x7dd3fc,
         emissive: 0x0284c7,
-        emissiveIntensity: 0.26,
-        roughness: 0.18,
-        metalness: 0.25,
+        emissiveIntensity: 0.28,
+        roughness: 0.14,
+        metalness: 0.18,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.1,
         transparent: true,
-        opacity: 0.88
+        opacity: 0.86
       });
       const snowMat = new THREE.MeshStandardMaterial({
         color: 0xe0f2fe,
@@ -376,30 +665,51 @@ export class PlanetLandingController {
       });
       spots.forEach(([x, dz, h], i) => {
         const z = this.lzZ + dz;
-        const spire = new THREE.Mesh(
-          new THREE.ConeGeometry(0.75 + (i % 2) * 0.32, h * 1.15, 5),
-          iceMat
-        );
-        spire.position.set(x, h * 0.5, z);
-        spire.rotation.set((i % 2 === 0 ? 1 : -1) * 0.1, i * 0.9, ((i % 3) - 1) * 0.12);
-        spire.castShadow = true;
-        const mound = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 0.45, 7), snowMat);
+        const mound = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 0.45, 8), snowMat);
         mound.position.set(x, 0.18, z);
-        root.add(mound, spire);
+        root.add(mound);
+        for (let sh = 0; sh < 3; sh++) {
+          const sScale = sh === 0 ? 1 : sh === 1 ? 0.68 : 0.52;
+          const spire = new THREE.Mesh(
+            new THREE.ConeGeometry((0.68 + (i % 2) * 0.22) * sScale, h * 1.15 * sScale, 5),
+            iceMat
+          );
+          spire.position.set(
+            x + (sh === 0 ? 0 : sh === 1 ? 0.55 : -0.48),
+            h * 0.48 * sScale,
+            z + (sh === 2 ? 0.35 : -0.2)
+          );
+          spire.rotation.set(
+            (sh % 2 === 0 ? 1 : -1) * 0.12,
+            i * 0.9 + sh * 1.1,
+            (sh - 1) * 0.2
+          );
+          spire.castShadow = true;
+          root.add(spire);
+        }
       });
       return;
     }
 
     if (pid === 'pyros') {
+      const armorTex = getSciFiArmorTextures();
       const basaltMat = new THREE.MeshStandardMaterial({
-        color: 0x261a18,
-        roughness: 0.86,
-        metalness: 0.2
+        bumpMap: armorTex.bumpMap,
+        bumpScale: 0.08,
+        color: 0x241816,
+        roughness: 0.84,
+        metalness: 0.24
       });
+      const lavaTex = getLavaPitTexture().clone();
+      lavaTex.needsUpdate = true;
+      lavaTex.wrapS = THREE.RepeatWrapping;
+      lavaTex.wrapT = THREE.RepeatWrapping;
+      this.lavaFissureTex.push(lavaTex);
       const lavaMat = new THREE.MeshBasicMaterial({
-        color: 0xff6b1a,
+        map: lavaTex,
+        color: 0xff944d,
         transparent: true,
-        opacity: 0.9
+        opacity: 0.95
       });
       spots.forEach(([x, dz, h], i) => {
         const z = this.lzZ + dz;
@@ -410,28 +720,45 @@ export class PlanetLandingController {
         crag.position.set(x, h * 0.48, z);
         crag.rotation.y = i * 0.7;
         crag.castShadow = true;
-        root.add(crag);
+        const ember = new THREE.Mesh(
+          new THREE.RingGeometry(0.95, 1.35, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0xf97316,
+            transparent: true,
+            opacity: 0.32,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        ember.rotation.x = -Math.PI / 2;
+        ember.position.set(x, 0.03, z);
+        root.add(crag, ember);
       });
       if (isRawOnly) {
         const fissures: Array<[number, number, number, number]> = [
-          [-4.2, -5.6, 4.4, 0.6],
-          [4.3, -6.1, 4.0, -0.55]
+          [-4.2, -5.6, 4.8, 0.6],
+          [4.3, -6.1, 4.4, -0.55]
         ];
         for (const [fx, fdz, len, rot] of fissures) {
-          const crack = new THREE.Mesh(new THREE.PlaneGeometry(0.32, len), lavaMat);
+          const crack = new THREE.Mesh(new THREE.PlaneGeometry(0.5, len), lavaMat);
           crack.rotation.x = -Math.PI / 2;
           crack.rotation.z = rot;
-          crack.position.set(fx, 0.025, this.lzZ + fdz);
+          crack.position.set(fx, 0.028, this.lzZ + fdz);
           root.add(crack);
         }
       }
       return;
     }
 
+    const frameTex = getTechFrameTextures();
     const obsidianMat = new THREE.MeshStandardMaterial({
-      color: 0x111827,
-      roughness: 0.3,
-      metalness: 0.82
+      map: frameTex.map,
+      bumpMap: frameTex.bumpMap,
+      bumpScale: 0.04,
+      color: 0x1e293b,
+      roughness: 0.28,
+      metalness: 0.85
     });
     const bandMat = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
     const cyanBandMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
@@ -446,330 +773,520 @@ export class PlanetLandingController {
       );
       strip.position.set(x, h * 0.82, z);
       strip.rotation.y = obelisk.rotation.y;
-      root.add(obelisk, strip);
+      const holo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.92, 0.04, 6, 24),
+        new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0x22d3ee : 0xc084fc,
+          transparent: true,
+          opacity: 0.65,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      holo.rotation.x = Math.PI / 2;
+      holo.position.set(x, h * 1.02, z);
+      this.holoRings.push(holo);
+      root.add(obelisk, strip, holo);
     });
   }
 
-  private buildMilitaryCamp(root: THREE.Group, pid: PlanetId): void {
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x3f4752,
-      metalness: 0.64,
-      roughness: 0.45
+  // Matches Sector Comic Panel 3 (valkar_p3.jpg, kryos_p3.jpg, pyros_p3.jpg)
+  private buildMilitaryCamp(root: THREE.Group, pid: PlanetId, assets: LoadedAssets | null): void {
+    const concreteTex = getBunkerConcreteTextures();
+    const armorTex = getSciFiArmorTextures();
+    const frameTex = getTechFrameTextures();
+    const glowTex = getGlowSpriteTexture();
+
+    const padMat = new THREE.MeshStandardMaterial({
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.04,
+      roughnessMap: armorTex.roughnessMap,
+      color: 0x64748b,
+      metalness: 0.72,
+      roughness: 0.36
     });
-    const oliveMat = new THREE.MeshStandardMaterial({
-      color: 0x4b5838,
-      roughness: 0.82,
-      metalness: 0.08
-    });
-    const oliveDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x323b26,
-      roughness: 0.86,
-      metalness: 0.1
-    });
-    const sandbagMat = new THREE.MeshStandardMaterial({
-      color: 0xb7a078,
-      roughness: 0.95,
-      metalness: 0.02
+    const steelDarkMat = new THREE.MeshStandardMaterial({
+      map: frameTex.map,
+      bumpMap: frameTex.bumpMap,
+      bumpScale: 0.04,
+      color: 0x334155,
+      metalness: 0.78,
+      roughness: 0.38
     });
     const concreteMat = new THREE.MeshStandardMaterial({
-      color: 0x6b7280,
-      roughness: 0.88,
-      metalness: 0.12
+      map: concreteTex.map,
+      bumpMap: concreteTex.bumpMap,
+      bumpScale: 0.08,
+      color: 0x94a3b8,
+      roughness: 0.84,
+      metalness: 0.14
+    });
+    const craneYellowMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      metalness: 0.45,
+      roughness: 0.38
     });
     const crateMat = new THREE.MeshStandardMaterial({
+      map: frameTex.map,
+      bumpMap: frameTex.bumpMap,
+      bumpScale: 0.03,
       color: 0x5c6642,
       roughness: 0.72,
-      metalness: 0.18
+      metalness: 0.2
     });
-    const hazardMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const warmTentGlow = new THREE.MeshBasicMaterial({ color: 0xfde68a });
     const accentGlow = new THREE.MeshBasicMaterial({ color: BIOME_RING_COLORS[pid] });
 
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.25, 3.65, 0.12, 8), steelMat);
-    pad.position.set(0, 0.02, this.lzZ);
+    // Circular elevated sci-fi landing pad with glowing cyan concentric rings
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.85, 0.18, 32), padMat);
+    pad.position.set(0, 0.04, this.lzZ);
     pad.receiveShadow = true;
     root.add(pad);
 
-    const ring = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.6, 28), hazardMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(0, 0.088, this.lzZ);
-    root.add(ring);
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(2.82, 3.04, 48), cyanGlow);
+    outerRing.rotation.x = -Math.PI / 2;
+    outerRing.position.set(0, 0.135, this.lzZ);
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.04, 48), cyanGlow);
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.set(0, 0.136, this.lzZ);
+    root.add(outerRing, innerRing);
 
-    const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.95), hazardMat);
-    const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.95), hazardMat);
-    const hM = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.24), hazardMat);
-    hL.rotation.x = hR.rotation.x = hM.rotation.x = -Math.PI / 2;
-    hL.position.set(-0.58, 0.092, this.lzZ);
-    hR.position.set(0.58, 0.092, this.lzZ);
-    hM.position.set(0, 0.092, this.lzZ);
-    root.add(hL, hR, hM);
-
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.45, 6), oliveDarkMat);
-      post.position.set(Math.cos(a) * 3.15, 0.22, this.lzZ + Math.sin(a) * 3.15);
+    // Glowing runway perimeter beacons + halos
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const px = Math.cos(a) * 3.55;
+      const pz = this.lzZ + Math.sin(a) * 3.55;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.36, 6), steelDarkMat);
+      post.position.set(px, 0.18, pz);
+      const col = i % 2 === 0 ? 0x38bdf8 : 0xfacc15;
       const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.13, 8, 6),
-        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x4ade80 : 0xfacc15 })
+        new THREE.SphereGeometry(0.11, 8, 6),
+        new THREE.MeshBasicMaterial({ color: col })
       );
-      bulb.position.set(post.position.x, 0.5, post.position.z);
+      bulb.position.set(px, 0.4, pz);
+      const halo = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.95, 0.95),
+        new THREE.MeshBasicMaterial({
+          map: glowTex,
+          color: col,
+          transparent: true,
+          opacity: 0.46,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.set(px, 0.145, pz);
       this.beaconMeshes.push(bulb);
-      root.add(post, bulb);
+      root.add(post, bulb, halo);
     }
 
-    const tentSpecs: Array<[number, number, number, number]> = [
-      [-4.6, -4.6, 0.42, 1.0],
-      [-5.1, 0.4, 0.12, 0.88],
-      [4.7, -4.8, -0.45, 0.94]
-    ];
-    for (const [tx, tdz, ry, sc] of tentSpecs) {
-      const tent = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.15, 1.15, 2.9, 10, 1, false, 0, Math.PI),
-        oliveMat
-      );
-      body.rotation.z = Math.PI / 2;
-      body.rotation.y = Math.PI / 2;
-      body.position.y = 0.05;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      tent.add(body);
-
-      for (const rz of [-0.95, 0, 0.95]) {
-        const rib = new THREE.Mesh(
-          new THREE.TorusGeometry(1.17, 0.055, 6, 12, Math.PI),
-          oliveDarkMat
-        );
-        rib.position.set(0, 0.05, rz);
-        tent.add(rib);
-      }
-
-      const door = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.95), warmTentGlow);
-      door.position.set(0, 0.52, 1.46);
-      tent.add(door);
-
-      tent.position.set(tx, 0, this.lzZ + tdz);
-      tent.rotation.y = ry;
-      tent.scale.setScalar(sc);
-      root.add(tent);
-    }
-
+    // Sloped futuristic armored command bunker (matches valkar_p3 / kryos_p3)
     const bunker = new THREE.Group();
-    const bBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.9, 2.4), concreteMat);
-    bBody.position.y = 0.95;
-    bBody.castShadow = true;
-    bBody.receiveShadow = true;
-    const bRoof = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.28, 2.7), oliveDarkMat);
-    bRoof.position.y = 1.98;
-    const bSlit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.24, 0.14), cyanGlow);
-    bSlit.position.set(0, 1.35, 1.21);
-    const bAccent = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.18, 0.14), accentGlow);
-    bAccent.position.set(-1.35, 0.65, 1.21);
-    bunker.add(bBody, bRoof, bSlit, bAccent);
-    bunker.position.set(-0.2, 0, this.lzZ - 6.8);
+    const bCore = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.2, 2.9), concreteMat);
+    bCore.position.y = 1.1;
+    bCore.castShadow = true;
+    bCore.receiveShadow = true;
+    const bCap = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 2.8, 0.65, 4), steelDarkMat);
+    bCap.rotation.y = Math.PI / 4;
+    bCap.scale.set(1.25, 1, 0.8);
+    bCap.position.y = 2.52;
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.45, 0.32), steelDarkMat);
+    doorFrame.position.set(0, 0.72, 1.45);
+    const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.05), cyanGlow);
+    doorGlow.position.set(0, 0.68, 1.62);
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.14), accentGlow);
+    slit.position.set(0, 1.85, 1.48);
+    bunker.add(bCore, bCap, doorFrame, doorGlow, slit);
+    bunker.position.set(-1.3, 0, this.lzZ - 6.8);
     root.add(bunker);
 
+    // Modular angled perimeter bastion walls (under construction)
+    for (const [wx, wz, ry] of [
+      [-4.9, this.lzZ - 5.1, 0.38],
+      [-5.6, this.lzZ - 2.4, 0.12],
+      [3.9, this.lzZ - 5.4, -0.45]
+    ] as Array<[number, number, number]>) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.1, 0.52), steelDarkMat);
+      slab.position.set(wx, 1.02, wz);
+      slab.rotation.set(-0.12, ry, 0);
+      slab.castShadow = true;
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.58), cyanGlow);
+      trim.position.set(wx, 1.88, wz);
+      trim.rotation.set(-0.12, ry, 0);
+      root.add(slab, trim);
+    }
+
+    // Iconic yellow construction crane suspending an armored wall slab (mirrors p3!)
+    const crane = new THREE.Group();
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.42, 6.2, 0.42), craneYellowMat);
+    mast.position.y = 3.1;
+    mast.castShadow = true;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.78, 0.9), craneYellowMat);
+    cab.position.set(0, 6.2, 0);
+    const jib = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.3, 0.34), craneYellowMat);
+    jib.position.set(1.5, 6.55, 0);
+    const counterW = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.58, 0.65), concreteMat);
+    counterW.position.set(-1.35, 6.32, 0);
+    const payloadPivot = new THREE.Group();
+    payloadPivot.position.set(3.2, 6.4, 0);
+    const cable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6),
+      steelDarkMat
+    );
+    cable.position.y = -1.3;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.25, 0.28), padMat);
+    panel.position.y = -2.8;
+    const panelGlow = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.12, 0.32), cyanGlow);
+    panelGlow.position.y = -2.8;
+    payloadPivot.add(cable, panel, panelGlow);
+    this.cranePayloadPivot = payloadPivot;
+    crane.add(mast, cab, jib, counterW, payloadPivot);
+    crane.position.set(-5.8, 0, this.lzZ - 7.8);
+    crane.rotation.y = 0.28;
+    root.add(crane);
+
+    // Comms lattice tower + rotating radar dish
     const tower = new THREE.Group();
     const legGeo = new THREE.CylinderGeometry(0.08, 0.1, 3.6, 6);
     for (const lx of [-0.62, 0.62]) {
       for (const lz of [-0.62, 0.62]) {
-        const leg = new THREE.Mesh(legGeo, steelMat);
+        const leg = new THREE.Mesh(legGeo, steelDarkMat);
         leg.position.set(lx, 1.8, lz);
         tower.add(leg);
       }
     }
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.18, 1.75), oliveDarkMat);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.18, 1.75), steelDarkMat);
     deck.position.y = 3.55;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 1.35), oliveMat);
-    cabin.position.y = 4.16;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.16, 1.65), steelMat);
-    roof.position.y = 4.76;
-    const slit = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.24, 1.4), cyanGlow);
-    slit.position.y = 4.28;
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.25, 6), steelMat);
-    mast.position.set(0, 5.4, 0);
+    const mastPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 6), steelDarkMat);
+    mastPole.position.y = 4.35;
     const dishPivot = new THREE.Group();
-    dishPivot.position.set(0, 6.08, 0);
+    dishPivot.position.set(0, 5.15, 0);
     const dish = new THREE.Mesh(
-      new THREE.ConeGeometry(0.68, 0.34, 10),
-      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.72, roughness: 0.28 })
+      new THREE.ConeGeometry(0.75, 0.36, 12),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.26 })
     );
     dish.rotation.x = Math.PI * 0.35;
     dishPivot.add(dish);
     this.radarDish = dishPivot;
-    tower.add(deck, cabin, roof, slit, mast, dishPivot);
-    tower.position.set(3.8, 0, this.lzZ - 7.0);
+    tower.add(deck, mastPole, dishPivot);
+    tower.position.set(3.2, 0, this.lzZ - 7.2);
     root.add(tower);
 
-    const sandbagSpecs: Array<[number, number, number]> = [
-      [-3.5, -2.0, 0.85],
-      [-3.7, 2.3, -0.55],
-      [3.5, -2.2, -0.82],
-      [3.9, 1.7, 0.45]
-    ];
-    for (const [sx, sdz, ry] of sandbagSpecs) {
-      const wall = new THREE.Group();
-      for (let row = 0; row < 2; row++) {
-        for (let col = -1; col <= 1; col++) {
-          const bag = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.28, 0.42), sandbagMat);
-          bag.position.set(col * 0.64 + (row === 1 ? 0.14 : 0), 0.14 + row * 0.26, 0);
-          bag.castShadow = true;
-          wall.add(bag);
-        }
-      }
-      wall.position.set(sx, 0, this.lzZ + sdz);
-      wall.rotation.y = ry;
-      root.add(wall);
-    }
+    // 2 soft GLSL Volumetric Floodlight Shafts angled toward landing pad
+    this.addVolumetricShaft(root, 2.0, 2.5, this.lzZ - 3.6, 2.6, 8.2, 0.52, -0.45, 0xbae6fd, 0.16, 0.7);
+    this.addVolumetricShaft(root, -0.8, 2.4, this.lzZ - 3.4, 2.4, 7.6, 0.56, 0.18, 0xfde68a, 0.14, 2.1);
 
-    const fuelMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.48, metalness: 0.45 });
+    // Supply crates
     for (const [cx, cdz, ry] of [
-      [-3.2, 3.2, 0.25],
-      [-2.4, 3.55, -0.18],
-      [4.2, -0.8, 0.35]
+      [-3.5, 3.0, 0.25],
+      [-2.7, 3.45, -0.18],
+      [4.2, -0.8, 0.35],
+      [4.8, -0.2, -0.1]
     ] as Array<[number, number, number]>) {
       const crate = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.56, 0.65), crateMat);
       crate.position.set(cx, 0.28, this.lzZ + cdz);
       crate.rotation.y = ry;
       root.add(crate);
     }
-    for (const [dx, ddz] of [
-      [4.8, 0.3],
-      [5.35, 0.5],
-      [5.05, 0.95]
-    ] as Array<[number, number]>) {
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.72, 10), fuelMat);
-      drum.position.set(dx, 0.36, this.lzZ + ddz);
-      root.add(drum);
-    }
 
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), steelMat);
-    pole.position.set(-2.9, 2.1, this.lzZ - 5.2);
+    // Vanguard winged-star banner
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), steelDarkMat);
+    pole.position.set(2.4, 2.1, this.lzZ - 4.4);
     const flagPivot = new THREE.Group();
-    flagPivot.position.set(-2.9, 3.72, this.lzZ - 5.2);
+    flagPivot.position.set(2.4, 3.72, this.lzZ - 4.4);
     const flag = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.45, 0.85),
-      new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide })
+      new THREE.PlaneGeometry(1.5, 0.92),
+      new THREE.MeshBasicMaterial({ map: this.getSharedBannerTexture(), side: THREE.DoubleSide })
     );
-    flag.position.set(0.725, 0, 0);
+    flag.position.set(0.75, 0, 0);
     flagPivot.add(flag);
     this.flagPivot = flagPivot;
     root.add(pole, flagPivot);
+
+    // 2 Allied Marine sentries guarding the outpost
+    this.spawnSentryMarines(root, assets, [
+      [-2.5, this.lzZ - 4.2, 0.35],
+      [2.8, this.lzZ - 2.6, -0.45]
+    ]);
   }
 
-  private buildCapitalStarport(root: THREE.Group, pid: PlanetId): void {
-    const obsidianMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      metalness: 0.82,
-      roughness: 0.26
+  // Matches Liberation Comic Panels 1, 2 & 3 (valkar_lib_p3.jpg, kryos_lib_p3.jpg, pyros_lib_p3.jpg)
+  private buildCapitalStarport(root: THREE.Group, pid: PlanetId, assets: LoadedAssets | null): void {
+    const cityTex = getCityFacadeTextures();
+    const armorTex = getSciFiArmorTextures();
+    const frameTex = getTechFrameTextures();
+    const glowTex = getGlowSpriteTexture();
+
+    const isNexo = pid === 'nexo';
+    const deckMat = new THREE.MeshStandardMaterial({
+      map: armorTex.map,
+      bumpMap: armorTex.bumpMap,
+      bumpScale: 0.035,
+      color: isNexo ? 0x1e293b : 0xcbd5e1,
+      metalness: 0.72,
+      roughness: 0.28
+    });
+    // Clean futuristic pearl-white & slate-silver towers (matches liberation comics!)
+    const towerMat = new THREE.MeshStandardMaterial({
+      map: cityTex.map,
+      bumpMap: cityTex.bumpMap,
+      bumpScale: 0.05,
+      emissive: isNexo ? 0x22d3ee : 0x7dd3fc,
+      emissiveMap: cityTex.emissiveMap ?? null,
+      emissiveIntensity: isNexo ? 0.65 : 0.32,
+      color: isNexo ? 0x334155 : 0xe2e8f0,
+      metalness: 0.45,
+      roughness: 0.32
     });
     const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
+      map: frameTex.map,
+      bumpMap: frameTex.bumpMap,
+      bumpScale: 0.03,
+      color: 0x64748b,
       metalness: 0.72,
-      roughness: 0.3
+      roughness: 0.28
     });
     const goldMat = new THREE.MeshStandardMaterial({
       color: 0xfacc15,
       emissive: 0xd97706,
-      emissiveIntensity: 0.52,
-      metalness: 0.88,
-      roughness: 0.2
+      emissiveIntensity: 0.45,
+      metalness: 0.85,
+      roughness: 0.22
     });
     const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const accentGlow = new THREE.MeshBasicMaterial({ color: BIOME_RING_COLORS[pid] });
+    const glassDomeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xbae6fd,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.14,
+      roughness: 0.1,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    });
+    const geodesicWireMat = new THREE.MeshBasicMaterial({
+      color: 0xf1f5f9,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.72
+    });
 
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.75, 0.26, 8), obsidianMat);
+    // Circular elevated starport plaza
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.75, 0.28, 36), deckMat);
     base.position.set(0, 0.06, this.lzZ);
     base.receiveShadow = true;
     root.add(base);
 
-    const goldRim = new THREE.Mesh(new THREE.TorusGeometry(4.08, 0.12, 8, 8), goldMat);
+    const goldRim = new THREE.Mesh(new THREE.TorusGeometry(4.02, 0.1, 8, 48), goldMat);
     goldRim.rotation.x = Math.PI / 2;
-    goldRim.position.set(0, 0.19, this.lzZ);
-    root.add(goldRim);
+    goldRim.position.set(0, 0.2, this.lzZ);
+    const cyanRing = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.6, 48), cyanGlow);
+    cyanRing.rotation.x = -Math.PI / 2;
+    cyanRing.position.set(0, 0.21, this.lzZ);
+    root.add(goldRim, cyanRing);
 
-    const innerRing = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.55, 32), cyanGlow);
-    innerRing.rotation.x = -Math.PI / 2;
-    innerRing.position.set(0, 0.2, this.lzZ);
-    root.add(innerRing);
+    // Luminous arched walkway leading from pad toward the biodomes
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 5.2), deckMat);
+    bridge.position.set(0, 0.18, this.lzZ - 5.2);
+    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 5.2), cyanGlow);
+    railL.position.set(-1.12, 0.28, this.lzZ - 5.2);
+    const railR = railL.clone();
+    railR.position.x = 1.12;
+    root.add(bridge, railL, railR);
 
-    for (const rx of [-1.2, 1.2]) {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 4.8), accentGlow);
-      strip.rotation.x = -Math.PI / 2;
-      strip.position.set(rx, 0.205, this.lzZ + 2.4);
-      root.add(strip);
+    // Pyros-Prime volcanic magma channel beneath the biodome bridge
+    if (pid === 'pyros') {
+      const lavaTex = getLavaPitTexture().clone();
+      lavaTex.needsUpdate = true;
+      lavaTex.wrapS = THREE.RepeatWrapping;
+      lavaTex.wrapT = THREE.RepeatWrapping;
+      this.lavaFissureTex.push(lavaTex);
+      const lavaStream = new THREE.Mesh(
+        new THREE.PlaneGeometry(24, 3.2),
+        new THREE.MeshBasicMaterial({ map: lavaTex, color: 0xff8c33 })
+      );
+      lavaStream.rotation.x = -Math.PI / 2;
+      lavaStream.position.set(0, 0.02, this.lzZ - 5.2);
+      root.add(lavaStream);
     }
 
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
-      transparent: true,
-      opacity: 0.18,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 3; i++) {
-        const px = side * (4.4 + i * 0.45);
-        const pz = this.lzZ + 2.0 - i * 2.5;
-        const ph = 1.9 + i * 0.5;
-        const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.38, ph, 0.38), steelMat);
-        pylon.position.set(px, ph * 0.5, pz);
-        const cap = new THREE.Mesh(
-          new THREE.SphereGeometry(0.18, 8, 6),
-          new THREE.MeshBasicMaterial({ color: 0xfde047 })
-        );
-        cap.position.set(px, ph + 0.14, pz);
-        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.22, 5.2, 8, 1, true), beamMat);
-        beam.position.set(px, ph + 2.7, pz);
-        this.beaconMeshes.push(cap);
-        root.add(pylon, cap, beam);
-      }
+    // 2 SIGNATURE GEODESIC GLASS BIODOMES with lush green gardens inside!
+    const domeSpecs: Array<[number, number, number]> = [
+      [-3.7, this.lzZ - 7.8, 2.35],
+      [3.9, this.lzZ - 8.2, 2.05]
+    ];
+    for (const [dx, dz, rad] of domeSpecs) {
+      const domeGroup = new THREE.Group();
+      const domeBase = new THREE.Mesh(new THREE.CylinderGeometry(rad + 0.2, rad + 0.45, 0.42, 24), steelMat);
+      domeBase.position.y = 0.2;
+      const glass = new THREE.Mesh(
+        new THREE.SphereGeometry(rad, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        glassDomeMat
+      );
+      glass.position.y = 0.3;
+      const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(rad * 1.01, 2), geodesicWireMat);
+      wire.position.y = 0.3;
+      // Clip wireframe lower half via scale/position inside base ground
+      const groundPad = new THREE.Mesh(
+        new THREE.CircleGeometry(rad * 0.94, 24),
+        new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.9 })
+      );
+      groundPad.rotation.x = -Math.PI / 2;
+      groundPad.position.y = 0.42;
+      const portal = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 0.5), steelMat);
+      portal.position.set(0, 0.5, rad + 0.05);
+      const portalGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.56), cyanGlow);
+      portalGlow.position.set(0, 0.46, rad + 0.32);
+
+      domeGroup.add(domeBase, groundPad, portal, portalGlow);
+      // Lush interior garden trees
+      domeGroup.add(
+        this.buildStylizedTree(-rad * 0.32, 0.42, -rad * 0.12, 0.72),
+        this.buildStylizedTree(rad * 0.28, 0.42, -rad * 0.2, 0.62),
+        this.buildStylizedTree(0.05, 0.42, rad * 0.25, 0.56)
+      );
+      domeGroup.add(wire, glass);
+      domeGroup.position.set(dx, 0, dz);
+      root.add(domeGroup);
     }
 
+    // Valkar-IV lush park trees flanking the liberated plaza
+    if (pid === 'valkar') {
+      root.add(
+        this.buildStylizedTree(-4.8, 0, this.lzZ - 3.6, 0.95),
+        this.buildStylizedTree(4.7, 0, this.lzZ - 3.8, 0.9),
+        this.buildStylizedTree(-2.2, 0, this.lzZ - 4.6, 0.72)
+      );
+    }
+
+    // Sleek light futuristic tapered towers + skybridge behind the biodomes
     const spireSpecs: Array<[number, number, number, number]> = [
-      [-5.6, this.lzZ - 6.8, 1.9, 5.8],
-      [-2.8, this.lzZ - 8.4, 2.05, 7.6],
-      [0, this.lzZ - 9.2, 2.9, 9.2],
-      [2.8, this.lzZ - 8.4, 2.05, 7.4],
-      [5.6, this.lzZ - 6.8, 1.9, 5.6]
+      [-6.8, this.lzZ - 11.4, 1.9, 6.2],
+      [-1.8, this.lzZ - 12.6, 2.1, 8.2],
+      [0.4, this.lzZ - 13.0, 2.5, 9.6],
+      [6.4, this.lzZ - 11.8, 1.85, 6.8]
     ];
     for (const [sx, sz, sw, sh] of spireSpecs) {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sw * 0.85), obsidianMat);
+      const tower = new THREE.Mesh(
+        new THREE.CylinderGeometry(sw * 0.42, sw * 0.62, sh, 8),
+        towerMat
+      );
       tower.position.set(sx, sh * 0.5, sz);
-      const needle = new THREE.Mesh(new THREE.ConeGeometry(sw * 0.32, 2.2, 4), goldMat);
-      needle.position.set(sx, sh + 1.1, sz);
-      needle.rotation.y = Math.PI / 4;
-      root.add(tower, needle);
-      for (let wy = 1.2; wy < sh - 0.8; wy += 1.35) {
-        const win = new THREE.Mesh(
-          new THREE.BoxGeometry(sw * 0.72, 0.2, sw * 0.9),
-          wy % 2.7 < 1.35 ? cyanGlow : goldMat
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, sh * 0.92, sw * 1.1), cyanGlow);
+      fin.position.set(sx, sh * 0.5, sz);
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.14, 2.4, 6), steelMat);
+      spire.position.set(sx, sh + 1.2, sz);
+      root.add(tower, fin, spire);
+      if (isNexo) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(sw * 0.72, 0.06, 6, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15 })
         );
-        win.position.set(sx, wy, sz);
-        root.add(win);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(sx, sh * 0.72, sz);
+        root.add(ring);
       }
     }
 
-    const skyBridge = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.65, 1.15), steelMat);
-    skyBridge.position.set(0, 4.1, this.lzZ - 8.2);
-    const bridgeGlow = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.16, 1.25), goldMat);
-    bridgeGlow.position.set(0, 4.1, this.lzZ - 8.2);
+    // Curved-look sleek skybridge linking central towers
+    const skyBridge = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.42, 0.85), towerMat);
+    skyBridge.position.set(-0.7, 4.4, this.lzZ - 12.2);
+    const bridgeGlow = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.12, 0.92), cyanGlow);
+    bridgeGlow.position.set(-0.7, 4.25, this.lzZ - 12.2);
     root.add(skyBridge, bridgeGlow);
 
-    const crown = new THREE.Group();
-    crown.position.set(0, 6.6, this.lzZ - 7.4);
-    const band = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.13, 8, 16), goldMat);
-    band.rotation.x = Math.PI / 2;
-    crown.add(band);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.85, 5), goldMat);
-      spike.position.set(Math.cos(a) * 1.05, 0.45, Math.sin(a) * 1.05);
-      crown.add(spike);
+    // Vanguard Winged-Star Victory Banner atop the central spire (framed cleanly below top bar)
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 6), goldMat);
+    pole.position.set(0.4, 10.1, this.lzZ - 13.0);
+    const flagPivot = new THREE.Group();
+    flagPivot.position.set(0.4, 10.85, this.lzZ - 13.0);
+    const flag = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.1, 1.28),
+      new THREE.MeshBasicMaterial({ map: this.getSharedBannerTexture(), side: THREE.DoubleSide })
+    );
+    flag.position.set(1.05, 0, 0);
+    flagPivot.add(flag);
+    this.flagPivot = flagPivot;
+    root.add(pole, flagPivot);
+
+    // 4 volumetric beacon pylons flanking starport with soft golden-cyan sky shafts
+    for (const side of [-1, 1]) {
+      for (const zOff of [1.4, -2.6]) {
+        const px = side * 4.5;
+        const pz = this.lzZ + zOff;
+        const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.8, 0.32), steelMat);
+        pylon.position.set(px, 0.9, pz);
+        const cap = new THREE.Mesh(
+          new THREE.SphereGeometry(0.15, 8, 6),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        cap.position.set(px, 1.92, pz);
+        const halo = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.3, 1.3),
+          new THREE.MeshBasicMaterial({
+            map: glowTex,
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.52,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        halo.position.set(px, 1.95, pz);
+        this.addVolumetricShaft(
+          root,
+          px - side * 0.3,
+          5.6,
+          pz,
+          1.7,
+          7.2,
+          0,
+          side * 0.1,
+          zOff > 0 ? 0xfde047 : 0x38bdf8,
+          0.14,
+          pz
+        );
+        this.beaconMeshes.push(cap);
+        root.add(pylon, cap, halo);
+      }
     }
-    this.crownMesh = crown;
-    root.add(crown);
+
+    // 3 Distant civilian colony shuttles gliding across the sky (matches Liberation Panel 2!)
+    const shuttleBodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.55, roughness: 0.25 });
+    const shuttleTrimMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, metalness: 0.65, roughness: 0.3 });
+    for (let i = 0; i < 3; i++) {
+      const sh = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.25, 8), shuttleBodyMat);
+      body.rotation.z = Math.PI / 2;
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.92), shuttleTrimMat);
+      const glow = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.65, 0.22),
+        new THREE.MeshBasicMaterial({
+          map: glowTex,
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      const dir = i % 2 === 0 ? 1 : -1;
+      glow.position.x = -dir * 0.85;
+      sh.add(body, wing, glow);
+      const sx = -5.5 + i * 5.2;
+      sh.position.set(sx, 6.2 + i * 1.45, this.lzZ - 11.0 - i * 1.4);
+      root.add(sh);
+      this.colonyShuttles.push({ group: sh, speed: 1.55 + i * 0.4, dir, baseX: sx, rangeX: 11 });
+    }
+
+    // 2 Allied Marine honor guards flanking the starport walkway
+    this.spawnSentryMarines(root, assets, [
+      [-1.75, this.lzZ - 3.6, 0.2],
+      [1.75, this.lzZ - 3.6, -0.2]
+    ]);
   }
 
   public skip(): void {
@@ -781,17 +1298,13 @@ export class PlanetLandingController {
     if (!this.active || !this.root) return;
     this.elapsed += dt;
 
-    // PHASE 1: Orbital Dive straight into the planet's biome cloud deck
+    // PHASE 1: 3-Ship Vanguard Orbital Dive
     if (this.elapsed < APPROACH_END_SEC) {
       const t = Math.min(1, this.elapsed / APPROACH_END_SEC);
       const ease = 1 - Math.pow(1 - t, 2.0);
       this.veilOpacity = smoothstep(0.84, APPROACH_END_SEC, this.elapsed);
 
-      for (const s of this.approachStreaks) {
-        s.z += s.speed * dt;
-        if (s.z > 18) s.z = -46;
-        s.mesh.position.z = s.z;
-      }
+      this.backdropRig?.update(dt, this.elapsed, 0.4 + t * 0.6);
 
       if (this.approachPlanet) {
         const surface = this.approachPlanet.userData.surfaceMesh as THREE.Mesh | undefined;
@@ -806,20 +1319,48 @@ export class PlanetLandingController {
       if (this.approachShip) {
         const sg = this.approachShip.group;
         sg.position.set(
-          THREE.MathUtils.lerp(-3.8, 0, ease),
-          THREE.MathUtils.lerp(-1.6, 0.4, ease),
+          THREE.MathUtils.lerp(-3.4, 0, ease),
+          THREE.MathUtils.lerp(-1.2, 0.4, ease),
           THREE.MathUtils.lerp(4.0, -26, ease)
         );
         sg.rotation.set(
           THREE.MathUtils.lerp(-0.14, 0.1, ease),
-          THREE.MathUtils.lerp(0.36, 0, ease),
-          THREE.MathUtils.lerp(-0.42, 0, ease)
+          THREE.MathUtils.lerp(0.32, 0, ease),
+          THREE.MathUtils.lerp(-0.36, 0, ease)
         );
-        this.approachShip.updateFx?.(this.elapsed, 1.3);
+        this.approachShip.updateFx?.(this.elapsed, 1.3 + t * 0.6);
         const fScale = 1.2 + Math.sin(this.elapsed * 34) * 0.28;
         for (const flame of this.approachShip.thrusterFlames) {
           flame.scale.set(1, fScale, 1);
         }
+        this.approachContrails?.update(dt, sg, 18);
+
+        // Wingmen track lead ship in tight V-formation
+        for (const w of this.wingmen) {
+          w.rig.group.position.copy(sg.position).add(w.offset);
+          w.rig.group.rotation.copy(sg.rotation);
+          w.rig.updateFx?.(this.elapsed + 0.7, 1.2 + t * 0.5);
+          for (const flame of w.rig.thrusterFlames) {
+            flame.scale.set(1, fScale * 0.92, 1);
+          }
+          w.contrails.update(dt, w.rig.group, 18);
+        }
+      }
+
+      const entryAmt = smoothstep(0.38, 0.88, t);
+      for (const rm of this.reentryMats) {
+        rm.uniforms.uIntensity.value = entryAmt * 0.88;
+        rm.uniforms.uTime.value = this.elapsed;
+      }
+      if (entryAmt > 0.5 && !this.reentryPunched) {
+        this.reentryPunched = true;
+        this.callbacks.onPunch?.(0.0028);
+      }
+
+      const targetFov = THREE.MathUtils.lerp(40, 45.5, ease);
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov = targetFov;
+        camera.updateProjectionMatrix();
       }
 
       camera.position.set(
@@ -831,18 +1372,19 @@ export class PlanetLandingController {
       return;
     }
 
-    // Hidden seamless swap behind full biome cloud veil
     if (!this.descentStarted) {
       this.descentStarted = true;
       this.phase = 'descent';
       if (this.approachGroup) this.approachGroup.visible = false;
       if (this.surfaceGroup) this.surfaceGroup.visible = true;
+      camera.fov = 40;
+      camera.updateProjectionMatrix();
       if (this.stage === 'wilderness') {
         this.camPos.set(1.6, 9.6, 17.6);
         this.camLook.set(0, 1.8, this.lzZ - 4.0);
       } else {
         this.camPos.set(7.4, 4.4, 12.2);
-        this.camLook.set(0, this.stage === 'capital' ? 2.8 : 1.75, this.lzZ - 1.0);
+        this.camLook.set(0, this.stage === 'capital' ? 2.8 : 1.75, this.lzZ - 1.6);
       }
       camera.position.copy(this.camPos);
       camera.lookAt(this.camLook);
@@ -851,7 +1393,6 @@ export class PlanetLandingController {
 
     if (!this.shipRig) return;
 
-    // Cloud exit fade-out -> end-of-sequence gentle mist swell for seamless handoff
     if (this.elapsed < APPROACH_END_SEC + 0.46) {
       this.veilOpacity = 1 - smoothstep(APPROACH_END_SEC, APPROACH_END_SEC + 0.46, this.elapsed);
     } else if (this.stage === 'wilderness' && this.elapsed >= DISEMBARK_END_SEC - 0.35) {
@@ -862,7 +1403,26 @@ export class PlanetLandingController {
       this.veilOpacity = 0;
     }
 
-    // PHASE 2: Atmospheric descent breaking out of the clouds
+    // Animate comic-matched set details
+    for (const mat of this.shaftMats) mat.uniforms.uTime.value = this.elapsed;
+    for (let i = 0; i < this.holoRings.length; i++) {
+      this.holoRings[i].rotation.z += dt * 1.4;
+      this.holoRings[i].rotation.x = Math.PI / 2 + Math.sin(this.elapsed * 2 + i) * 0.16;
+    }
+    for (const tex of this.lavaFissureTex) tex.offset.y -= dt * 0.14;
+    if (this.cranePayloadPivot) {
+      this.cranePayloadPivot.rotation.z = Math.sin(this.elapsed * 1.9) * 0.08;
+    }
+    for (const sh of this.colonyShuttles) {
+      sh.group.position.x += sh.dir * sh.speed * dt;
+      if (Math.abs(sh.group.position.x) > sh.rangeX) {
+        sh.group.position.x = -sh.dir * sh.rangeX;
+      }
+    }
+    for (const rig of this.sentryRigs) {
+      rig.update(dt);
+    }
+
     const descentElapsed = this.elapsed - APPROACH_END_SEC;
     const descentDuration = TOUCHDOWN_SEC - APPROACH_END_SEC;
     const descentT = Math.min(1, descentElapsed / descentDuration);
@@ -875,13 +1435,25 @@ export class PlanetLandingController {
         : THREE.MathUtils.lerp(this.lzZ - 12, this.lzZ, ease);
     let sy = THREE.MathUtils.lerp(13.8, this.shipRestY, ease);
 
+    if (this.downwashMat && this.downwashMesh) {
+      if (descentT < 1) {
+        this.downwashMat.uniforms.uOpacity.value = Math.max(0, (descentT - 0.45) / 0.55) * 0.65;
+        this.downwashMesh.scale.setScalar(0.75 + descentT * 0.45);
+      } else {
+        const postT = this.elapsed - TOUCHDOWN_SEC;
+        this.downwashMat.uniforms.uOpacity.value = Math.max(0, 0.72 * (1 - postT * 1.65));
+        this.downwashMesh.scale.setScalar(1.2 + postT * 1.4);
+      }
+    }
+
     if (descentT >= 1) {
       if (!this.touchdownTriggered) {
         this.touchdownTriggered = true;
         this.shakeTimer = 0.2;
+        this.callbacks.onPunch?.(0.0032);
         const ringCol =
           this.stage === 'capital'
-            ? 0xfacc15
+            ? 0x38bdf8
             : this.stage === 'camp'
               ? 0x4ade80
               : BIOME_RING_COLORS[this.planetId];
@@ -929,23 +1501,16 @@ export class PlanetLandingController {
     }
 
     const shadow = this.surfaceGroup?.getObjectByName('landingShadow');
-    if (shadow) {
-      shadow.scale.setScalar(THREE.MathUtils.lerp(0.45, 1.05, ease));
-    }
+    if (shadow) shadow.scale.setScalar(THREE.MathUtils.lerp(0.45, 1.05, ease));
 
     if (this.radarDish) this.radarDish.rotation.y += dt * 1.5;
     if (this.flagPivot) this.flagPivot.rotation.y = Math.sin(this.elapsed * 4.2) * 0.18;
-    if (this.crownMesh) {
-      this.crownMesh.rotation.y += dt * 1.25;
-      this.crownMesh.position.y = 6.6 + Math.sin(this.elapsed * 3.0) * 0.22;
-    }
     for (let i = 0; i < this.beaconMeshes.length; i++) {
       const mat = this.beaconMeshes[i].material as THREE.MeshBasicMaterial;
       mat.opacity = 0.65 + 0.35 * Math.sin(this.elapsed * 6.5 + i);
       mat.transparent = true;
     }
 
-    // Continuous damped camera sweep (zero velocity kinks between descent, touchdown, and disembark)
     if (this.stage === 'wilderness') {
       if (descentT < 1) {
         this.desiredCamPos.set(
@@ -964,10 +1529,9 @@ export class PlanetLandingController {
           this.rampPivot.rotation.x = THREE.MathUtils.lerp(Math.PI * 0.48, -0.26, rampT);
         }
         if (this.bayGlow) {
-          (this.bayGlow.material as THREE.MeshBasicMaterial).opacity = Math.min(0.6, postT * 2.2);
+          (this.bayGlow.material as THREE.MeshBasicMaterial).opacity = Math.min(0.75, postT * 2.4);
         }
 
-        // Marines smoothly emerge from the bay and sprint FORWARD (-Z) to PLAYER_Z (2.6)
         for (let i = 0; i < this.marineRigs.length; i++) {
           const rig = this.marineRigs[i];
           const localT = postT - i * 0.06;
@@ -990,7 +1554,6 @@ export class PlanetLandingController {
           }
         }
 
-        // Glide smoothly into exact RUNNER_CAM_POS / RUNNER_CAM_LOOK for invisible handoff
         this.desiredCamPos.set(
           THREE.MathUtils.lerp(1.3, RUNNER_CAM_POS.x, p3),
           THREE.MathUtils.lerp(6.0, RUNNER_CAM_POS.y, p3),
@@ -1005,19 +1568,19 @@ export class PlanetLandingController {
     } else {
       if (descentT < 1) {
         this.desiredCamPos.set(
-          THREE.MathUtils.lerp(7.4, 5.0, ease),
-          THREE.MathUtils.lerp(4.4, 5.2, ease),
-          THREE.MathUtils.lerp(12.2, 9.2, ease)
+          THREE.MathUtils.lerp(7.4, 5.2, ease),
+          THREE.MathUtils.lerp(4.4, 5.3, ease),
+          THREE.MathUtils.lerp(12.2, 9.6, ease)
         );
       } else {
         const p2 = Math.min(1, (this.elapsed - TOUCHDOWN_SEC) / (HOLD_END_SEC - TOUCHDOWN_SEC));
         this.desiredCamPos.set(
-          THREE.MathUtils.lerp(5.0, 3.9, p2),
-          THREE.MathUtils.lerp(5.2, 4.6, p2),
-          THREE.MathUtils.lerp(9.2, 7.6, p2)
+          THREE.MathUtils.lerp(5.2, 3.8, p2),
+          THREE.MathUtils.lerp(5.3, 4.7, p2),
+          THREE.MathUtils.lerp(9.6, 8.2, p2)
         );
       }
-      this.desiredCamLook.set(0, this.stage === 'capital' ? 2.8 : 1.75, this.lzZ - 1.0);
+      this.desiredCamLook.set(0, this.stage === 'capital' ? 2.9 : 2.1, this.lzZ - 2.6);
     }
 
     const alpha = 1 - Math.exp(-dt * 7.5);
@@ -1058,14 +1621,21 @@ export class PlanetLandingController {
     this.active = false;
     this.veilOpacity = 0;
     if (this.root) {
+      const seenGeos = new Set<THREE.BufferGeometry>();
+      const seenMats = new Set<THREE.Material>();
       const disposeRecursive = (obj: THREE.Object3D): void => {
         if (obj.userData?.skipDispose) return;
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
-          obj.geometry.dispose();
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material.dispose();
+          if (obj.geometry && !seenGeos.has(obj.geometry)) {
+            seenGeos.add(obj.geometry);
+            obj.geometry.dispose();
+          }
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (m && !seenMats.has(m)) {
+              seenMats.add(m);
+              m.dispose();
+            }
           }
         }
         for (const child of obj.children) {
@@ -1076,23 +1646,37 @@ export class PlanetLandingController {
       this.scene.remove(this.root);
       this.root = null;
     }
+    if (this.bannerTex) {
+      this.bannerTex.dispose();
+      this.bannerTex = null;
+    }
+    for (const tex of this.lavaFissureTex) tex.dispose();
+    this.lavaFissureTex = [];
     this.approachGroup = null;
     this.surfaceGroup = null;
+    this.backdropRig = null;
+    this.approachContrails = null;
     this.approachShip = null;
+    this.wingmen = [];
     this.approachPlanet = null;
-    this.approachStreaks = [];
+    this.reentryMats = [];
     this.shipRig = null;
+    this.downwashMesh = null;
+    this.downwashMat = null;
     this.radarDish = null;
-    this.crownMesh = null;
+    this.cranePayloadPivot = null;
+    this.colonyShuttles = [];
     this.flagPivot = null;
     this.rampPivot = null;
     this.bayGlow = null;
     this.marinesGroup = null;
-    for (const rig of this.marineRigs) {
-      unregisterRigSkinAccessories(rig.root);
-    }
+    for (const rig of this.marineRigs) unregisterRigSkinAccessories(rig.root);
+    for (const rig of this.sentryRigs) unregisterRigSkinAccessories(rig.root);
     this.marineRigs = [];
+    this.sentryRigs = [];
     this.marineTargetXs = [];
     this.beaconMeshes = [];
+    this.shaftMats = [];
+    this.holoRings = [];
   }
 }

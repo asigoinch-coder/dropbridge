@@ -1190,6 +1190,259 @@ const ION_RIBBON_FRAG = /* glsl */ `
 `;
 
 // ---------------------------------------------------------------------------
+// Reusable Space Backdrop & Twin Ion Contrail Rigs
+// ---------------------------------------------------------------------------
+export interface SpaceBackdropRig {
+  group: THREE.Group;
+  update: (dt: number, elapsed: number, speedFactor?: number) => void;
+}
+
+export function createSpaceBackdropRig(
+  planetId: PlanetId,
+  includeTunnel = true,
+  streakCount = 140
+): SpaceBackdropRig {
+  const pal = SPACE_PALETTES[planetId];
+  const group = new THREE.Group();
+
+  // 1. Volumetric Deep-Space Nebula Sky Dome
+  const nebulaMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uDeep: { value: new THREE.Color(pal.deep) },
+      uNebulaA: { value: new THREE.Color(pal.nebulaA) },
+      uNebulaB: { value: new THREE.Color(pal.nebulaB) }
+    },
+    vertexShader: NEBULA_VERT,
+    fragmentShader: NEBULA_FRAG
+  });
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(145, 32, 24), nebulaMat));
+
+  // 2. Lateral Distant Sun + Anamorphic Lens Streak
+  const sunPos = new THREE.Vector3(-16, 17.5, -96);
+  const sunCol = new THREE.Color(pal.sunColor);
+  const coronaMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    uniforms: { uColor: { value: sunCol } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      void main() {
+        float d = length(vUv * 2.0 - 1.0);
+        float core = smoothstep(0.16, 0.04, d);
+        float glow = pow(max(1.0 - d, 0.0001), 2.8);
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), core) * (core * 1.9 + glow * 1.05), clamp(core + glow * 0.72, 0.0, 1.0));
+      }
+    `
+  });
+  const corona = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), coronaMat);
+  corona.position.copy(sunPos);
+  group.add(corona);
+
+  const flareMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    uniforms: { uColor: { value: sunCol } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      void main() {
+        float fx = smoothstep(0.0, 0.45, vUv.x) * smoothstep(1.0, 0.55, vUv.x);
+        float fy = exp(-pow((vUv.y - 0.5) * 14.0, 2.0));
+        gl_FragColor = vec4(uColor * 1.35, fx * fy * 0.48);
+      }
+    `
+  });
+  const flare = new THREE.Mesh(new THREE.PlaneGeometry(58, 4.8), flareMat);
+  flare.position.copy(sunPos);
+  group.add(flare);
+
+  // 3. Optional Peripheral Hyperspace Slipstream Tunnel
+  let tunnelMat: THREE.ShaderMaterial | null = null;
+  if (includeTunnel) {
+    tunnelMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.BackSide,
+      fog: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uSpeed: { value: 0 },
+        uColor: { value: new THREE.Color(pal.tunnelColor) }
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: TUNNEL_FRAG
+    });
+    const tunnel = new THREE.Mesh(
+      new THREE.CylinderGeometry(14.5, 14.5, 86, 28, 1, true),
+      tunnelMat
+    );
+    tunnel.rotation.x = Math.PI / 2;
+    tunnel.position.set(0, 0.9, -24);
+    group.add(tunnel);
+  }
+
+  // 4. Tapered Gradient Warp Needles
+  const streakGeo = new THREE.PlaneGeometry(0.11, 2.8);
+  const streakMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    fog: false,
+    uniforms: {
+      uCore: { value: new THREE.Color(pal.streakCore) },
+      uTail: { value: new THREE.Color(pal.streakTail) }
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: STREAK_FRAG
+  });
+  const streaks: WarpStreak[] = [];
+  for (let i = 0; i < streakCount; i++) {
+    const ang = (i / Math.max(1, streakCount)) * Math.PI * 2 + Math.random() * 0.4;
+    const dist = 4.6 + Math.random() * 14.5;
+    const sx = Math.cos(ang) * dist;
+    const sy = 0.8 + Math.sin(ang) * dist * 0.72;
+    const sz = -68 + Math.random() * 86;
+    const m = new THREE.Mesh(streakGeo, streakMat);
+    m.position.set(sx, sy, sz);
+    m.rotation.order = 'ZYX';
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = ang + Math.PI / 2;
+    const baseLen = 0.75 + Math.random() * 0.85;
+    m.scale.set(1, baseLen, 1);
+    group.add(m);
+    streaks.push({ mesh: m, x: sx, y: sy, z: sz, speed: 36 + (i % 6) * 7, baseLen });
+  }
+
+  return {
+    group,
+    update(dt: number, elapsed: number, speedFactor = 0) {
+      nebulaMat.uniforms.uTime.value = elapsed;
+      if (tunnelMat) {
+        tunnelMat.uniforms.uTime.value = elapsed;
+        tunnelMat.uniforms.uSpeed.value = speedFactor;
+      }
+      const lenMul = 1 + speedFactor * 0.65;
+      for (const s of streaks) {
+        s.z += s.speed * (1 + speedFactor * 0.35) * dt;
+        if (s.z > 16) s.z = -68;
+        s.mesh.position.z = s.z;
+        s.mesh.scale.y = s.baseLen * lenMul;
+      }
+    }
+  };
+}
+
+export interface IonContrailRig {
+  group: THREE.Group;
+  update: (dt: number, ship: THREE.Object3D, speedZ?: number) => void;
+}
+
+export function createIonContrailRig(initPos: THREE.Vector3): IonContrailRig {
+  const group = new THREE.Group();
+  const ribbonMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    fog: false,
+    uniforms: {
+      uHeadColor: { value: new THREE.Color(0x7dd3fc) },
+      uTailColor: { value: new THREE.Color(0x1d4ed8) }
+    },
+    vertexShader: ION_RIBBON_VERT,
+    fragmentShader: ION_RIBBON_FRAG
+  });
+  const ribbons: IonRibbon[] = [];
+  for (const tx of [-0.52, 0.52]) {
+    const positions = new Float32Array(RIBBON_POINTS * 2 * 3);
+    const alphas = new Float32Array(RIBBON_POINTS * 2);
+    const indices: number[] = [];
+    for (let i = 0; i < RIBBON_POINTS - 1; i++) {
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+    geo.setIndex(indices);
+    const mesh = new THREE.Mesh(geo, ribbonMat);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+
+    const history: THREE.Vector3[] = [];
+    for (let i = 0; i < RIBBON_POINTS; i++) {
+      history.push(new THREE.Vector3(initPos.x + tx, initPos.y - 0.04, initPos.z + 1.32 + i * 0.36));
+    }
+    ribbons.push({
+      mesh,
+      geo,
+      positions,
+      alphas,
+      history,
+      nozzleOffset: new THREE.Vector3(tx, -0.04, 1.32)
+    });
+  }
+
+  const tmp = new THREE.Vector3();
+  return {
+    group,
+    update(dt: number, ship: THREE.Object3D, speedZ = 24) {
+      for (const r of ribbons) {
+        for (let i = r.history.length - 1; i >= 1; i--) {
+          r.history[i].copy(r.history[i - 1]);
+          r.history[i].z += dt * speedZ;
+        }
+        tmp.copy(r.nozzleOffset).multiply(ship.scale).applyQuaternion(ship.quaternion).add(ship.position);
+        r.history[0].copy(tmp);
+
+        for (let i = 0; i < r.history.length; i++) {
+          const t = i / (r.history.length - 1);
+          const halfW = (1 - t) * 0.19 + 0.015;
+          const p = r.history[i];
+          const idx = i * 6;
+          r.positions[idx] = p.x - halfW;
+          r.positions[idx + 1] = p.y;
+          r.positions[idx + 2] = p.z;
+          r.positions[idx + 3] = p.x + halfW;
+          r.positions[idx + 4] = p.y;
+          r.positions[idx + 5] = p.z;
+          const a = 1 - t;
+          r.alphas[i * 2] = a;
+          r.alphas[i * 2 + 1] = a;
+        }
+        (r.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+        (r.geo.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
+      }
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // SpaceTravelController
 // ---------------------------------------------------------------------------
 const SHIP_Z = 5.4;
@@ -1203,19 +1456,17 @@ export class SpaceTravelController {
   private readonly callbacks: SpaceCallbacks;
 
   private root: THREE.Group | null = null;
+  private backdropRig: SpaceBackdropRig | null = null;
+  private contrailRig: IonContrailRig | null = null;
   private shipRig: DropshipRig | null = null;
   private shipGroup: THREE.Group | null = null;
   private thrusterFlames: THREE.Mesh[] = [];
   private shieldMat: THREE.ShaderMaterial | null = null;
-  private nebulaMat: THREE.ShaderMaterial | null = null;
-  private tunnelMat: THREE.ShaderMaterial | null = null;
   private planetMesh: THREE.Group | null = null;
-  private streaks: WarpStreak[] = [];
   private asteroids: SpaceAsteroid[] = [];
   private parallaxRocks: ParallaxRock[] = [];
   private rings: SpaceEnergyRing[] = [];
   private shockwaves: ShockwaveRing[] = [];
-  private ribbons: IonRibbon[] = [];
   private asteroidMat: THREE.MeshStandardMaterial | null = null;
   private parallaxMat: THREE.MeshStandardMaterial | null = null;
 
@@ -1271,133 +1522,9 @@ export class SpaceTravelController {
     const pal = SPACE_PALETTES[targetPlanet.id];
     const group = new THREE.Group();
 
-    // 1. Volumetric Deep-Space Nebula Sky Dome
-    this.nebulaMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        uTime: { value: 0 },
-        uDeep: { value: new THREE.Color(pal.deep) },
-        uNebulaA: { value: new THREE.Color(pal.nebulaA) },
-        uNebulaB: { value: new THREE.Color(pal.nebulaB) }
-      },
-      vertexShader: NEBULA_VERT,
-      fragmentShader: NEBULA_FRAG
-    });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(145, 32, 24), this.nebulaMat);
-    group.add(skyDome);
-
-    // 2. Lateral Distant Sun + Anamorphic Lens Streak (framed cleanly inside portrait view)
-    const sunPos = new THREE.Vector3(-16, 17.5, -96);
-    const sunCol = new THREE.Color(pal.sunColor);
-    const coronaMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      fog: false,
-      uniforms: { uColor: { value: sunCol } },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uColor;
-        varying vec2 vUv;
-        void main() {
-          float d = length(vUv * 2.0 - 1.0);
-          float core = smoothstep(0.16, 0.04, d);
-          float glow = pow(max(1.0 - d, 0.0001), 2.8);
-          gl_FragColor = vec4(mix(uColor, vec3(1.0), core) * (core * 1.9 + glow * 1.05), clamp(core + glow * 0.72, 0.0, 1.0));
-        }
-      `
-    });
-    const corona = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), coronaMat);
-    corona.position.copy(sunPos);
-    group.add(corona);
-
-    const flareMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      fog: false,
-      uniforms: { uColor: { value: sunCol } },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uColor;
-        varying vec2 vUv;
-        void main() {
-          float fx = smoothstep(0.0, 0.45, vUv.x) * smoothstep(1.0, 0.55, vUv.x);
-          float fy = exp(-pow((vUv.y - 0.5) * 14.0, 2.0));
-          gl_FragColor = vec4(uColor * 1.35, fx * fy * 0.48);
-        }
-      `
-    });
-    const flare = new THREE.Mesh(new THREE.PlaneGeometry(58, 4.8), flareMat);
-    flare.position.copy(sunPos);
-    group.add(flare);
-
-    // 3. Peripheral Hyperspace Slipstream Tunnel (keeps center play corridor clean)
-    this.tunnelMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.BackSide,
-      fog: false,
-      uniforms: {
-        uTime: { value: 0 },
-        uSpeed: { value: 0 },
-        uColor: { value: new THREE.Color(pal.tunnelColor) }
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-      `,
-      fragmentShader: TUNNEL_FRAG
-    });
-    const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(14.5, 14.5, 86, 28, 1, true), this.tunnelMat);
-    tunnel.rotation.x = Math.PI / 2;
-    tunnel.position.set(0, 0.9, -24);
-    group.add(tunnel);
-
-    // 4. Tapered Gradient Warp Needles
-    const streakGeo = new THREE.PlaneGeometry(0.11, 2.8);
-    const streakMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      fog: false,
-      uniforms: {
-        uCore: { value: new THREE.Color(pal.streakCore) },
-        uTail: { value: new THREE.Color(pal.streakTail) }
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-      `,
-      fragmentShader: STREAK_FRAG
-    });
-    for (let i = 0; i < 140; i++) {
-      const ang = (i / 140) * Math.PI * 2 + Math.random() * 0.4;
-      const dist = 4.6 + Math.random() * 14.5;
-      const sx = Math.cos(ang) * dist;
-      const sy = 0.8 + Math.sin(ang) * dist * 0.72;
-      const sz = -68 + Math.random() * 86;
-      const m = new THREE.Mesh(streakGeo, streakMat);
-      m.position.set(sx, sy, sz);
-      // Align length along Z and orient plane face inward toward center axis
-      m.rotation.order = 'ZYX';
-      m.rotation.x = -Math.PI / 2;
-      m.rotation.z = ang + Math.PI / 2;
-      const baseLen = 0.75 + Math.random() * 0.85;
-      m.scale.set(1, baseLen, 1);
-      group.add(m);
-      this.streaks.push({ mesh: m, x: sx, y: sy, z: sz, speed: 36 + (i % 6) * 7, baseLen });
-    }
+    // 1–4. Shared Volumetric Nebula, Lateral Sun + Anamorphic Flare, Tunnel & Warp Needles
+    this.backdropRig = createSpaceBackdropRig(targetPlanet.id, true, 140);
+    group.add(this.backdropRig.group);
 
     // 5. Photorealistic PBR Destination Planet with Clouds, Fresnel Atmosphere & Rings
     const pGroup = createSpacePlanetGroup(targetPlanet, 9.6);
@@ -1490,48 +1617,8 @@ export class SpaceTravelController {
     this.shipGroup = rig.group;
 
     // 8. Dynamic Twin Ion Contrail Ribbons
-    const ribbonMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      fog: false,
-      uniforms: {
-        uHeadColor: { value: new THREE.Color(0x7dd3fc) },
-        uTailColor: { value: new THREE.Color(0x1d4ed8) }
-      },
-      vertexShader: ION_RIBBON_VERT,
-      fragmentShader: ION_RIBBON_FRAG
-    });
-    for (const tx of [-0.52, 0.52]) {
-      const positions = new Float32Array(RIBBON_POINTS * 2 * 3);
-      const alphas = new Float32Array(RIBBON_POINTS * 2);
-      const indices: number[] = [];
-      for (let i = 0; i < RIBBON_POINTS - 1; i++) {
-        const a = i * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
-      geo.setIndex(indices);
-      const mesh = new THREE.Mesh(geo, ribbonMat);
-      mesh.frustumCulled = false;
-      group.add(mesh);
-
-      const history: THREE.Vector3[] = [];
-      for (let i = 0; i < RIBBON_POINTS; i++) {
-        history.push(new THREE.Vector3(tx, SHIP_Y - 0.04, SHIP_Z + 1.32 + i * 0.36));
-      }
-      this.ribbons.push({
-        mesh,
-        geo,
-        positions,
-        alphas,
-        history,
-        nozzleOffset: new THREE.Vector3(tx, -0.04, 1.32)
-      });
-    }
+    this.contrailRig = createIonContrailRig(rig.group.position);
+    group.add(this.contrailRig.group);
 
     this.scene.add(group);
     this.root = group;
@@ -1661,38 +1748,6 @@ export class SpaceTravelController {
     }
   }
 
-  private updateRibbons(dt: number): void {
-    if (!this.shipGroup) return;
-    const tmp = new THREE.Vector3();
-    for (const r of this.ribbons) {
-      // Shift world trail backward in +Z as the ship speeds forward
-      for (let i = r.history.length - 1; i >= 1; i--) {
-        r.history[i].copy(r.history[i - 1]);
-        r.history[i].z += dt * (24 + this.progress * 10);
-      }
-      tmp.copy(r.nozzleOffset).applyQuaternion(this.shipGroup.quaternion).add(this.shipGroup.position);
-      r.history[0].copy(tmp);
-
-      for (let i = 0; i < r.history.length; i++) {
-        const t = i / (r.history.length - 1);
-        const halfW = (1 - t) * 0.19 + 0.015;
-        const p = r.history[i];
-        const idx = i * 6;
-        r.positions[idx] = p.x - halfW;
-        r.positions[idx + 1] = p.y;
-        r.positions[idx + 2] = p.z;
-        r.positions[idx + 3] = p.x + halfW;
-        r.positions[idx + 4] = p.y;
-        r.positions[idx + 5] = p.z;
-        const a = 1 - t;
-        r.alphas[i * 2] = a;
-        r.alphas[i * 2 + 1] = a;
-      }
-      (r.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-      (r.geo.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
-    }
-  }
-
   public update(dt: number, keyDir: number, isAutoplay: boolean): void {
     if (!this.active || !this.root || !this.shipGroup) return;
 
@@ -1740,13 +1795,8 @@ export class SpaceTravelController {
     for (let i = 0; i < this.thrusterFlames.length; i++) {
       this.thrusterFlames[i].scale.y = 0.9 + this.progress * 0.45 + Math.sin(this.elapsed * 28 + i) * 0.22;
     }
-    this.updateRibbons(dt);
-
-    if (this.nebulaMat) this.nebulaMat.uniforms.uTime.value = this.elapsed;
-    if (this.tunnelMat) {
-      this.tunnelMat.uniforms.uTime.value = this.elapsed;
-      this.tunnelMat.uniforms.uSpeed.value = this.progress;
-    }
+    this.contrailRig?.update(dt, this.shipGroup, 24 + this.progress * 10);
+    this.backdropRig?.update(dt, this.elapsed, this.progress);
 
     if (this.planetMesh) {
       const surface = this.planetMesh.userData.surfaceMesh as THREE.Mesh | undefined;
@@ -1772,15 +1822,6 @@ export class SpaceTravelController {
       }
     } else if (this.shieldMat) {
       this.shieldMat.uniforms.uOpacity.value = 0;
-    }
-
-    // Move warp needles (stretch slightly faster near planet approach)
-    const lenMul = 1 + this.progress * 0.65;
-    for (const s of this.streaks) {
-      s.z += s.speed * (1 + this.progress * 0.35) * dt;
-      if (s.z > 16) s.z = -68;
-      s.mesh.position.z = s.z;
-      s.mesh.scale.y = s.baseLen * lenMul;
     }
 
     for (const pr of this.parallaxRocks) {
@@ -1906,19 +1947,17 @@ export class SpaceTravelController {
 
   public stop(): void {
     this.active = false;
+    this.backdropRig = null;
+    this.contrailRig = null;
     this.shipRig = null;
     this.shipGroup = null;
     this.planetMesh = null;
     this.thrusterFlames = [];
     this.shieldMat = null;
-    this.nebulaMat = null;
-    this.tunnelMat = null;
-    this.streaks = [];
     this.asteroids = [];
     this.parallaxRocks = [];
     this.rings = [];
     this.shockwaves = [];
-    this.ribbons = [];
     this.asteroidMat = null;
     this.parallaxMat = null;
     if (this.root) {

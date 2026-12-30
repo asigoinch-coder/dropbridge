@@ -393,6 +393,8 @@ export class LastBridgeEngine {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly camLookAt = RUNNER_CAM_LOOK.clone();
+  private readonly cinScratchA = new THREE.Vector3();
+  private readonly cinScratchB = new THREE.Vector3();
   private readonly env: EnvironmentRig;
   private readonly vfx: VfxManager;
   public readonly sound = new SoundController();
@@ -767,7 +769,8 @@ export class LastBridgeEngine {
         this.triggerGameOver();
       },
       onToast: (msg) => this.showToast(msg),
-      onHudDirty: () => this.emitHud()
+      onHudDirty: () => this.emitHud(),
+      onIntroDrum: () => this.grading?.pulseChroma(0.0032)
     });
     this.spaceTravel = new SpaceTravelController(this.scene, this.vfx, this.sound, {
       onVictory: (bonusCoins, scoreEarned) => {
@@ -805,7 +808,8 @@ export class LastBridgeEngine {
         this.env.setMode(phase === 'approach' ? 'space' : 'landing', false);
         this.emitHud();
       },
-      onComplete: () => this.finishPlanetLanding()
+      onComplete: () => this.finishPlanetLanding(),
+      onPunch: (amt) => this.grading?.pulseChroma(amt)
     });
     this.bossController = new BossEncounterController(this.scene, this.vfx, this.sound, {
       onHitArea: (worldX, worldZ, radius, effectColor, toastPrefix) => {
@@ -1302,6 +1306,14 @@ export class LastBridgeEngine {
     this.bossController.clearHazards();
   }
 
+  private resetCameraLens(): void {
+    this.camera.rotation.z = 0;
+    if (Math.abs(this.camera.fov - 40) > 0.05) {
+      this.camera.fov = 40;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   private clearEntities(): void {
     for (const b of this.bullets) this.scene.remove(b.group);
     for (const bar of this.barrels) this.scene.remove(bar.visual.group);
@@ -1331,6 +1343,7 @@ export class LastBridgeEngine {
     this.spaceTravel.stop();
     this.planetLanding.stop();
     this.bossIntroTimer = 0;
+    this.resetCameraLens();
     this.vfx.clear();
 
     this.bullets = [];
@@ -3478,8 +3491,14 @@ export class LastBridgeEngine {
         this.camLookAt.set(state.bossX, 3.35, state.bossZ);
         this.camera.lookAt(this.camLookAt);
         this.camera.rotation.z = -0.055 + p * 0.055;
+        const f = THREE.MathUtils.lerp(34, 40, p * p * (3 - 2 * p));
+        if (Math.abs(this.camera.fov - f) > 0.05) {
+          this.camera.fov = f;
+          this.camera.updateProjectionMatrix();
+        }
         if (Math.abs(p - 0.18) < 0.018 || Math.abs(p - 0.56) < 0.018) {
           this.vfx.spawnImpactRing(state.bossX, 0.25, state.bossZ, 0xfacc15, 5.2);
+          this.grading?.pulseChroma(0.003);
         }
       } else {
         // Smooth 3.0s sweeping heroic low-angle framing on each archetype's first encounter
@@ -3501,7 +3520,7 @@ export class LastBridgeEngine {
         rig.update(dt);
       }
       if (this.bossIntroTimer <= 0) {
-        this.camera.rotation.z = 0;
+        this.resetCameraLens();
       }
       return;
     }
@@ -3823,9 +3842,11 @@ export class LastBridgeEngine {
         this.breachBurstStep = 1;
         this.vfx.spawnBurst(0, 1.9, BASTION_Z + 0.5, 0xf97316, 20);
         this.vfx.spawnImpactRing(0, 1.6, BASTION_Z, 0xfacc15, 5.2);
+        this.grading?.pulseChroma(0.0045);
       } else if (this.breachBurstStep === 1 && rawT >= 0.45) {
         this.breachBurstStep = 2;
         this.vfx.spawnBurst(0, 2.2, BASTION_Z - 1.2, 0x38bdf8, 16);
+        this.grading?.pulseChroma(0.0028);
       }
 
       // Funnel allied marines inward through the broken archway
@@ -3843,16 +3864,24 @@ export class LastBridgeEngine {
       }
 
       // Track camera directly behind the charging squad straight into the broken citadel
-      const camZ = THREE.MathUtils.lerp(SIEGE_CAM_POS.z, BASTION_Z + 2.8, rawT);
-      const camY = THREE.MathUtils.lerp(SIEGE_CAM_POS.y, 3.2, rawT);
+      const surge = rawT * rawT * (3 - 2 * rawT);
+      const camZ = THREE.MathUtils.lerp(SIEGE_CAM_POS.z, BASTION_Z + 2.8, surge);
+      const camY = THREE.MathUtils.lerp(SIEGE_CAM_POS.y, 3.2, surge);
       this.camera.position.set(0, camY, camZ);
       this.camLookAt.set(0, 1.9, BASTION_Z - 10);
       this.camera.lookAt(this.camLookAt);
+      this.camera.rotation.z = Math.sin(rawT * Math.PI * 3) * 0.024 * (1 - rawT * 0.4);
+      const bFov = 40 + Math.sin(rawT * Math.PI) * 6.0;
+      if (Math.abs(this.camera.fov - bFov) > 0.05) {
+        this.camera.fov = bFov;
+        this.camera.updateProjectionMatrix();
+      }
 
       this.cinematicVeilPlanetId = this.getCurrentPlanet().id;
       this.cinematicVeilOpacity = rawT > 0.78 ? Math.min(1, (rawT - 0.78) / 0.22) : 0;
 
       if (rawT >= 1) {
+        this.resetCameraLens();
         this.startPlanetFinalBoss();
       }
       return;
@@ -3879,23 +3908,27 @@ export class LastBridgeEngine {
         this.vfx.spawnBurst(bx - 1.2, 2.6, bz + 0.8, 0xf97316, 22);
         this.vfx.spawnImpactRing(bx - 1.0, 2.2, bz + 0.8, 0xfacc15, 3.6);
         this.sound.playBarrelBreak();
+        this.grading?.pulseChroma(0.0028);
       } else if (this.breachBurstStep === 1 && rawT >= 0.2) {
         this.breachBurstStep = 2;
         this.vfx.spawnBurst(bx + 1.3, 3.1, bz + 0.6, 0xef4444, 26);
         this.vfx.spawnImpactRing(bx + 1.1, 2.8, bz + 0.6, 0xf97316, 4.2);
         this.sound.playBarrelBreak();
         this.shakeTime = 0.28;
+        this.grading?.pulseChroma(0.0034);
       } else if (this.breachBurstStep === 2 && rawT >= 0.36) {
         this.breachBurstStep = 3;
         this.vfx.spawnBurst(bx, 1.8, bz + 1.2, 0xfacc15, 30);
         this.vfx.spawnImpactRing(bx, 1.6, bz + 1.2, 0x38bdf8, 4.8);
         this.sound.playBossHit();
         this.shakeTime = 0.32;
+        this.grading?.pulseChroma(0.0038);
       } else if (this.breachBurstStep === 3 && rawT >= 0.5) {
         this.breachBurstStep = 4;
         this.vfx.spawnBurst(bx - 0.7, 3.8, bz - 0.3, 0xf97316, 28);
         this.vfx.spawnImpactRing(bx, 3.2, bz, 0xfacc15, 5.4);
         this.sound.playBarrelBreak();
+        this.grading?.pulseChroma(0.0042);
       } else if (this.breachBurstStep === 4 && rawT >= 0.62) {
         this.breachBurstStep = 5;
         // Mega core detonation
@@ -3908,6 +3941,7 @@ export class LastBridgeEngine {
         this.shakeTime = 0.55;
         this.sound.playBarrelBreak();
         this.sound.playWarTrumpet(true);
+        this.grading?.pulseChroma(0.0055);
       }
 
       // Dramatic camera push-in and slight orbit around the collapsing boss
@@ -3919,11 +3953,17 @@ export class LastBridgeEngine {
       );
       this.camLookAt.set(bx, 2.4, bz);
       this.camera.lookAt(this.camLookAt);
+      const detFov = rawT > 0.6 ? 40 + Math.sin(Math.min(1, (rawT - 0.6) / 0.35) * Math.PI) * 5.5 : 40;
+      if (Math.abs(this.camera.fov - detFov) > 0.05) {
+        this.camera.fov = detFov;
+        this.camera.updateProjectionMatrix();
+      }
 
       this.cinematicVeilPlanetId = this.getCurrentPlanet().id;
       this.cinematicVeilOpacity = rawT > 0.76 ? Math.min(1, (rawT - 0.76) / 0.24) : 0;
 
       if (rawT >= 1) {
+        this.resetCameraLens();
         const planet = this.getCurrentPlanet();
         if (planet.id === 'nexo') {
           this.startCapitalTdForGauntlet();
@@ -3944,10 +3984,12 @@ export class LastBridgeEngine {
         this.siegeFlareCount = 1;
         this.vfx.spawnBurst(-3.6, 5.8, BASTION_Z, 0xfacc15, 18);
         this.vfx.spawnImpactRing(-3.6, 5.8, BASTION_Z, 0xef4444, 4.5);
+        this.grading?.pulseChroma(0.003);
       } else if (this.siegeFlareCount === 1 && this.transitionTimer >= 1.55) {
         this.siegeFlareCount = 2;
         this.vfx.spawnBurst(3.6, 5.8, BASTION_Z, 0xef4444, 18);
         this.vfx.spawnImpactRing(3.6, 5.8, BASTION_Z, 0xfacc15, 4.5);
+        this.grading?.pulseChroma(0.003);
       }
       if (rawT < 0.52) {
         const p1 = rawT / 0.52;
@@ -3958,6 +4000,8 @@ export class LastBridgeEngine {
           THREE.MathUtils.lerp(BASTION_Z + 13.5, BASTION_Z + 12.0, e1)
         );
         this.camLookAt.set(0, 5.2, BASTION_Z);
+        this.camera.lookAt(this.camLookAt);
+        this.camera.rotation.z = Math.sin(p1 * Math.PI) * 0.032;
       } else if (rawT < 0.78) {
         const p2 = (rawT - 0.52) / 0.26;
         const e2 = p2 * p2 * (3 - 2 * p2);
@@ -3967,11 +4011,17 @@ export class LastBridgeEngine {
           THREE.MathUtils.lerp(BASTION_Z + 12.0, 4.0, e2)
         );
         this.camLookAt.set(0, THREE.MathUtils.lerp(5.2, 2.8, e2), BASTION_Z + 3.0);
+        this.camera.lookAt(this.camLookAt);
+        this.camera.rotation.z *= 1 - e2;
       } else {
         const p3 = (rawT - 0.78) / 0.22;
         const e3 = p3 * p3 * (3 - 2 * p3);
-        this.camera.position.lerpVectors(new THREE.Vector3(0, 14.5, 4.0), SIEGE_CAM_POS, e3);
-        this.camLookAt.lerpVectors(new THREE.Vector3(0, 2.8, BASTION_Z + 3.0), SIEGE_CAM_LOOK, e3);
+        this.cinScratchA.set(0, 14.5, 4.0);
+        this.cinScratchB.set(0, 2.8, BASTION_Z + 3.0);
+        this.camera.position.lerpVectors(this.cinScratchA, SIEGE_CAM_POS, e3);
+        this.camLookAt.lerpVectors(this.cinScratchB, SIEGE_CAM_LOOK, e3);
+        this.camera.lookAt(this.camLookAt);
+        this.camera.rotation.z = 0;
       }
     } else if (!this.qaCampaign) {
       if (rawT < 0.58) {
@@ -3983,17 +4033,21 @@ export class LastBridgeEngine {
           THREE.MathUtils.lerp(BASTION_Z + 11.5, BASTION_Z + 15.5, e1)
         );
         this.camLookAt.set(0, 3.1, BASTION_Z);
+        this.camera.lookAt(this.camLookAt);
       } else {
         const p2 = (rawT - 0.58) / 0.42;
         const e2 = p2 * p2 * (3 - 2 * p2);
-        this.camera.position.lerpVectors(new THREE.Vector3(-2.4, 5.4, BASTION_Z + 15.5), SIEGE_CAM_POS, e2);
-        this.camLookAt.lerpVectors(new THREE.Vector3(0, 3.1, BASTION_Z), SIEGE_CAM_LOOK, e2);
+        this.cinScratchA.set(-2.4, 5.4, BASTION_Z + 15.5);
+        this.cinScratchB.set(0, 3.1, BASTION_Z);
+        this.camera.position.lerpVectors(this.cinScratchA, SIEGE_CAM_POS, e2);
+        this.camLookAt.lerpVectors(this.cinScratchB, SIEGE_CAM_LOOK, e2);
+        this.camera.lookAt(this.camLookAt);
       }
     } else {
       this.camera.position.lerpVectors(RUNNER_CAM_POS, SIEGE_CAM_POS, ease);
       this.camLookAt.lerpVectors(RUNNER_CAM_LOOK, SIEGE_CAM_LOOK, ease);
+      this.camera.lookAt(this.camLookAt);
     }
-    this.camera.lookAt(this.camLookAt);
     this.bastionVisual?.update(dt);
 
     for (const item of this.siegeArrivalQueue) {
@@ -5863,12 +5917,23 @@ export class LastBridgeEngine {
         if (this.toastTimer <= 0) this.toastText = null;
       }
     } else if (this.status === 'defense' && this.defenseIntroTimer > 0) {
+      const prevIntro = this.defenseIntroTimer;
       this.defenseIntroTimer = Math.max(0, this.defenseIntroTimer - dt);
       const p = 1 - this.defenseIntroTimer / 2.3;
       const ease = p * p * (3 - 2 * p);
-      this.camera.position.lerpVectors(new THREE.Vector3(0, 4.6, -2.5), DEFENSE_CAM_POS, ease);
-      this.camLookAt.lerpVectors(new THREE.Vector3(0, 1.4, DEFENSE_SPAWN_Z + 4), DEFENSE_CAM_LOOK, ease);
+      if (prevIntro >= 2.3 && this.defenseIntroTimer < 2.3) {
+        this.grading?.pulseChroma(0.0026);
+      }
+      this.cinScratchA.set(0, 4.6, -2.5);
+      this.cinScratchB.set(0, 1.4, DEFENSE_SPAWN_Z + 4);
+      this.camera.position.lerpVectors(this.cinScratchA, DEFENSE_CAM_POS, ease);
+      this.camLookAt.lerpVectors(this.cinScratchB, DEFENSE_CAM_LOOK, ease);
       this.camera.lookAt(this.camLookAt);
+      const defFov = THREE.MathUtils.lerp(35, 40, ease);
+      if (Math.abs(this.camera.fov - defFov) > 0.05) {
+        this.camera.fov = defFov;
+        this.camera.updateProjectionMatrix();
+      }
       this.defenseFortressVisual?.update(dt);
       for (const u of this.siegeUnits) {
         if (u.side === 'ally' && u.kind !== 'moto') u.rig.setMode('idle');
@@ -5877,6 +5942,9 @@ export class LastBridgeEngine {
           u.z += 2.6 * dt;
           u.rig.root.position.set(u.x, 0, u.z);
         }
+      }
+      if (this.defenseIntroTimer <= 0) {
+        this.resetCameraLens();
       }
       this.vfx.update(dt);
     } else if (this.status === 'siege' || this.status === 'defense') {
@@ -6098,10 +6166,11 @@ export class LastBridgeEngine {
       this.stepSimulation(dt);
     }
     this.grading.setBiome(this.getCurrentPlanet().id);
-    this.grading.setSpaceMode(this.status === 'space_travel');
-    this.grading.pass.enabled = !(
-      this.status === 'landing' && this.activeLandingPhase === 'approach'
+    this.grading.setSpaceMode(
+      this.status === 'space_travel' ||
+        (this.status === 'landing' && this.activeLandingPhase === 'approach')
     );
+    this.grading.pass.enabled = true;
     this.grading.update(dt);
     if (
       veilChanged ||
