@@ -426,6 +426,7 @@ export class LastBridgeEngine {
     stage: 'breach' | 'boss' | 'death' | 'alert' | 'victory';
   } | null = null;
   private inCapitalGauntlet = false;
+  private lastCityAllowedConquered = false;
   private capitalBossPhase = false;
   private activeTutorial: TutorialStep | null = null;
   private runnerTutorialTimer = 0;
@@ -1601,6 +1602,7 @@ export class LastBridgeEngine {
       this.emitHud();
       return;
     }
+    this.lastCityAllowedConquered = allowConquered;
     this.sound.unlock();
     this.clearEntities();
     this.squadGroup.position.set(0, 0, PLAYER_Z);
@@ -1948,7 +1950,7 @@ export class LastBridgeEngine {
       this.startCapitalTdForPreview(pIdx);
       return;
     }
-    this.startCity();
+    this.startCity(this.lastCityAllowedConquered, this.lastCityAllowedConquered && this.isCapitalGauntletCity());
   }
 
   public setAdminPaused(paused: boolean): void {
@@ -2355,7 +2357,7 @@ export class LastBridgeEngine {
       this.campaign.selectedRegionIndex = 11;
       this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
       this.campaign.selectedCityIndex = 2;
-      this.inCapitalGauntlet = planet.id !== 'nexo';
+      this.inCapitalGauntlet = true;
       this.squadCount = Math.max(10, Math.round(getEffectiveStartSquad(this.meta) * 1.35));
       this.startPlanetFinalBoss();
       return;
@@ -2472,8 +2474,6 @@ export class LastBridgeEngine {
   }
 
   private isCapitalGauntletCity(): boolean {
-    const planet = this.getCurrentPlanet();
-    if (planet.id === 'nexo') return false;
     return isPlanetCapitalCity(
       this.getCurrentRegion(),
       this.campaign.selectedTerritoryIndex,
@@ -2568,7 +2568,6 @@ export class LastBridgeEngine {
     this.status = 'capital_td';
     this.cinematicVeilOpacity = this.qaCampaign ? 0 : 1.0;
     this.cinematicVeilPlanetId = planet.id;
-    this.sound.playWarTrumpet(true);
     this.emitHud();
   }
 
@@ -2732,6 +2731,20 @@ export class LastBridgeEngine {
     }
     this.env.setMode('runner');
     this.status = 'menu';
+    this.emitHud();
+  }
+
+  public advanceComicPanel(): void {
+    if (this.status !== 'intro_comic') return;
+    this.sound.unlock();
+    const count = Math.max(1, this.introComicPanelCount);
+    const panelDur = this.introComicDuration / count;
+    const curIdx = Math.min(count - 1, Math.floor((this.introComicTimer / this.introComicDuration) * count));
+    if (curIdx + 1 >= count) {
+      this.finishIntroComic();
+      return;
+    }
+    this.introComicTimer = (curIdx + 1) * panelDur + 0.01;
     this.emitHud();
   }
 
@@ -3480,9 +3493,11 @@ export class LastBridgeEngine {
         this.camera.rotation.z = -0.055 + p * 0.03;
       }
       this.bossController.update(dt, this.playerX, PLAYER_Z, this.animClock, true);
-      for (const rig of this.soldierPool) {
+      for (let i = 0; i < this.soldierPool.length; i++) {
+        const rig = this.soldierPool[i];
         if (!rig.root.visible) break;
-        if (this.weapon !== 'moto') rig.setMode('idle');
+        const isRider = i === 0 && WEAPON_CONFIGS[this.weapon].mountedMoto;
+        if (!isRider) rig.setMode('idle');
         rig.update(dt);
       }
       if (this.bossIntroTimer <= 0) {
@@ -3850,9 +3865,11 @@ export class LastBridgeEngine {
       const bx = this.bossController.bossX;
       const bz = this.bossController.bossZ;
       this.bossController.updateDeathSequence(dt, rawT, this.animClock);
-      for (const rig of this.soldierPool) {
+      for (let i = 0; i < this.soldierPool.length; i++) {
+        const rig = this.soldierPool[i];
         if (!rig.root.visible) break;
-        if (this.weapon !== 'moto') rig.setMode('idle');
+        const isRider = i === 0 && WEAPON_CONFIGS[this.weapon].mountedMoto;
+        if (!isRider) rig.setMode('idle');
         rig.update(dt);
       }
 
@@ -4572,20 +4589,18 @@ export class LastBridgeEngine {
     this.vfx.spawnBurst(0, 2.4, DEFENSE_WALL_Z - 1.5, 0x38bdf8, 28);
     if (found && this.inCapitalGauntlet && wasCapitalTd) {
       const planet = CAMPAIGN_PLANETS[found.planetIdx];
-      if (planet.id !== 'nexo') {
-        const cap = getZoneCapitalCity(found.zone);
-        if (!this.campaign.conqueredCities.includes(cap.id)) {
-          this.campaign.conqueredCities.push(cap.id);
-        }
-        this.inCapitalGauntlet = false;
-        this.capitalBossPhase = false;
-        this.saveCampaign();
-        if (!this.qaCampaign && !this.isPreviewMode()) {
-          this.sound.playVictory();
-          this.flushTelemetry('victory');
-          this.startCapitalComic(planet.id, 'capital_victory', 'capital_victory');
-          return;
-        }
+      const cap = getZoneCapitalCity(found.zone);
+      if (!this.campaign.conqueredCities.includes(cap.id)) {
+        this.campaign.conqueredCities.push(cap.id);
+      }
+      this.inCapitalGauntlet = false;
+      this.capitalBossPhase = false;
+      this.saveCampaign();
+      if (planet.id !== 'nexo' && !this.qaCampaign && !this.isPreviewMode()) {
+        this.sound.playVictory();
+        this.flushTelemetry('victory');
+        this.startCapitalComic(planet.id, 'capital_victory', 'capital_victory');
+        return;
       }
     }
     const ownedPlanet =
@@ -4742,14 +4757,14 @@ export class LastBridgeEngine {
       this.capitalBossPhase = false;
       const zone = this.getCurrentRegion();
       if (!this.isPreviewMode() && !this.campaign.defendedZones.includes(zone.id)) {
-        const zoneCityIds = new Set(zone.territories.flatMap((t) => t.cities.map((c) => c.id)));
-        this.campaign.conqueredCities = this.campaign.conqueredCities.filter((id) => !zoneCityIds.has(id));
+        const cap = getZoneCapitalCity(zone);
+        this.campaign.conqueredCities = this.campaign.conqueredCities.filter((id) => id !== cap.id);
         this.campaign.defendedZones = this.campaign.defendedZones.filter((id) => id !== zone.id);
         this.campaign.underAttackZoneId = null;
-        this.campaign.selectedTerritoryIndex = 0;
-        this.campaign.selectedCityIndex = 0;
+        this.campaign.selectedTerritoryIndex = zone.territories.length - 1;
+        this.campaign.selectedCityIndex = 2;
         this.saveCampaign();
-        this.showToast('💀 ¡ASALTO FALLIDO! DEBES RECONQUISTAR LA ZONA');
+        this.showToast('💀 ¡ASALTO A LA CAPITAL FALLIDO! VUELVE A INTENTARLO');
       }
       this.squadCount = 0;
       this.lastOutcomeKind = this.status === 'capital_td' ? 'defense_loss' : 'runner_loss';

@@ -85,6 +85,7 @@ export interface UiHandlers {
   onAdminRestoreBackup: () => void;
   onCollectPassiveCoins: (multiplier: 1 | 3) => void;
   onSkipLanding: () => void;
+  onAdvanceComic: () => void;
   onDismissTutorial: (step?: TutorialStep) => void;
 }
 
@@ -587,6 +588,9 @@ export class GameUi {
     );
     // Lazy-load comic panel images only when a comic actually opens
     this.lastComicKey = '';
+    this.overlayIntroComic.addEventListener('click', () => {
+      handlers.onAdvanceComic();
+    });
     this.introComicSkipBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       handlers.onSkipLanding();
@@ -1105,6 +1109,11 @@ export class GameUi {
     const equipped = this.lastSnapshot?.meta.equippedSkin ?? 'vanguard';
     const coins = this.lastSnapshot?.coins ?? 0;
     if (open) {
+      if (this.shopSheet.classList.contains('closing')) {
+        this.shopSheet.classList.remove('closing');
+        this.shopSheet.classList.add('hidden');
+        void this.shopSheet.offsetWidth;
+      }
       this.shopSheet.classList.remove('closing', 'hidden');
       if (this.mapLevel === 'globe') {
         this.globeView.resetZoomInstant();
@@ -1811,12 +1820,10 @@ export class GameUi {
     this.shopVideoSub.textContent = `+${SHOP_AD_COINS_REWARD.toLocaleString('es-ES')} $ gratis · Sin límite diario`;
     this.renderShopSkins(snapshot.meta.ownedSkins, snapshot.meta.equippedSkin, snapshot.coins);
 
-    const minUpgCost = Math.min(
-      getUpgradeCost('squad', snapshot.meta),
-      getUpgradeCost('damage', snapshot.meta),
-      getUpgradeCost('fireRate', snapshot.meta)
+    const canAffordNewSkin = MARINE_SKINS.some(
+      (s) => !snapshot.meta.ownedSkins.includes(s.id) && snapshot.coins >= s.priceCoins
     );
-    this.navShopDot.classList.toggle('hidden', snapshot.coins < minUpgCost);
+    this.navShopDot.classList.toggle('hidden', !canAffordNewSkin);
 
     for (const btn of this.upgradeButtons) {
       const key = btn.dataset.upgrade as UpgradeKey;

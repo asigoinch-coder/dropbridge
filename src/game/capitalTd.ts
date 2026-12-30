@@ -10,8 +10,8 @@ import {
   getTechFrameTextures
 } from './textures';
 import {
-  getEffectiveDamageMult,
   getEffectiveFireRateMult,
+  getSkinDamageMult,
   TD_BUILD_CONFIGS,
   type MetaUpgrades,
   type TdBuildKind
@@ -39,7 +39,7 @@ const CITY_ENTRANCES: EntranceLayout[] = [
     name: 'Puerta Norte',
     roads: [
       [
-        [5.0, -17.5],
+        [5.0, -21.5],
         [5.0, -7.8],
         [-5.0, -7.8],
         [-5.0, -3.2],
@@ -71,7 +71,7 @@ const CITY_ENTRANCES: EntranceLayout[] = [
     name: 'Puerta Este',
     roads: [
       [
-        [-5.4, -17.5],
+        [-5.4, -21.5],
         [-5.4, -9.0],
         [5.4, -9.0],
         [5.4, 3.4],
@@ -105,7 +105,7 @@ const CITY_ENTRANCES: EntranceLayout[] = [
     name: 'Puerta Oeste',
     roads: [
       [
-        [-5.0, -17.5],
+        [-5.0, -21.5],
         [-5.0, -6.4],
         [-2.0, -6.4],
         [-2.0, -1.6],
@@ -115,7 +115,7 @@ const CITY_ENTRANCES: EntranceLayout[] = [
         [0.0, 8.2]
       ],
       [
-        [5.0, -17.5],
+        [5.0, -21.5],
         [5.0, -6.4],
         [2.0, -6.4],
         [2.0, -1.6],
@@ -146,7 +146,7 @@ const CITY_ENTRANCES: EntranceLayout[] = [
     name: 'Puerta Sur',
     roads: [
       [
-        [5.2, -17.5],
+        [5.2, -21.5],
         [5.2, -6.6],
         [1.9, -6.6],
         [1.9, -9.8],
@@ -1222,7 +1222,7 @@ export class CapitalTowerDefenseController {
     layout.roads.forEach((pts, rIdx) => {
       const sx = pts[0][0];
       const isHero = rIdx === 0;
-      const zStart = isHero ? -15.5 : -22.5;
+      const zStart = isHero ? -18.5 : -24.5;
       const mechPositions: Array<[number, number]> = isHero
         ? [
             [sx - 0.44, zStart - 0.8],
@@ -1829,9 +1829,20 @@ export class CapitalTowerDefenseController {
     if (this.introActive) {
       this.introElapsed += dt;
       const layout = CITY_ENTRANCES[this.entranceIndex];
+      const fadeOutStart = this.introDuration - 0.65;
+      const hordeScale =
+        this.introElapsed > fadeOutStart
+          ? Math.max(0, 1 - (this.introElapsed - fadeOutStart) / 0.65)
+          : 1;
       for (const u of this.introUnits) {
         u.rig.update(dt * 1.15);
         u.rig.root.position.z += u.speed * dt;
+        if (this.introElapsed > fadeOutStart) {
+          const baseS = u.rig.root.userData.introBaseScale as number | undefined;
+          const s0 = baseS ?? u.rig.root.scale.x;
+          if (baseS === undefined) u.rig.root.userData.introBaseScale = s0;
+          u.rig.root.scale.setScalar(s0 * hordeScale);
+        }
       }
       if (!this.introDrumPlayed && this.introElapsed >= 1.2) {
         this.introDrumPlayed = true;
@@ -1978,7 +1989,9 @@ export class CapitalTowerDefenseController {
     }
 
     // Compress meta scaling inside TD so upgrades help without trivializing late planets
-    const tdDmgMult = 1 + (getEffectiveDamageMult(this.metaSnapshot, this.planet?.id) - 1) * 0.55;
+    const upgradeMult = 1 + this.metaSnapshot.damageLevel * 0.085 * 0.55;
+    const tdDmgMult =
+      upgradeMult * getSkinDamageMult(this.metaSnapshot.equippedSkin, this.planet?.id);
     const tdRateMult = 1 + (getEffectiveFireRateMult(this.metaSnapshot) - 1) * 0.45;
     for (const pad of this.pads) {
       const st = pad.built;

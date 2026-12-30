@@ -794,7 +794,8 @@ export class PlanetLandingController {
       }
 
       if (this.approachPlanet) {
-        this.approachPlanet.rotation.y += dt * 0.24;
+        const surface = this.approachPlanet.userData.surfaceMesh as THREE.Mesh | undefined;
+        if (surface) surface.rotation.y += dt * 0.24;
         const cloud = this.approachPlanet.userData.cloudMesh as THREE.Mesh | undefined;
         if (cloud) cloud.rotation.y += dt * 0.18;
         const ringMat = this.approachPlanet.userData.ringMat as THREE.ShaderMaterial | undefined;

@@ -417,7 +417,7 @@ export class BossEncounterController {
 
       armGroup.add(fist, knuckle, piston, core, barBg, barFill);
       armGroup.scale.setScalar(armScale);
-      const offsetX = side * 2.55 * armScale;
+      const offsetX = side * (this.isPlanetFinal ? 2.48 : 2.55);
       armGroup.position.set(this.bossX + offsetX, armY - 1.45, this.bossZ + 1.0);
       worldGroup.add(armGroup);
 
@@ -745,7 +745,8 @@ export class BossEncounterController {
         : this.archetype === 'brawler'
           ? 0.6 + this.zoneLevel * 0.08
           : 1.15 + this.zoneLevel * 0.14;
-    const moveAmp = this.archetype === 'brawler' ? 1.15 : 2.05;
+    const moveAmp =
+      this.archetype === 'brawler' ? (this.isPlanetFinal ? 0.85 : 1.15) : 2.05;
     this.bossX = Math.sin(animClock * moveSpeed) * moveAmp;
     this.rig.root.position.set(this.bossX, 0, this.bossZ);
 

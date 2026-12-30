@@ -570,6 +570,7 @@ export function createSpacePlanetGroup(planet: PlanetDef, radius: number): THREE
   });
   const surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 48), surfaceMat);
   group.add(surface);
+  group.userData.surfaceMesh = surface;
 
   // Drifting atmospheric cloud layer
   const cloudMat = new THREE.MeshStandardMaterial({
@@ -658,15 +659,42 @@ export function createSpacePlanetGroup(planet: PlanetDef, radius: number): THREE
   });
   group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 1.18, 48, 36), outerAtmoMat));
 
-  // Planetary orbital rings (radial GLSL bands)
-  if (planet.id === 'nexo' || planet.id === 'kryos' || planet.id === 'pyros') {
-    const innerR = planet.id === 'nexo' ? radius * 1.25 : planet.id === 'kryos' ? radius * 1.26 : radius * 1.22;
-    const outerR = planet.id === 'nexo' ? radius * 1.72 : planet.id === 'kryos' ? radius * 1.56 : radius * 1.48;
+  // Planetary orbital rings (radial GLSL bands; Valkar gets a delicate shattered golden orbital arc)
+  if (planet.id === 'nexo' || planet.id === 'kryos' || planet.id === 'pyros' || planet.id === 'valkar') {
+    const innerR =
+      planet.id === 'nexo'
+        ? radius * 1.25
+        : planet.id === 'kryos'
+          ? radius * 1.26
+          : planet.id === 'valkar'
+            ? radius * 1.28
+            : radius * 1.22;
+    const outerR =
+      planet.id === 'nexo'
+        ? radius * 1.72
+        : planet.id === 'kryos'
+          ? radius * 1.56
+          : planet.id === 'valkar'
+            ? radius * 1.48
+            : radius * 1.48;
     const ringColA =
-      planet.id === 'nexo' ? 0x38bdf8 : planet.id === 'kryos' ? 0xbae6fd : 0xf97316;
+      planet.id === 'nexo'
+        ? 0x38bdf8
+        : planet.id === 'kryos'
+          ? 0xbae6fd
+          : planet.id === 'valkar'
+            ? 0xfcd34d
+            : 0xf97316;
     const ringColB =
-      planet.id === 'nexo' ? 0xc084fc : planet.id === 'kryos' ? 0x38bdf8 : 0xdc2626;
-    const ringOpacity = planet.id === 'nexo' ? 0.62 : planet.id === 'kryos' ? 0.34 : 0.28;
+      planet.id === 'nexo'
+        ? 0xc084fc
+        : planet.id === 'kryos'
+          ? 0x38bdf8
+          : planet.id === 'valkar'
+            ? 0xd97706
+            : 0xdc2626;
+    const ringOpacity =
+      planet.id === 'nexo' ? 0.62 : planet.id === 'kryos' ? 0.34 : planet.id === 'valkar' ? 0.32 : 0.28;
 
     const ringMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -1721,7 +1749,8 @@ export class SpaceTravelController {
     }
 
     if (this.planetMesh) {
-      this.planetMesh.rotation.y += dt * 0.14;
+      const surface = this.planetMesh.userData.surfaceMesh as THREE.Mesh | undefined;
+      if (surface) surface.rotation.y += dt * 0.14;
       const cloud = this.planetMesh.userData.cloudMesh as THREE.Mesh | undefined;
       if (cloud) cloud.rotation.y += dt * 0.2;
       const ringMat = this.planetMesh.userData.ringMat as THREE.ShaderMaterial | undefined;
@@ -1820,15 +1849,13 @@ export class SpaceTravelController {
         this.sound.playUpgrade();
         this.callbacks.onRingCollect?.();
         this.root.remove(r.group);
-        r.shaderMat.dispose();
-        r.portalMat.dispose();
+        this.disposeObjectResources(r.group);
         this.rings.splice(i, 1);
         continue;
       }
       if (r.z > 15) {
         this.root.remove(r.group);
-        r.shaderMat.dispose();
-        r.portalMat.dispose();
+        this.disposeObjectResources(r.group);
         this.rings.splice(i, 1);
       }
     }
@@ -1855,6 +1882,28 @@ export class SpaceTravelController {
     }
   }
 
+  private disposeObjectResources(root: THREE.Object3D): void {
+    const sharedGeos = new Set<THREE.BufferGeometry>(cachedAsteroidGeos ?? []);
+    const seenGeos = new Set<THREE.BufferGeometry>();
+    const seenMats = new Set<THREE.Material>();
+    root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        const g = obj.geometry;
+        if (g && !sharedGeos.has(g) && !seenGeos.has(g)) {
+          seenGeos.add(g);
+          g.dispose();
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !seenMats.has(m)) {
+            seenMats.add(m);
+            m.dispose();
+          }
+        }
+      }
+    });
+  }
+
   public stop(): void {
     this.active = false;
     this.shipRig = null;
@@ -1869,15 +1918,11 @@ export class SpaceTravelController {
     this.parallaxRocks = [];
     this.rings = [];
     this.shockwaves = [];
-    for (const r of this.ribbons) {
-      r.geo.dispose();
-    }
     this.ribbons = [];
-    this.asteroidMat?.dispose();
     this.asteroidMat = null;
-    this.parallaxMat?.dispose();
     this.parallaxMat = null;
     if (this.root) {
+      this.disposeObjectResources(this.root);
       this.scene.remove(this.root);
       this.root = null;
     }

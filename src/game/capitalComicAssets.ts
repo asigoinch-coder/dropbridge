@@ -24,12 +24,12 @@ import kryosLib3 from '../assets/capital_comic/kryos_lib_p3.jpg';
 import kryosLib4 from '../assets/capital_comic/kryos_lib_p4.jpg';
 import kryosLib5 from '../assets/capital_comic/kryos_lib_p5.jpg';
 import kryosLib6 from '../assets/capital_comic/kryos_lib_p6.jpg';
-import pyrosLib1 from '../assets/capital_comic/pyros_lib_p1.svg';
-import pyrosLib2 from '../assets/capital_comic/pyros_lib_p2.svg';
-import pyrosLib3 from '../assets/capital_comic/pyros_lib_p3.svg';
-import pyrosLib4 from '../assets/capital_comic/pyros_lib_p4.svg';
-import pyrosLib5 from '../assets/capital_comic/pyros_lib_p5.svg';
-import pyrosLib6 from '../assets/capital_comic/pyros_lib_p6.svg';
+import pyrosLib1 from '../assets/capital_comic/pyros_lib_p1.jpg';
+import pyrosLib2 from '../assets/capital_comic/pyros_lib_p2.jpg';
+import pyrosLib3 from '../assets/capital_comic/pyros_lib_p3.jpg';
+import pyrosLib4 from '../assets/capital_comic/pyros_lib_p4.jpg';
+import pyrosLib5 from '../assets/capital_comic/pyros_lib_p5.jpg';
+import pyrosLib6 from '../assets/capital_comic/pyros_lib_p6.jpg';
 
 export type CapitalComicPlanetId = Exclude<PlanetId, 'nexo'>;
 

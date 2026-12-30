@@ -35,6 +35,7 @@ const ui = new GameUi({
   onAdminRestoreBackup: () => engine.adminRestoreBackup(),
   onCollectPassiveCoins: (multiplier) => engine.collectCurrentPlanetPassive(multiplier),
   onSkipLanding: () => engine.skipPlanetLanding(),
+  onAdvanceComic: () => engine.advanceComicPanel(),
   onDismissTutorial: (step) => engine.dismissTutorial(step)
 });
 

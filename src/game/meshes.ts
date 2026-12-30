@@ -284,6 +284,7 @@ export function createEnvironment(
   sand.rotation.x = -Math.PI / 2;
   sand.position.set(0, -1.6, -58);
   sand.receiveShadow = true;
+  sand.renderOrder = -3;
   group.add(sand);
 
   // Runner-only highway bridge & roadside props
@@ -3023,7 +3024,7 @@ export function createTrapMesh(kind: TrapKind, width = 3.2, rangeX = 0): TrapVis
     const cryoEdgeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
     const pivotY = 4.35;
-    const postHalfX = Math.min(4.75, Math.max(3.35, width * 0.58));
+    const postHalfX = Math.max(4.72, Math.min(5.05, width * 0.68));
 
     for (const sx of [-1, 1]) {
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, pivotY + 0.1, 0.34), steelMat);
