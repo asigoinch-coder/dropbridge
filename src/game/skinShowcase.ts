@@ -5,6 +5,7 @@ import {
   createComicHumanMarineRig,
   getActiveMarineSkinId
 } from './comicModels';
+import { getSunsetEnvTexture } from './textures';
 import { MARINE_SKINS, type MarineSkinDef, type MarineSkinId } from './types';
 
 const PORTRAIT_YAW: Record<MarineSkinId, number> = {
@@ -50,6 +51,8 @@ export class SkinShowcase {
   private targetYaw = Math.PI + 0.35;
   private popScale = 1;
   private currentSkin: MarineSkinDef = MARINE_SKINS[0];
+  private restoreSkinId: MarineSkinId = 'vanguard';
+  private envRt: THREE.WebGLRenderTarget | null = null;
   private clock = 0;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -179,13 +182,21 @@ export class SkinShowcase {
     if (this.ringInnerMat) this.ringInnerMat.color.setHex(accent.getHex());
   }
 
-  public open(skin: MarineSkinDef): void {
+  public open(skin: MarineSkinDef, equippedSkin?: MarineSkinId): void {
     this.isOpen = true;
     this.currentSkin = skin;
+    this.restoreSkinId = equippedSkin ?? getActiveMarineSkinId();
     this.targetYaw = PORTRAIT_YAW[skin.id] ?? Math.PI + 0.36;
     this.popScale = 0.9;
     void this.ensureInit().then(() => {
       if (!this.isOpen) return;
+      if (this.renderer && !this.envRt) {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.envRt = pmrem.fromEquirectangular(getSunsetEnvTexture());
+        this.scene.environment = this.envRt.texture;
+        this.scene.environmentIntensity = 1.1;
+        pmrem.dispose();
+      }
       this.resize();
       applyMarineSkin(this.currentSkin.id);
       this.applyThemeLighting(this.currentSkin);
@@ -213,7 +224,6 @@ export class SkinShowcase {
       const out = new Map<MarineSkinId, string>();
       if (!r || !rig) return out;
 
-      const prevSkin = getActiveMarineSkinId();
       const prevYaw = this.turntable.rotation.y;
       const prevScale = this.turntable.scale.x;
       const prevPedVis = this.pedestalGroup.visible;
@@ -238,7 +248,7 @@ export class SkinShowcase {
       this.pedestalGroup.visible = prevPedVis;
       this.turntable.rotation.y = prevYaw;
       this.turntable.scale.setScalar(prevScale);
-      applyMarineSkin(this.isOpen ? this.currentSkin.id : prevSkin);
+      applyMarineSkin(this.isOpen ? this.currentSkin.id : this.restoreSkinId);
       this.applyThemeLighting(this.currentSkin);
       this.resize();
       this.portraitCache = out;
@@ -287,6 +297,7 @@ export class SkinShowcase {
   public close(restoreSkinId: MarineSkinId): void {
     this.isOpen = false;
     this.isDragging = false;
+    this.restoreSkinId = restoreSkinId;
     this.container.classList.remove('grabbing');
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
@@ -303,6 +314,8 @@ export class SkinShowcase {
     }
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    this.envRt?.dispose();
+    this.envRt = null;
     this.renderer?.dispose();
     this.renderer?.domElement.remove();
     this.renderer = null;

@@ -998,6 +998,54 @@ export function getBiomeSkyTexture(planetId: PlanetId): THREE.CanvasTexture {
   return tex;
 }
 
+const cachedBiomeIbl = new Map<PlanetId, THREE.CanvasTexture>();
+export function getBiomeIblTexture(planetId: PlanetId): THREE.CanvasTexture {
+  if (planetId === 'valkar') return getSunsetEnvTexture();
+  const existing = cachedBiomeIbl.get(planetId);
+  if (existing) return existing;
+
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  if (planetId === 'kryos') {
+    grad.addColorStop(0.0, '#60a5fa');
+    grad.addColorStop(0.45, '#e0f2fe');
+    grad.addColorStop(0.58, '#bae6fd');
+    grad.addColorStop(1.0, '#64748b');
+  } else if (planetId === 'pyros') {
+    grad.addColorStop(0.0, '#fb923c');
+    grad.addColorStop(0.35, '#fde68a');
+    grad.addColorStop(0.52, '#ffedd5');
+    grad.addColorStop(1.0, '#78716c');
+  } else {
+    grad.addColorStop(0.0, '#818cf8');
+    grad.addColorStop(0.38, '#e0f2fe');
+    grad.addColorStop(0.55, '#c084fc');
+    grad.addColorStop(1.0, '#475569');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft overhead studio softbox highlight so metallic armor, mechs & barrels catch crisp rims
+  const key = ctx.createRadialGradient(w * 0.3, h * 0.28, 6, w * 0.3, h * 0.28, 120);
+  key.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+  key.addColorStop(0.5, 'rgba(255, 255, 255, 0.35)');
+  key.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = key;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedBiomeIbl.set(planetId, tex);
+  return tex;
+}
+
 const cachedBiomeRoads = new Map<PlanetId, TexturePair>();
 export function getBiomeRoadTextures(planetId: PlanetId): TexturePair {
   if (planetId === 'valkar') return getAsphaltTextures();
@@ -1019,8 +1067,8 @@ export function getBiomeRoadTextures(planetId: PlanetId): TexturePair {
   let emissiveMap: THREE.CanvasTexture | undefined;
 
   if (planetId === 'kryos') {
-    // Frosted steel arctic causeway with snowdrift edges
-    dctx.fillStyle = '#3f5166';
+    // Frosted steel arctic causeway with snowdrift edges (darkened deck for crisp figure-ground contrast)
+    dctx.fillStyle = '#2e4156';
     dctx.fillRect(0, 0, w, h);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, w, h);
@@ -1066,14 +1114,14 @@ export function getBiomeRoadTextures(planetId: PlanetId): TexturePair {
       bctx.fillRect(x, y, r, r);
     }
   } else if (planetId === 'pyros') {
-    // Forged volcanic iron-grate highway with amber/black hazard edges
-    dctx.fillStyle = '#2a2220';
+    // Forged volcanic iron-grate highway with amber/black hazard edges (lifted slate tone for readability)
+    dctx.fillStyle = '#4a3e3a';
     dctx.fillRect(0, 0, w, h);
     bctx.fillStyle = '#7e7e7e';
     bctx.fillRect(0, 0, w, h);
 
     // Steel ribbed grate pattern
-    dctx.strokeStyle = 'rgba(18, 12, 11, 0.48)';
+    dctx.strokeStyle = 'rgba(22, 16, 14, 0.44)';
     dctx.lineWidth = 2;
     bctx.strokeStyle = '#383838';
     bctx.lineWidth = 2;
@@ -1090,12 +1138,12 @@ export function getBiomeRoadTextures(planetId: PlanetId): TexturePair {
 
     // Riveted iron expansion beams
     for (const py of [h * 0.25, h * 0.75]) {
-      dctx.fillStyle = '#1b1413';
+      dctx.fillStyle = '#332926';
       dctx.fillRect(0, py - 5, w, 10);
       bctx.fillStyle = '#c8c8c8';
       bctx.fillRect(0, py - 5, w, 10);
       for (let rx = 28; rx < w; rx += 42) {
-        dctx.fillStyle = '#78716c';
+        dctx.fillStyle = '#a8a29e';
         dctx.beginPath();
         dctx.arc(rx, py, 3, 0, Math.PI * 2);
         dctx.fill();
@@ -1138,7 +1186,7 @@ export function getBiomeRoadTextures(planetId: PlanetId): TexturePair {
     emissive.height = h;
     const ectx = emissive.getContext('2d')!;
 
-    dctx.fillStyle = '#141933';
+    dctx.fillStyle = '#263054';
     dctx.fillRect(0, 0, w, h);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, w, h);
@@ -1214,10 +1262,11 @@ export function getBiomeBarrelTextures(planetId: PlanetId): TexturePair {
   let emissiveMap: THREE.CanvasTexture | undefined;
 
   if (planetId === 'kryos') {
+    // Dark frosted steel-navy drum so white HP numbers & ice-cyan band pop sharply
     const grad = dctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, '#bae6fd');
-    grad.addColorStop(0.5, '#e0f2fe');
-    grad.addColorStop(1, '#93c5fd');
+    grad.addColorStop(0, '#24384e');
+    grad.addColorStop(0.5, '#334d68');
+    grad.addColorStop(1, '#1e3044');
     dctx.fillStyle = grad;
     dctx.fillRect(0, 0, w, h);
     bctx.fillStyle = '#909090';
@@ -1225,26 +1274,29 @@ export function getBiomeBarrelTextures(planetId: PlanetId): TexturePair {
 
     for (let i = 0; i < 8; i++) {
       const px = i * (w / 8);
-      dctx.fillStyle = 'rgba(14, 116, 144, 0.38)';
+      dctx.fillStyle = 'rgba(125, 211, 252, 0.35)';
       dctx.fillRect(px, 0, 2, h);
       bctx.fillStyle = '#404040';
       bctx.fillRect(px, 0, 2, h);
     }
 
-    // Cyan cryo-pressure stripe band
+    // High-contrast cyan cryo-pressure stripe band with amber ticks
     dctx.fillStyle = '#0284c7';
     dctx.fillRect(0, 96, w, 64);
     dctx.fillStyle = '#38bdf8';
     for (let sx = -48; sx < w + 48; sx += 36) {
       dctx.fillRect(sx, 108, 16, 40);
     }
+    dctx.fillStyle = '#fbbf24';
+    dctx.fillRect(0, 92, w, 5);
+    dctx.fillRect(0, 159, w, 5);
   } else if (planetId === 'pyros') {
     const emissive = document.createElement('canvas');
     emissive.width = w;
     emissive.height = h;
     const ectx = emissive.getContext('2d')!;
 
-    dctx.fillStyle = '#291c1a';
+    dctx.fillStyle = '#4f403c';
     dctx.fillRect(0, 0, w, h);
     bctx.fillStyle = '#8e8e8e';
     bctx.fillRect(0, 0, w, h);
@@ -1252,10 +1304,10 @@ export function getBiomeBarrelTextures(planetId: PlanetId): TexturePair {
     ectx.fillRect(0, 0, w, h);
 
     // Glowing molten furnace vents + volcanic hazard band
-    dctx.fillStyle = '#181110';
+    dctx.fillStyle = '#302420';
     dctx.fillRect(0, 96, w, 64);
     for (let sx = 12; sx < w; sx += 44) {
-      dctx.fillStyle = '#f97316';
+      dctx.fillStyle = '#fb923c';
       dctx.fillRect(sx, 108, 22, 40);
       ectx.fillStyle = '#fb923c';
       ectx.fillRect(sx + 2, 110, 18, 36);
@@ -1274,7 +1326,7 @@ export function getBiomeBarrelTextures(planetId: PlanetId): TexturePair {
     emissive.height = h;
     const ectx = emissive.getContext('2d')!;
 
-    dctx.fillStyle = '#151936';
+    dctx.fillStyle = '#3a4773';
     dctx.fillRect(0, 0, w, h);
     bctx.fillStyle = '#888888';
     bctx.fillRect(0, 0, w, h);
@@ -1283,13 +1335,13 @@ export function getBiomeBarrelTextures(planetId: PlanetId): TexturePair {
 
     for (let i = 0; i < 8; i++) {
       const px = i * (w / 8);
-      dctx.fillStyle = '#0b0e20';
+      dctx.fillStyle = '#202847';
       dctx.fillRect(px, 0, 3, h);
       ectx.fillStyle = i % 2 === 0 ? '#22d3ee' : '#e879f9';
       ectx.fillRect(px + 12, 26, 5, h - 52);
     }
 
-    dctx.fillStyle = '#312e81';
+    dctx.fillStyle = '#4c4899';
     dctx.fillRect(0, 102, w, 52);
     ectx.fillStyle = '#c084fc';
     ectx.fillRect(0, 114, w, 28);

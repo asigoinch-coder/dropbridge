@@ -1286,7 +1286,7 @@ export class CapitalTowerDefenseController {
     if (floorTex.emissiveMap) {
       floorMat.emissive = new THREE.Color(0xffffff);
       floorMat.emissiveMap = floorTex.emissiveMap;
-      floorMat.emissiveIntensity = 0.85;
+      floorMat.emissiveIntensity = 0.35;
     }
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 130), floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -1448,7 +1448,7 @@ export class CapitalTowerDefenseController {
       } else {
         const st = pad.built;
         const canAct =
-          st.kind === 'barricade' && st.hp < st.maxHp * 0.85
+          st.kind === 'barricade' && st.hp < st.maxHp * 0.9
             ? this.scrap >= (TD_BUILD_CONFIGS.barricade.repairCost ?? 20)
             : st.level < 3 && this.scrap >= TD_BUILD_CONFIGS[st.kind].upgradeCost * st.level;
         pad.ringMat.color.setHex(canAct ? 0xfacc15 : 0x38bdf8);
@@ -1574,18 +1574,22 @@ export class CapitalTowerDefenseController {
       );
       shieldMesh.position.set(0, 0.8, 0);
 
+      const hpBarGroup = new THREE.Group();
+      hpBarGroup.position.set(0, 1.65, 0);
+      hpBarGroup.rotation.y = -pad.rotY;
+      hpBarGroup.rotation.x = -0.65;
       const hpBg = new THREE.Mesh(
         new THREE.PlaneGeometry(1.45, 0.18),
         new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
       );
-      hpBg.position.set(0, 1.65, 0);
       const hpFill = new THREE.Mesh(
         new THREE.PlaneGeometry(1.36, 0.12),
         new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
       );
-      hpFill.position.set(0, 1.65, 0.02);
+      hpFill.position.z = 0.02;
+      hpBarGroup.add(hpBg, hpFill);
 
-      group.add(pillarL, pillarR, beam, shieldMesh, hpBg, hpFill);
+      group.add(pillarL, pillarR, beam, shieldMesh, hpBarGroup);
       const maxHp = Math.round(390 + this.metaSnapshot.startSquadLevel * 12);
       return {
         kind,
@@ -1690,7 +1694,11 @@ export class CapitalTowerDefenseController {
       kind === 'mech' ? 'boss' : 'enemy',
       this.planet.id
     );
-    rig.root.add(createContactShadow(kind === 'mech' ? 1.2 : 0.42));
+    rig.root.userData.skipDispose = true;
+    const shadow = createContactShadow(kind === 'mech' ? 1.2 : 0.42);
+    shadow.position.y = 0.042;
+    shadow.renderOrder = 2;
+    rig.root.add(shadow);
     if (kind === 'mech') rig.root.scale.setScalar(0.54);
     const [sx, sz] = pts[0];
     rig.root.position.set(sx, 0, sz);
@@ -1907,7 +1915,7 @@ export class CapitalTowerDefenseController {
     }
 
     // Compress meta scaling inside TD so upgrades help without trivializing late planets
-    const tdDmgMult = 1 + (getEffectiveDamageMult(this.metaSnapshot) - 1) * 0.55;
+    const tdDmgMult = 1 + (getEffectiveDamageMult(this.metaSnapshot, this.planet?.id) - 1) * 0.55;
     const tdRateMult = 1 + (getEffectiveFireRateMult(this.metaSnapshot) - 1) * 0.45;
     for (const pad of this.pads) {
       const st = pad.built;

@@ -744,7 +744,7 @@ export class LastBridgeEngine {
     this.renderer.toneMappingExposure = 0.98;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.5, 160);
+    this.camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.5, 260);
     this.camera.position.copy(RUNNER_CAM_POS);
     this.camera.lookAt(this.camLookAt);
 
@@ -817,7 +817,7 @@ export class LastBridgeEngine {
         }
       },
       onBossDefeated: () => {
-        if (this.inCapitalGauntlet && this.capitalBossPhase) {
+        if (this.capitalBossPhase) {
           this.handlePlanetBossDefeated();
         } else {
           this.triggerVictory();
@@ -837,9 +837,9 @@ export class LastBridgeEngine {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.22, 0.32, 0.92);
     this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
     this.grading = createCinematicColorGradingPass();
     this.composer.addPass(this.grading.pass);
-    this.composer.addPass(new OutputPass());
 
     this.motoMount = createMotorcycleMesh();
     this.motoMount.group.visible = false;
@@ -851,10 +851,11 @@ export class LastBridgeEngine {
     this.squadBadgeTex = new THREE.CanvasTexture(this.squadBadgeCanvas);
     this.squadBadgeTex.colorSpace = THREE.SRGBColorSpace;
     this.squadBadgeSprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: this.squadBadgeTex, transparent: true, depthTest: false })
+      new THREE.SpriteMaterial({ map: this.squadBadgeTex, transparent: true, depthTest: false, depthWrite: false })
     );
     this.squadBadgeSprite.position.set(0, 2.7, 0);
     this.squadBadgeSprite.scale.set(1.65, 0.82, 1);
+    this.squadBadgeSprite.renderOrder = 50;
     this.squadGroup.add(this.squadBadgeSprite);
 
     this.squadGroup.position.set(0, 0, PLAYER_Z);
@@ -1289,6 +1290,7 @@ export class LastBridgeEngine {
     for (const sb of this.siegeBolts) this.scene.remove(sb.group);
     this.bullets = [];
     this.siegeBolts = [];
+    this.bossController.clearHazards();
   }
 
   private clearEntities(): void {
@@ -1400,6 +1402,7 @@ export class LastBridgeEngine {
     if (!targetPlanet) return;
     this.sound.unlock();
     this.clearEntities();
+    this.score = 0;
     this.squadGroup.visible = false;
     this.pendingSpaceTargetIdx = targetPlanetIdx;
     this.score = 0;
@@ -1632,6 +1635,14 @@ export class LastBridgeEngine {
 
     if (this.campaign.underAttackZoneId) {
       this.loseCapitalOfAttackedZone();
+      if (!isZoneUnlocked(planet, this.campaign.selectedRegionIndex, this.campaign.conqueredCities)) {
+        this.ensureValidSelection();
+        this.status = 'menu';
+        this.toastText = '⚠️ ¡CAPITAL PERDIDA! ZONA BLOQUEADA';
+        this.toastTimer = 2.4;
+        this.emitHud();
+        return;
+      }
       this.toastText = '⚠️ ¡CAPITAL ABANDONADA Y PERDIDA!';
       this.toastTimer = 2.4;
     } else {
@@ -1801,6 +1812,7 @@ export class LastBridgeEngine {
 
     this.sound.unlock();
     this.clearEntities();
+    this.score = 0;
     this.squadGroup.visible = false;
 
     const planet = CAMPAIGN_PLANETS[targetPlanetIdx];
@@ -2327,6 +2339,7 @@ export class LastBridgeEngine {
       this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
       this.campaign.selectedCityIndex = 2;
       this.inCapitalGauntlet = planet.id !== 'nexo';
+      this.squadCount = Math.max(10, Math.round(getEffectiveStartSquad(this.meta) * 1.35));
       this.startPlanetFinalBoss();
       return;
     }
@@ -2706,6 +2719,8 @@ export class LastBridgeEngine {
       this.planetLanding.skip();
     } else if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && this.transitionTimer >= 0.45) {
       this.transitionTimer = this.siegeTransitionDuration;
+    } else if (this.status === 'transition' && this.transitionStage === 'capital_breach' && this.transitionTimer >= 0.6) {
+      this.transitionTimer = 2.8;
     } else if (this.status === 'transition' && this.transitionStage === 'boss_death' && this.transitionTimer >= 0.8) {
       this.transitionTimer = 3.2;
     } else if (this.status === 'defense' && this.defenseIntroTimer > 0 && this.defenseIntroTimer < 1.9) {
@@ -4132,7 +4147,9 @@ export class LastBridgeEngine {
           u.side === 'ally'
             ? Math.atan2(-(aimX - u.x), -(aimZ - u.z))
             : Math.PI + Math.atan2(aimX - u.x, Math.max(0.5, aimZ - u.z));
-        u.rig.root.rotation.y += (desiredYaw - u.rig.root.rotation.y) * Math.min(1, dt * 8);
+        const curYaw = u.rig.root.rotation.y;
+        const yawDelta = Math.atan2(Math.sin(desiredYaw - curYaw), Math.cos(desiredYaw - curYaw));
+        u.rig.root.rotation.y = curYaw + yawDelta * Math.min(1, dt * 8);
 
         u.fireTimer -= dt;
         if (u.fireTimer <= 0) {
@@ -4187,6 +4204,7 @@ export class LastBridgeEngine {
                       8
                     );
                     this.vfx.spawnTumble(other.rig.root, other.kind === 'mech' ? 0.62 : 1);
+                    if (other.side === 'ally') unregisterRigSkinAccessories(other.rig.root);
                     this.siegeUnits.splice(k, 1);
                     if (other.side === 'enemy') {
                       this.score += other.kind === 'mech' ? 120 : 25;
@@ -4204,6 +4222,7 @@ export class LastBridgeEngine {
               if (u.hp <= 0) {
                 this.vfx.spawnBurst(u.x, 1.0, u.z, u.side === 'enemy' ? 0xef4444 : 0x38bdf8, 8);
                 this.vfx.spawnTumble(u.rig.root, u.kind === 'mech' ? 0.62 : 1);
+                if (u.side === 'ally') unregisterRigSkinAccessories(u.rig.root);
                 this.siegeUnits.splice(j, 1);
                 if (u.side === 'enemy') {
                   this.score += u.kind === 'mech' ? 120 : 25;
@@ -4232,8 +4251,8 @@ export class LastBridgeEngine {
             this.beginCapitalBreachTransition();
           } else {
             this.triggerVictory();
-            break;
           }
+          return;
         }
       }
 
@@ -4247,7 +4266,7 @@ export class LastBridgeEngine {
         remove = true;
         if (this.vanguardHp <= 0) {
           this.triggerGameOver();
-          break;
+          return;
         }
       }
 
@@ -4747,12 +4766,17 @@ export class LastBridgeEngine {
       const b = this.bullets[i];
       if (!b) break;
       b.life -= dt;
-      b.group.position.x += b.vx * dt;
-      b.group.position.z += b.vz * dt;
+      const stepCount = Math.min(4, Math.max(1, Math.ceil(Math.abs(b.vz * dt) / 0.52)));
+      const subDt = dt / stepCount;
+      let removeBullet = b.life <= 0;
 
-      let removeBullet = b.life <= 0 || b.group.position.z < BULLET_MAX_Z;
-
-      if (!removeBullet) {
+      for (let s = 0; s < stepCount && !removeBullet; s++) {
+        b.group.position.x += b.vx * subDt;
+        b.group.position.z += b.vz * subDt;
+        if (b.group.position.z < BULLET_MAX_Z) {
+          removeBullet = true;
+          break;
+        }
         const bx = b.group.position.x;
         const bz = b.group.position.z;
 
@@ -4791,27 +4815,37 @@ export class LastBridgeEngine {
 
         if (!removeBullet) {
           for (const gate of this.gates) {
-            if (!gate.shootable || gate.consumed || b.hitIds.has(gate.id)) continue;
+            if (
+              !gate.shootable ||
+              gate.consumed ||
+              gate.op === 'div' ||
+              gate.op === 'mul' ||
+              b.hitIds.has(gate.id)
+            ) {
+              continue;
+            }
             if (Math.abs(bx - gate.x) < 2.05 && Math.abs(bz - gate.z) < 0.65) {
               b.hitIds.add(gate.id);
               b.pierceLeft--;
               gate.hitAccumulator += b.damage;
               this.vfx.spawnImpactRing(bx, 1.25, gate.z + 0.2, 0x7dd3fc, 1.3);
               const gateStep = 22 + this.getGlobalCityNumber() * 5;
+              let changed = false;
               while (gate.hitAccumulator >= gateStep) {
                 gate.hitAccumulator -= gateStep;
-                if (gate.op === 'div') {
-                  gate.op = 'sub';
-                  gate.value = Math.max(1, gate.value - 1);
-                } else if (gate.op === 'sub') {
+                if (gate.op === 'sub') {
                   gate.value -= 1;
                   if (gate.value <= 0) {
                     gate.op = 'add';
                     gate.value = Math.abs(gate.value) + 1;
                   }
+                  changed = true;
                 } else if (gate.op === 'add' && gate.value < 25) {
                   gate.value += 1;
+                  changed = true;
                 }
+              }
+              if (changed) {
                 gate.visual.update(gate.op, gate.value);
               }
               if (b.pierceLeft <= 0) {
@@ -4853,11 +4887,16 @@ export class LastBridgeEngine {
             }
           }
           if (this.status === 'boss' && !removeBullet) {
-            if (this.bossController.handleBulletHit(bx, bz, b.damage, b.hitIds)) {
+            const bossHit = this.bossController.handleBulletHit(bx, bz, b.damage, b.hitIds);
+            if (bossHit !== 'miss') {
               if (this.bullets[i] !== b) break;
-              b.pierceLeft--;
-              if (b.pierceLeft <= 0) {
+              if (bossHit === 'absorb') {
                 removeBullet = true;
+              } else {
+                b.pierceLeft--;
+                if (b.pierceLeft <= 0) {
+                  removeBullet = true;
+                }
               }
             }
           }
@@ -5023,11 +5062,20 @@ export class LastBridgeEngine {
       if (tr.hitCooldown > 0) tr.hitCooldown -= dt;
       tr.visual.update(dt);
 
-      if (tr.kind !== 'spinningLaser' && tr.kind !== 'swingingAxe' && tr.speedX > 0 && tr.rangeX > 0) {
-        tr.phase += dt * tr.speedX;
-        tr.x = Math.max(-3.3, Math.min(3.3, tr.baseX + Math.sin(tr.phase) * tr.rangeX));
+      if (tr.kind === 'sawBlade') {
+        if (tr.speedX > 0 && tr.rangeX > 0) {
+          tr.phase += dt * tr.speedX;
+          tr.x = Math.max(-3.3, Math.min(3.3, tr.baseX + Math.sin(tr.phase) * tr.rangeX));
+        }
+        tr.visual.group.position.set(tr.baseX, 0, tr.z);
+        tr.visual.setPhase?.(tr.x - tr.baseX);
+      } else {
+        if (tr.kind !== 'spinningLaser' && tr.kind !== 'swingingAxe' && tr.speedX > 0 && tr.rangeX > 0) {
+          tr.phase += dt * tr.speedX;
+          tr.x = Math.max(-3.3, Math.min(3.3, tr.baseX + Math.sin(tr.phase) * tr.rangeX));
+        }
+        tr.visual.group.position.set(tr.x, 0, tr.z);
       }
-      tr.visual.group.position.set(tr.x, 0, tr.z);
 
       if (tr.kind === 'mineCluster') {
         const triggerRadius = tr.width * 0.48 + 0.32;
@@ -5977,6 +6025,9 @@ export class LastBridgeEngine {
       this.stepSimulation(dt);
     }
     this.grading.setBiome(this.getCurrentPlanet().id);
+    this.grading.pass.enabled =
+      this.status !== 'space_travel' &&
+      !(this.status === 'landing' && this.activeLandingPhase === 'approach');
     this.grading.update(dt);
     if (
       veilChanged ||

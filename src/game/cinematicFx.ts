@@ -17,30 +17,30 @@ const BIOME_GRADING: Record<PlanetId, BiomeGrading> = {
   valkar: {
     shadowTint: new THREE.Color(0x0c2430),
     highlightTint: new THREE.Color(0xffe1ad),
-    contrast: 1.04,
-    saturation: 1.05,
-    vignette: 0.2
+    contrast: 1.03,
+    saturation: 1.04,
+    vignette: 0.16
   },
   kryos: {
-    shadowTint: new THREE.Color(0x081e3b),
+    shadowTint: new THREE.Color(0x0c2240),
     highlightTint: new THREE.Color(0xd6f6ff),
-    contrast: 1.05,
+    contrast: 1.04,
     saturation: 1.05,
-    vignette: 0.18
+    vignette: 0.16
   },
   pyros: {
-    shadowTint: new THREE.Color(0x241614),
+    shadowTint: new THREE.Color(0x281814),
     highlightTint: new THREE.Color(0xffc985),
-    contrast: 1.06,
-    saturation: 1.07,
-    vignette: 0.22
-  },
-  nexo: {
-    shadowTint: new THREE.Color(0x1e1640),
-    highlightTint: new THREE.Color(0xd8f3ff),
     contrast: 1.05,
     saturation: 1.06,
-    vignette: 0.22
+    vignette: 0.18
+  },
+  nexo: {
+    shadowTint: new THREE.Color(0x201848),
+    highlightTint: new THREE.Color(0xd8f3ff),
+    contrast: 1.04,
+    saturation: 1.06,
+    vignette: 0.2
   }
 };
 
@@ -49,9 +49,9 @@ const COLOR_GRADING_SHADER = {
     tDiffuse: { value: null },
     uShadowTint: { value: new THREE.Color(0x0c2430) },
     uHighlightTint: { value: new THREE.Color(0xffe1ad) },
-    uContrast: { value: 1.04 },
-    uSaturation: { value: 1.05 },
-    uVignette: { value: 0.2 },
+    uContrast: { value: 1.03 },
+    uSaturation: { value: 1.04 },
+    uVignette: { value: 0.16 },
     uChroma: { value: 0.0 }
   },
   vertexShader: /* glsl */ `
@@ -85,7 +85,7 @@ const COLOR_GRADING_SHADER = {
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       float sMask = pow(max(1.0 - luma, 0.0001), 1.6);
       float hMask = pow(max(luma, 0.0001), 1.4);
-      col += uShadowTint * 0.16 * sMask;
+      col += uShadowTint * 0.08 * sMask;
       col = mix(col, col * mix(vec3(1.0), uHighlightTint, 0.16), hMask);
 
       // Filmic S-curve contrast & saturation

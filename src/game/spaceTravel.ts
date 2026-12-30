@@ -237,7 +237,7 @@ export class SpaceTravelController {
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     const bgStars = new THREE.Points(
       starGeo,
-      new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.45, transparent: true, opacity: 0.8 })
+      new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.45, transparent: true, opacity: 0.8, fog: false })
     );
     group.add(bgStars);
 
@@ -252,7 +252,8 @@ export class SpaceTravelController {
         emissive: targetPlanet.biome.globeSecondary,
         emissiveIntensity: 0.35,
         roughness: 0.65,
-        metalness: 0.15
+        metalness: 0.15,
+        fog: false
       })
     );
     const halo = new THREE.Mesh(
@@ -261,7 +262,8 @@ export class SpaceTravelController {
         color: targetPlanet.biome.globeAtmosphere,
         transparent: true,
         opacity: 0.24,
-        side: THREE.BackSide
+        side: THREE.BackSide,
+        fog: false
       })
     );
     pGroup.add(pMesh, halo);
@@ -271,7 +273,8 @@ export class SpaceTravelController {
         new THREE.MeshBasicMaterial({
           color: 0xc084fc,
           transparent: true,
-          opacity: 0.65
+          opacity: 0.65,
+          fog: false
         })
       );
       ring.rotation.x = Math.PI * 0.42;
@@ -296,16 +299,21 @@ export class SpaceTravelController {
     this.targetX = Math.max(-3.4, Math.min(3.4, x));
   }
 
+  private asteroidMat: THREE.MeshStandardMaterial | null = null;
+
   private spawnAsteroidRow(): void {
     if (!this.root) return;
     this.stepCount += 1;
-    const rockMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      emissive: 0x451a03,
-      emissiveIntensity: 0.22,
-      roughness: 0.88,
-      metalness: 0.15
-    });
+    if (!this.asteroidMat) {
+      this.asteroidMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        emissive: 0x451a03,
+        emissiveIntensity: 0.22,
+        roughness: 0.88,
+        metalness: 0.15
+      });
+    }
+    const rockMat = this.asteroidMat;
 
     // Guarantee at least one clear 2.0m wide lane
     const safeLaneX = (Math.random() - 0.5) * 5.2;
@@ -384,7 +392,7 @@ export class SpaceTravelController {
 
     const prevX = this.shipX;
     this.shipX += (this.targetX - this.shipX) * Math.min(1, dt * 13);
-    const bank = Math.max(-0.55, Math.min(0.55, -(this.shipX - prevX) * 2.2));
+    const bank = Math.max(-0.55, Math.min(0.55, -((this.shipX - prevX) / Math.max(dt, 0.008)) * 0.036));
     this.shipGroup.position.x = this.shipX;
     this.shipGroup.rotation.z += (bank - this.shipGroup.rotation.z) * Math.min(1, dt * 12);
 

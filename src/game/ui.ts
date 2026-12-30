@@ -1104,7 +1104,7 @@ export class GameUi {
       this.globeView.resetZoomInstant();
       const inspected = this.getInspectedSkin(owned, equipped);
       this.updateShopShowcaseMeta(inspected, owned, equipped, coins);
-      this.skinShowcase.open(inspected);
+      this.skinShowcase.open(inspected, equipped);
       this.lastShopSig = '';
       this.renderShopSkins(owned, equipped, coins);
       if (!this.skinPortraitCache) {
@@ -1509,6 +1509,7 @@ export class GameUi {
     this.stageEl.classList.toggle('in-comic', snapshot.introComicActive);
     this.stageEl.classList.toggle('in-landing', inLanding);
     this.stageEl.classList.toggle('in-cinematic', inCinematic);
+    this.stageEl.classList.toggle('in-boss', snapshot.status === 'boss');
     this.stageEl.classList.toggle('in-boss-intro', snapshot.bossIntroActive);
     this.stageEl.classList.toggle('in-siege', inSiege);
     this.stageEl.classList.toggle('in-defense', inDefense);

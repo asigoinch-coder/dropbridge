@@ -713,12 +713,15 @@ export class BossEncounterController {
 
     if (isIntro) {
       this.updateShieldOrbit(dt, animClock);
-      this.updateBrawlerArms(dt, true);
+      this.updateBrawlerArms(dt, true, animClock);
       if (this.emitterOrb) {
         this.emitterOrb.scale.setScalar(1 + Math.sin(animClock * 10) * 0.28);
       }
       return;
     }
+
+    this.updateOrbs(dt, playerZ);
+    this.updateMortars(dt);
 
     if (this.staggerTimer > 0) {
       this.staggerTimer -= dt;
@@ -758,7 +761,7 @@ export class BossEncounterController {
         this.spawnOrbFan(playerX, playerZ, 1);
       }
     } else if (this.archetype === 'brawler') {
-      this.updateBrawlerArms(dt, false);
+      this.updateBrawlerArms(dt, false, animClock);
       const aliveArms = this.arms.filter((a) => a.alive);
       if (this.torsoArmorRing) {
         this.torsoArmorRing.visible = aliveArms.length > 0;
@@ -807,11 +810,10 @@ export class BossEncounterController {
       }
     }
 
-    this.updateOrbs(dt, playerZ);
-    this.updateMortars(dt);
+    // Note: updateOrbs/updateMortars moved above stagger return so projectiles don't freeze mid-air.
   }
 
-  private updateBrawlerArms(dt: number, isIntro: boolean): void {
+  private updateBrawlerArms(dt: number, isIntro: boolean, animClock: number): void {
     for (const arm of this.arms) {
       if (!arm.alive) continue;
       const ratio = Math.max(0, arm.hp / Math.max(1, arm.maxHp));
@@ -827,7 +829,7 @@ export class BossEncounterController {
 
       if (isIntro || arm.state === 'idle') {
         arm.worldX = this.bossX + arm.baseOffsetX;
-        arm.punchZ = this.bossZ + 1.0 + Math.sin(performance.now() * 0.006 + arm.side) * 0.25;
+        arm.punchZ = this.bossZ + 1.0 + Math.sin(animClock * 6 + arm.side) * 0.25;
         arm.group.position.set(arm.worldX, 0, arm.punchZ);
         (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = 0;
         continue;
@@ -896,7 +898,6 @@ export class BossEncounterController {
   private updateSweeperLaser(dt: number, playerZ: number, animClock: number): void {
     if (!this.laserBeam || !this.laserWarn || !this.emitterOrb) return;
     const muzzleZ = this.bossZ + 0.4;
-    const muzzleY = 4.2;
 
     if (this.sweepState === 'idle') {
       this.laserBeam.visible = false;
@@ -921,7 +922,13 @@ export class BossEncounterController {
       this.emitterOrb.scale.setScalar(0.9 + (1 - Math.max(0, this.sweepTimer) / 0.95) * 0.55);
       this.laserBeam.visible = false;
       this.laserWarn.visible = true;
-      this.laserWarn.position.set(this.sweepStartX, 0.1, (this.bossZ + playerZ + 4) * 0.5);
+      const warnTargetZ = playerZ + 3.5;
+      const warnMidX = (this.bossX + this.sweepStartX) * 0.5;
+      const warnMidZ = (muzzleZ + warnTargetZ) * 0.5;
+      const warnLen = Math.hypot(this.sweepStartX - this.bossX, warnTargetZ - muzzleZ);
+      this.laserWarn.position.set(warnMidX, 0.1, warnMidZ);
+      this.laserWarn.rotation.y = Math.atan2(this.sweepStartX - this.bossX, warnTargetZ - muzzleZ);
+      this.laserWarn.scale.set(1, 1, warnLen / 24);
       (this.laserWarn.material as THREE.MeshBasicMaterial).opacity =
         0.35 + Math.abs(Math.sin(animClock * 24)) * 0.55;
       if (this.sweepTimer <= 0) {
@@ -941,10 +948,14 @@ export class BossEncounterController {
     this.laserWarn.visible = false;
     this.laserBeam.visible = true;
     const targetZ = playerZ + 3.5;
+    const beamMuzzleY = 4.4 * this.baseScale;
+    const beamMuzzleZ = this.bossZ + 0.3;
     const midX = (this.bossX + this.sweepCurrentX) * 0.5;
-    const midY = (muzzleY + 0.95) * 0.5;
-    const midZ = (muzzleZ + targetZ) * 0.5;
+    const midY = (beamMuzzleY + 0.95) * 0.5;
+    const midZ = (beamMuzzleZ + targetZ) * 0.5;
+    const beamDist = Math.hypot(this.sweepCurrentX - this.bossX, 0.95 - beamMuzzleY, targetZ - beamMuzzleZ);
     this.laserBeam.position.set(midX, midY, midZ);
+    this.laserBeam.scale.set(1, beamDist / 25, 1);
     this.laserBeam.lookAt(this.sweepCurrentX, 0.95, targetZ);
     this.laserBeam.rotateX(Math.PI / 2);
 
@@ -1034,8 +1045,8 @@ export class BossEncounterController {
     bz: number,
     damage: number,
     hitIds: Set<number>
-  ): boolean {
-    if (!this.rig || this.hp <= 0) return false;
+  ): 'miss' | 'hit' | 'absorb' {
+    if (!this.rig || this.hp <= 0) return 'miss';
 
     // 1. Shielder orbiting holographic barriers intercept bullets first
     if (this.archetype === 'shielder') {
@@ -1056,7 +1067,7 @@ export class BossEncounterController {
             this.callbacks.onToast('💥 ¡ESCUDO DESTRUIDO!');
             this.sound.playBarrelBreak();
           }
-          return true;
+          return 'absorb';
         }
       }
     }
@@ -1086,7 +1097,7 @@ export class BossEncounterController {
               this.callbacks.onToast('💥 ¡BRAZO DESTRUIDO!');
             }
           }
-          return true;
+          return 'hit';
         }
       }
 
@@ -1099,7 +1110,7 @@ export class BossEncounterController {
             this.deflectHintShown = true;
             this.callbacks.onToast('🛡️ ¡ROMPE LOS BRAZOS PRIMERO!');
           }
-          return true;
+          return 'absorb';
         }
       }
     }
@@ -1138,17 +1149,18 @@ export class BossEncounterController {
         if (this.isPlanetFinal) {
           this.callbacks.onBossDefeated();
         } else {
+          this.clearHazards();
           const deadBoss = this.rig;
           this.rig = null;
           this.vfx.spawnBurst(this.bossX, 1.8, this.bossZ, 0xfacc15, 28);
-          this.vfx.spawnTumble(deadBoss.root, 1.45);
+          this.vfx.spawnTumble(deadBoss.root, this.baseScale);
           this.callbacks.onBossDefeated();
         }
       }
-      return true;
+      return 'hit';
     }
 
-    return false;
+    return 'miss';
   }
 
   public computeAutoplayTargetX(playerX: number, playerZ: number): number {
@@ -1251,7 +1263,7 @@ export class BossEncounterController {
     walk(root);
   }
 
-  public beginDeathSequence(): void {
+  public clearHazards(): void {
     const wg = this.worldGroup;
     if (wg) {
       for (const orb of this.orbs) {
@@ -1280,6 +1292,10 @@ export class BossEncounterController {
     this.sweepState = 'idle';
     if (this.laserBeam) this.laserBeam.visible = false;
     if (this.laserWarn) this.laserWarn.visible = false;
+  }
+
+  public beginDeathSequence(): void {
+    this.clearHazards();
     if (this.rig) {
       this.rig.root.rotation.set(0, Math.PI, 0);
       this.rig.root.position.set(this.bossX, 0, this.bossZ);

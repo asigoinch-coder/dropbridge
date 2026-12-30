@@ -6,6 +6,7 @@ import {
   getBiomeBarrelTextures,
   getBiomeCourtyardTextures,
   getBiomeFloorTextures,
+  getBiomeIblTexture,
   getBiomeRoadTextures,
   getBiomeSkyTexture,
   getBunkerConcreteTextures,
@@ -202,7 +203,8 @@ export function createContactShadow(radius: number): THREE.Mesh {
   const mesh = new THREE.Mesh(SHARED_SHADOW_GEO, sharedShadowMat);
   mesh.scale.set(radius, radius, 1);
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = 0.018;
+  mesh.position.y = 0.022;
+  mesh.renderOrder = 2;
   return mesh;
 }
 
@@ -224,25 +226,27 @@ export function createEnvironment(
   const sunsetTex = getSunsetEnvTexture();
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envRtCache = new Map<PlanetId, THREE.WebGLRenderTarget>();
-  const getOrBuildEnvRt = (planetId: PlanetId, skyTex: THREE.CanvasTexture): THREE.WebGLRenderTarget => {
+  const getOrBuildEnvRt = (planetId: PlanetId): THREE.WebGLRenderTarget => {
     let rt = envRtCache.get(planetId);
     if (!rt) {
-      rt = pmrem.fromEquirectangular(skyTex);
+      rt = pmrem.fromEquirectangular(getBiomeIblTexture(planetId));
       envRtCache.set(planetId, rt);
     }
     return rt;
   };
-  scene.environment = getOrBuildEnvRt('valkar', sunsetTex).texture;
-  scene.environmentIntensity = 1.02;
+  scene.environment = getOrBuildEnvRt('valkar').texture;
+  scene.environmentIntensity = 1.05;
 
-  // Atmospheric 3D sky dome
+  // Atmospheric 3D sky dome (fog: false so full procedural skies render cleanly behind horizon)
   const skyMat = new THREE.MeshBasicMaterial({
     map: sunsetTex,
     side: THREE.BackSide,
-    depthWrite: false
+    depthWrite: false,
+    fog: false
   });
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(130, 32, 20), skyMat);
   skyDome.position.set(0, -10, -35);
+  skyDome.renderOrder = -100;
   group.add(skyDome);
 
   const hemi = new THREE.HemisphereLight(0xdbeafe, 0xc99663, 0.82);
@@ -310,7 +314,9 @@ export function createEnvironment(
     multisample: 0
   });
   roadReflector.rotation.x = -Math.PI / 2;
-  roadReflector.position.set(0, -0.025, -58);
+  roadReflector.position.set(0, -0.05, -58);
+  roadReflector.renderOrder = -2;
+  (roadReflector.material as THREE.Material).depthWrite = false;
   roadReflector.visible = false;
   runnerGroup.add(roadReflector);
 
@@ -318,7 +324,7 @@ export function createEnvironment(
   const horizonRig = createBiomeHorizonRig();
   runnerGroup.add(horizonRig.group);
 
-  // Highway deck (made semi-transparent only on icy Kryos-9 and obsidian Nexo Zero for planar reflection)
+  // Highway deck (positive polygonOffset pushes road behind lane lines, shadows & trap decals)
   const asphaltTex = getAsphaltTextures();
   const roadMat = new THREE.MeshStandardMaterial({
     map: asphaltTex.map,
@@ -330,12 +336,13 @@ export function createEnvironment(
     opacity: 1.0,
     depthWrite: true,
     polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2
   });
   const road = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, roadLength), roadMat);
   road.rotation.x = -Math.PI / 2;
   road.position.set(0, 0, -58);
+  road.renderOrder = -1;
   road.receiveShadow = true;
   runnerGroup.add(road);
 
@@ -384,12 +391,18 @@ export function createEnvironment(
     runnerGroup.add(curb, wall);
   }
 
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const lineMat = new THREE.MeshBasicMaterial({
+    color: 0xf8fafc,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false
+  });
   const sideLineGeo = new THREE.PlaneGeometry(0.18, roadLength);
   for (const x of [-4.55, 4.55]) {
     const line = new THREE.Mesh(sideLineGeo, lineMat);
     line.rotation.x = -Math.PI / 2;
-    line.position.set(x, 0.012, -58);
+    line.position.set(x, 0.024, -58);
+    line.renderOrder = 2;
     runnerGroup.add(line);
   }
 
@@ -481,7 +494,8 @@ export function createEnvironment(
 
     const dash = new THREE.Mesh(dashGeo, lineMat);
     dash.rotation.x = -Math.PI / 2;
-    dash.position.set(0, 0.014, 0);
+    dash.position.set(0, 0.028, 0);
+    dash.renderOrder = 2;
     roadSlice.add(dash);
 
     for (const x of [-5.22, 5.22]) {
@@ -763,17 +777,17 @@ export function createEnvironment(
   compoundApron.receiveShadow = true;
   siegeGroup.add(compoundApron);
 
-  // Armored concrete courtyard assault deck leading straight into the fortress gate
-  const courtyardDeck = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 36), courtyardMat);
+  // Armored concrete courtyard assault deck leading cleanly up to the fortress gate (z = -17.5)
+  const courtyardDeck = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 31), courtyardMat);
   courtyardDeck.rotation.x = -Math.PI / 2;
-  courtyardDeck.position.set(0, 0.0, -4.5);
+  courtyardDeck.position.set(0, 0.0, -2.0);
   courtyardDeck.receiveShadow = true;
   siegeGroup.add(courtyardDeck);
 
-  // Inner base apron behind the fortress wall (-18 to -55)
+  // Inner base apron behind the fortress wall (-17.5 to -59.5, flush with courtyardDeck)
   const innerBaseDeck = new THREE.Mesh(new THREE.PlaneGeometry(54, 42), basePlateMat);
   innerBaseDeck.rotation.x = -Math.PI / 2;
-  innerBaseDeck.position.set(0, 0.01, -38);
+  innerBaseDeck.position.set(0, 0.0, -38.5);
   innerBaseDeck.receiveShadow = true;
   siegeGroup.add(innerBaseDeck);
 
@@ -1015,8 +1029,8 @@ export function createEnvironment(
       skyMat.map = skyTex;
       skyMat.needsUpdate = true;
     }
-    scene.environment = getOrBuildEnvRt(planetId, skyTex).texture;
-    scene.environmentIntensity = planetId === 'kryos' ? 0.82 : planetId === 'nexo' ? 0.9 : 0.86;
+    scene.environment = getOrBuildEnvRt(planetId).texture;
+    scene.environmentIntensity = planetId === 'kryos' ? 1.0 : planetId === 'nexo' ? 1.12 : 1.05;
 
     const roadTex = getBiomeRoadTextures(planetId);
     activeRoadTex = roadTex;
@@ -1039,15 +1053,15 @@ export function createEnvironment(
       sandMat.emissiveIntensity = 0.65;
       sandMat.roughness = 0.72;
       sandMat.metalness = 0.14;
-      roadMat.emissive.setHex(0x2b150e);
-      roadMat.emissiveIntensity = 0.18;
-      roadMat.roughness = 0.64;
-      roadMat.metalness = 0.24;
+      roadMat.emissive.setHex(0x000000);
+      roadMat.emissiveIntensity = 0;
+      roadMat.roughness = 0.72;
+      roadMat.metalness = 0.22;
       roadMat.transparent = false;
       roadMat.opacity = 1.0;
-      roadCurbMat.color.setHex(0x2e2321);
-      roadWallMat.color.setHex(0x1c1413);
-      roadGuardrailMat.color.setHex(0x453430);
+      roadCurbMat.color.setHex(0x3e3230);
+      roadWallMat.color.setHex(0x281e1c);
+      roadGuardrailMat.color.setHex(0x5c4944);
       roadRailTrimMat.color.setHex(0xf97316);
       lineMat.color.setHex(0xfdba74);
       pylonAccentMat.color.setHex(0xfb923c);
@@ -1055,9 +1069,9 @@ export function createEnvironment(
       particleMat.color.setHex(0xfb923c);
       particleMat.size = 0.26;
       particleMat.opacity = 0.88;
-      basePlateMat.color.setHex(0x1d1413);
-      bunkerWallMat.color.setHex(0x38231e);
-      cityTowerMat.color.setHex(0x231614);
+      basePlateMat.color.setHex(0x291e1c);
+      bunkerWallMat.color.setHex(0x4f352e);
+      cityTowerMat.color.setHex(0x33211e);
       cityTowerMat.emissive.setHex(0xf97316);
       cityWindowMat.color.setHex(0xf97316);
       crimsonWindowMat.color.setHex(0xfbbf24);
@@ -1069,11 +1083,11 @@ export function createEnvironment(
       sandMat.metalness = 0.08;
       roadMat.emissive.setHex(0x000000);
       roadMat.emissiveIntensity = 0;
-      roadMat.roughness = 0.3;
-      roadMat.metalness = 0.32;
+      roadMat.roughness = 0.28;
+      roadMat.metalness = 0.28;
       roadMat.transparent = true;
-      roadMat.opacity = 0.86;
-      reflectorColor?.setHex(0x5289b5);
+      roadMat.opacity = 0.88;
+      reflectorColor?.setHex(0x3f739c);
       roadCurbMat.color.setHex(0xbfe2fa);
       roadWallMat.color.setHex(0x334e68);
       roadGuardrailMat.color.setHex(0x7dd3fc);
@@ -1084,9 +1098,9 @@ export function createEnvironment(
       particleMat.color.setHex(0xf0f9ff);
       particleMat.size = 0.24;
       particleMat.opacity = 0.84;
-      basePlateMat.color.setHex(0x1e2c3d);
-      bunkerWallMat.color.setHex(0x3b5169);
-      cityTowerMat.color.setHex(0x1c3148);
+      basePlateMat.color.setHex(0x24364a);
+      bunkerWallMat.color.setHex(0x425c78);
+      cityTowerMat.color.setHex(0x233b56);
       cityTowerMat.emissive.setHex(0x7dd3fc);
       cityWindowMat.color.setHex(0x7dd3fc);
       crimsonWindowMat.color.setHex(0x38bdf8);
@@ -1096,16 +1110,16 @@ export function createEnvironment(
       sandMat.emissiveIntensity = 0.32;
       sandMat.roughness = 0.36;
       sandMat.metalness = 0.55;
-      roadMat.emissive.setHex(0x6366f1);
-      roadMat.emissiveIntensity = 0.36;
+      roadMat.emissive.setHex(0xffffff);
+      roadMat.emissiveIntensity = 0.42;
       roadMat.roughness = 0.22;
-      roadMat.metalness = 0.52;
+      roadMat.metalness = 0.45;
       roadMat.transparent = true;
-      roadMat.opacity = 0.84;
-      reflectorColor?.setHex(0x5c4780);
-      roadCurbMat.color.setHex(0x1e1b4b);
-      roadWallMat.color.setHex(0x0f1026);
-      roadGuardrailMat.color.setHex(0x312e81);
+      roadMat.opacity = 0.86;
+      reflectorColor?.setHex(0x524075);
+      roadCurbMat.color.setHex(0x2e2a6e);
+      roadWallMat.color.setHex(0x1b1e3d);
+      roadGuardrailMat.color.setHex(0x4338ca);
       roadRailTrimMat.color.setHex(0x22d3ee);
       lineMat.color.setHex(0x67e8f9);
       pylonAccentMat.color.setHex(0xe879f9);
@@ -1113,9 +1127,9 @@ export function createEnvironment(
       particleMat.color.setHex(0xc084fc);
       particleMat.size = 0.22;
       particleMat.opacity = 0.78;
-      basePlateMat.color.setHex(0x0d1024);
-      bunkerWallMat.color.setHex(0x231f47);
-      cityTowerMat.color.setHex(0x141830);
+      basePlateMat.color.setHex(0x1a2042);
+      bunkerWallMat.color.setHex(0x333064);
+      cityTowerMat.color.setHex(0x21274d);
       cityTowerMat.emissive.setHex(0xc084fc);
       cityWindowMat.color.setHex(0xc084fc);
       crimsonWindowMat.color.setHex(0x22d3ee);
@@ -1163,27 +1177,40 @@ export function createEnvironment(
 
     if (isSpace) {
       scene.background = new THREE.Color(0x030712);
-      scene.fog = new THREE.Fog(0x030712, 48, 130);
+      scene.fog = null;
       hemi.color.setHex(0x93c5fd);
       hemi.groundColor.setHex(0x0f172a);
-      hemi.intensity = 0.72;
+      hemi.intensity = 0.78;
       sun.color.setHex(0xf8fafc);
-      sun.intensity = 2.05;
+      sun.intensity = 2.1;
       rimLight.color.setHex(0x60a5fa);
-      rimLight.intensity = 1.0;
+      rimLight.intensity = 1.05;
       return;
     }
 
+    // Always set biome-matched key/hemi/rim colors before mode branching so no stale space lights leak
     if (planetId === 'kryos') {
+      hemi.color.setHex(0xe0f2fe);
+      hemi.groundColor.setHex(0x64748b);
+      sun.color.setHex(0xf0f9ff);
       rimLight.color.setHex(0x38bdf8);
-      rimLight.intensity = 1.15;
+      rimLight.intensity = 1.1;
     } else if (planetId === 'pyros') {
+      hemi.color.setHex(0xffe4cc);
+      hemi.groundColor.setHex(0x785040);
+      sun.color.setHex(0xfff3e0);
       rimLight.color.setHex(0xf97316);
-      rimLight.intensity = 1.25;
+      rimLight.intensity = 1.2;
     } else if (planetId === 'nexo') {
+      hemi.color.setHex(0xe0e7ff);
+      hemi.groundColor.setHex(0x4338ca);
+      sun.color.setHex(0xf8fafc);
       rimLight.color.setHex(0xc084fc);
       rimLight.intensity = 1.25;
     } else {
+      hemi.color.setHex(0xdbeafe);
+      hemi.groundColor.setHex(0xc99663);
+      sun.color.setHex(0xfff0d4);
       rimLight.color.setHex(0xfde68a);
       rimLight.intensity = 0.85;
     }
@@ -1192,31 +1219,19 @@ export function createEnvironment(
       scene.background = new THREE.Color(fogCol);
       scene.fog =
         planetId === 'kryos'
-          ? new THREE.Fog(0xb8dcf5, 58, 128)
-          : new THREE.Fog(fogCol, 44, 98);
+          ? new THREE.Fog(0xb8dcf5, 62, 136)
+          : new THREE.Fog(fogCol, 48, 108);
       if (planetId === 'kryos') {
-        hemi.color.setHex(0xe0f2fe);
-        hemi.groundColor.setHex(0x38bdf8);
-        hemi.intensity = 0.72;
-        sun.color.setHex(0xf0f9ff);
-        sun.intensity = 1.65;
+        hemi.intensity = 0.88;
+        sun.intensity = 2.1;
       } else if (planetId === 'pyros') {
-        hemi.color.setHex(0xfdba74);
-        hemi.groundColor.setHex(0x7c2d12);
-        hemi.intensity = 0.78;
-        sun.color.setHex(0xffedd5);
-        sun.intensity = 2.15;
+        hemi.intensity = 0.88;
+        sun.intensity = 2.3;
       } else if (planetId === 'nexo') {
-        hemi.color.setHex(0xc4b5fd);
-        hemi.groundColor.setHex(0x312e81);
-        hemi.intensity = 0.96;
-        sun.color.setHex(0xe0f2fe);
-        sun.intensity = 2.15;
+        hemi.intensity = 1.02;
+        sun.intensity = 2.3;
       } else {
-        hemi.color.setHex(0xdbeafe);
-        hemi.groundColor.setHex(0xc99663);
         hemi.intensity = 0.82;
-        sun.color.setHex(0xfff0d4);
         sun.intensity = 2.2;
       }
       roadMat.color.setHex(0xffffff);
@@ -1225,29 +1240,39 @@ export function createEnvironment(
       return;
     }
 
-    if (activeMode === 'defense' || activeMode === 'td') {
-      const baseHue = new THREE.Color(fogCol);
-      const defenseSky = new THREE.Color(0x16243b).lerp(baseHue, 0.25);
-      scene.background = defenseSky;
-      scene.fog = new THREE.Fog(defenseSky.getHex(), 34, 92);
-      hemi.intensity = 0.74;
-      sun.intensity = 1.95;
-      skyMat.color.copy(defenseSky);
-      sandMat.color.setHex(0xb8c2d0);
-      roadMat.color.setHex(0xd4dce6);
+    if (activeMode === 'td') {
+      scene.background = new THREE.Color(fogCol);
+      scene.fog = new THREE.Fog(fogCol, 68, 170);
+      hemi.intensity = 0.96;
+      sun.intensity = 2.25;
+      skyMat.color.setHex(0xffffff);
+      sandMat.color.setHex(0xffffff);
       return;
     }
 
-    // Distinct dramatic backdrop atmosphere during Military Base / City Siege combat
+    if (activeMode === 'defense') {
+      const baseHue = new THREE.Color(fogCol);
+      const defenseSky = new THREE.Color(0x16243b).lerp(baseHue, 0.25);
+      scene.background = defenseSky;
+      scene.fog = new THREE.Fog(defenseSky.getHex(), 44, 112);
+      hemi.intensity = 0.85;
+      sun.intensity = 2.1;
+      skyMat.color.copy(defenseSky);
+      sandMat.color.setHex(0xcbd5e1);
+      roadMat.color.setHex(0xe2e8f0);
+      return;
+    }
+
+    // Distinct dramatic backdrop atmosphere during Military Base / City Siege & Final Boss
     const baseHue = new THREE.Color(fogCol);
     const siegeSky = activeIsCitadel
-      ? new THREE.Color(0x28101c).lerp(baseHue, 0.16)
-      : new THREE.Color(0x1b2434).lerp(baseHue, 0.2);
+      ? new THREE.Color(0x2d1624).lerp(baseHue, 0.24)
+      : new THREE.Color(0x1f2a3d).lerp(baseHue, 0.26);
 
     scene.background = siegeSky;
-    scene.fog = new THREE.Fog(siegeSky.getHex(), 26, 74);
-    hemi.intensity = activeIsCitadel ? 0.56 : 0.65;
-    sun.intensity = activeIsCitadel ? 1.75 : 1.9;
+    scene.fog = new THREE.Fog(siegeSky.getHex(), 44, 114);
+    hemi.intensity = activeIsCitadel ? 0.8 : 0.84;
+    sun.intensity = activeIsCitadel ? 2.15 : 2.2;
     skyMat.color.copy(siegeSky);
     courtyardMat.color.setHex(0xffffff);
   };
@@ -1263,6 +1288,7 @@ export function createEnvironment(
       activeMode = mode;
       activeIsCitadel = isCitadel;
       sand.visible = mode !== 'space' && mode !== 'td';
+      sand.position.y = mode === 'landing' ? 0 : -1.6;
       runnerGroup.visible = mode === 'runner' || mode === 'defense';
       syncReflectorVisibility();
       horizonRig.group.visible = mode === 'runner' || mode === 'defense' || mode === 'landing';
@@ -1618,19 +1644,19 @@ export function createBarrelMesh(
 
   const capMat =
     planetId === 'kryos'
-      ? new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.32, metalness: 0.45 })
+      ? new THREE.MeshStandardMaterial({ color: 0x334e68, roughness: 0.36, metalness: 0.52 })
       : planetId === 'pyros'
-        ? new THREE.MeshStandardMaterial({ color: 0x1c1412, roughness: 0.55, metalness: 0.7 })
+        ? new THREE.MeshStandardMaterial({ color: 0x5c4b47, roughness: 0.5, metalness: 0.62 })
         : planetId === 'nexo'
-          ? new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.3, metalness: 0.75 })
+          ? new THREE.MeshStandardMaterial({ color: 0x5b6999, roughness: 0.32, metalness: 0.7 })
           : MAT.drumCap;
   const hoopMat =
     planetId === 'kryos'
       ? new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.25, metalness: 0.65 })
       : planetId === 'pyros'
-        ? new THREE.MeshStandardMaterial({ color: 0x292220, roughness: 0.48, metalness: 0.72 })
+        ? new THREE.MeshStandardMaterial({ color: 0x8c7770, roughness: 0.44, metalness: 0.66 })
         : planetId === 'nexo'
-          ? new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.28, metalness: 0.8 })
+          ? new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.78 })
           : MAT.hoopMetal;
 
   const segs = planetId === 'nexo' ? 8 : 22;
@@ -1698,11 +1724,13 @@ export function createBarrelMesh(
     map: labelTex,
     transparent: true,
     depthTest: false,
+    depthWrite: false,
     opacity: 1
   });
   const labelSprite = new THREE.Sprite(labelMat);
   labelSprite.position.set(0, 0.95, 0.98);
   labelSprite.scale.set(1.9, 1.08, 1);
+  labelSprite.renderOrder = 40;
   group.add(labelSprite);
 
   const preview = createRewardPreviewMesh(reward, guns);
@@ -2515,6 +2543,9 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
 
     return {
       group,
+      setPhase(offsetX: number) {
+        bladePivot.position.x = offsetX;
+      },
       update(dt: number) {
         bladePivot.rotation.z -= dt * 11.5;
       }
@@ -2535,13 +2566,14 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
     const pad = new THREE.Mesh(
       new THREE.CylinderGeometry(width * 0.48, width * 0.52, 0.07, 16),
       new THREE.MeshBasicMaterial({
-        color: 0x7dd3fc,
+        color: 0x0284c7,
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.45,
         depthWrite: false
       })
     );
     pad.position.y = 0.04;
+    pad.renderOrder = 2;
     group.add(pad);
 
     const frostRing = new THREE.Mesh(
@@ -2549,13 +2581,14 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
       new THREE.MeshBasicMaterial({
         color: 0xe0f2fe,
         transparent: true,
-        opacity: 0.68,
+        opacity: 0.82,
         side: THREE.DoubleSide,
         depthWrite: false
       })
     );
     frostRing.rotation.x = -Math.PI / 2;
-    frostRing.position.y = 0.06;
+    frostRing.position.y = 0.082;
+    frostRing.renderOrder = 3;
     group.add(frostRing);
 
     const spikeOffsets: Array<[number, number, number, number]> = [
@@ -2658,9 +2691,9 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
 
   if (kind === 'plasmaArc') {
     const emitterMat = new THREE.MeshStandardMaterial({
-      color: 0x1e1b4b,
+      color: 0x475569,
       roughness: 0.35,
-      metalness: 0.75
+      metalness: 0.72
     });
     const capMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
     for (const sx of [-1, 1]) {
@@ -2747,7 +2780,8 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
       })
     );
     crackDecal.rotation.x = -Math.PI / 2;
-    crackDecal.position.y = 0.016;
+    crackDecal.position.y = 0.018;
+    crackDecal.renderOrder = 2;
     group.add(crackDecal);
 
     // 2. Jagged deep sunken crater rim shadow & glowing molten undercut
@@ -2756,7 +2790,8 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
       new THREE.MeshBasicMaterial({ color: 0x0b0909 })
     );
     outerRimMesh.rotation.x = -Math.PI / 2;
-    outerRimMesh.position.y = 0.021;
+    outerRimMesh.position.y = 0.03;
+    outerRimMesh.renderOrder = 3;
     group.add(outerRimMesh);
 
     const undercutMat = new THREE.MeshBasicMaterial({ color: 0xea580c });
@@ -2765,7 +2800,8 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
       undercutMat
     );
     undercutMesh.rotation.x = -Math.PI / 2;
-    undercutMesh.position.y = 0.026;
+    undercutMesh.position.y = 0.042;
+    undercutMesh.renderOrder = 4;
     group.add(undercutMesh);
 
     // 3. Irregular jagged molten lava surface with clean normalized UVs
@@ -2780,7 +2816,8 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
     uvAttr.needsUpdate = true;
     const lavaPool = new THREE.Mesh(lavaGeo, new THREE.MeshBasicMaterial({ map: lavaTex }));
     lavaPool.rotation.x = -Math.PI / 2;
-    lavaPool.position.y = 0.032;
+    lavaPool.position.y = 0.054;
+    lavaPool.renderOrder = 5;
     group.add(lavaPool);
 
     // 4. Tilted broken asphalt slabs, rubble & exposed steel rebar along the jagged perimeter

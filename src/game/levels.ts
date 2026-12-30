@@ -303,7 +303,7 @@ export function getZoneRunnerLevel(
           : { op: 'add', value: 4 + Math.min(6, Math.floor((globalZoneNumber + zoneLevel) * 0.5)) };
       const useDiv = (zoneLevel >= 3 || globalZoneNumber >= 6) && Math.floor(step / 4) % 2 === 1;
       const negative: GateSpec = useDiv
-        ? { op: 'div', value: 2, shootable: true }
+        ? { op: 'div', value: 2 }
         : {
             op: 'sub',
             value: 5 + Math.min(9, Math.floor((globalZoneNumber + zoneLevel) * 0.7)),

@@ -58,40 +58,40 @@ export const PLANET_ENEMY_PALETTES: Record<
     bossEdgeEmissive: 0x991b1b
   },
   kryos: {
-    main: 0xe0f2fe,
-    eye: 0x00f5ff,
-    eyeEmissive: 0x0284c7,
-    lightgreen: 0x7dd3fc,
-    orange: 0x0284c7,
-    bossMain2: 0x16324f,
-    bossGrey: 0xbae6fd,
-    bossDark: 0x0c243a,
+    main: 0x1e3a5f,
+    eye: 0xff3b3b,
+    eyeEmissive: 0xef4444,
+    lightgreen: 0x38bdf8,
+    orange: 0xf59e0b,
+    bossMain2: 0x172554,
+    bossGrey: 0x475569,
+    bossDark: 0x0f172a,
     bossEdge: 0x38bdf8,
-    bossEdgeEmissive: 0x0369a1
+    bossEdgeEmissive: 0x0284c7
   },
   pyros: {
-    main: 0x291c1a,
-    eye: 0xff5500,
-    eyeEmissive: 0xf97316,
+    main: 0x9a3412,
+    eye: 0xfef08a,
+    eyeEmissive: 0xfacc15,
     lightgreen: 0xfde047,
-    orange: 0xea580c,
-    bossMain2: 0x1c1412,
-    bossGrey: 0x452f2a,
-    bossDark: 0x120b0a,
-    bossEdge: 0xf97316,
-    bossEdgeEmissive: 0xc2410c
+    orange: 0xf97316,
+    bossMain2: 0x573a32,
+    bossGrey: 0x7c655e,
+    bossDark: 0x2c1e1b,
+    bossEdge: 0xfb923c,
+    bossEdgeEmissive: 0xea580c
   },
   nexo: {
-    main: 0x1e1b4b,
+    main: 0x64748b,
     eye: 0xf0abfc,
     eyeEmissive: 0xd946ef,
     lightgreen: 0x22d3ee,
-    orange: 0x7c3aed,
-    bossMain2: 0x0f172a,
-    bossGrey: 0x312e81,
-    bossDark: 0x090b18,
+    orange: 0xa855f7,
+    bossMain2: 0x334155,
+    bossGrey: 0x94a3b8,
+    bossDark: 0x1e293b,
     bossEdge: 0xe879f9,
-    bossEdgeEmissive: 0x9333ea
+    bossEdgeEmissive: 0xa855f7
   }
 };
 

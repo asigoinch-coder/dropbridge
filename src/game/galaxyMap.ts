@@ -899,11 +899,11 @@ export class GalaxyMapView {
       // Middle row: biome subtitle
       ctx.font = '500 9.5px "Inter", system-ui, sans-serif';
       ctx.fillStyle = unlocked ? '#94a3b8' : '#64748b';
-      ctx.fillText(n.planet.subtitle, cardX + 10, cardY + 30.5, cardW - 20);
+      ctx.fillText(n.planet.subtitle, cardX + 10, cardY + (compact ? 24 : 30.5), cardW - 20);
 
       // Bottom row: progress bar + X/12 tabular count
       const barX = cardX + 10;
-      const barY = cardY + 42.5;
+      const barY = compact ? cardY + cardH - 9 : cardY + 42.5;
       const barW = cardW - 48;
       const frac = Math.max(0, Math.min(1, zonesDone / 12));
       ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
