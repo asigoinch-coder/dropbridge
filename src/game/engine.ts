@@ -37,6 +37,7 @@ import {
   getPlanetFinalBossConfig
 } from './bossController';
 import { CapitalTowerDefenseController } from './capitalTd';
+import { createCinematicColorGradingPass, type CinematicGradingRig } from './cinematicFx';
 import { applyMarineSkin, unregisterRigSkinAccessories } from './comicModels';
 import { getZoneRunnerLevel } from './levels';
 import {
@@ -388,6 +389,7 @@ export class LastBridgeEngine {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
   private readonly bloomPass: UnrealBloomPass;
+  private readonly grading: CinematicGradingRig;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly camLookAt = RUNNER_CAM_LOOK.clone();
@@ -616,7 +618,10 @@ export class LastBridgeEngine {
   ) {
     this.canvas = canvas;
     this.onHudUpdate = onHudUpdate;
-    this.onDamageFlash = onDamageFlash;
+    this.onDamageFlash = () => {
+      this.grading?.pulseChroma(0.0045);
+      onDamageFlash();
+    };
 
     this.meta = loadMeta();
     this.campaign = loadCampaign();
@@ -736,7 +741,7 @@ export class LastBridgeEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.98;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.5, 160);
@@ -830,8 +835,10 @@ export class LastBridgeEngine {
     const initH = Math.max(1, canvas.clientHeight || 800);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.4, 0.36, 0.8);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.22, 0.32, 0.92);
     this.composer.addPass(this.bloomPass);
+    this.grading = createCinematicColorGradingPass();
+    this.composer.addPass(this.grading.pass);
     this.composer.addPass(new OutputPass());
 
     this.motoMount = createMotorcycleMesh();
@@ -5969,6 +5976,8 @@ export class LastBridgeEngine {
     if (!this.adminPaused) {
       this.stepSimulation(dt);
     }
+    this.grading.setBiome(this.getCurrentPlanet().id);
+    this.grading.update(dt);
     if (
       veilChanged ||
       this.status === 'intro_comic' ||
@@ -5994,6 +6003,7 @@ export class LastBridgeEngine {
     }
     this.inputCleanup?.();
     this.inputCleanup = null;
+    this.grading.dispose();
     this.composer.dispose();
     this.env.dispose();
     this.renderer.dispose();

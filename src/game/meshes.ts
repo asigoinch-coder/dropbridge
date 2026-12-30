@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { createBiomeHorizonRig } from './cinematicFx';
 import {
   getAsphaltTextures,
   getBiomeBarrelTextures,
@@ -297,16 +299,39 @@ export function createEnvironment(
     runnerGroup.add(strip);
   }
 
-  // Dark weathered tarmac highway deck
+  // Planar real-time highway mirror reflection beneath semi-transparent PBR road deck
   const roadWidth = 10;
   const roadLength = 200;
+  const roadReflector = new Reflector(new THREE.PlaneGeometry(roadWidth, roadLength), {
+    clipBias: 0.003,
+    textureWidth: 512,
+    textureHeight: 512,
+    color: 0xc9a882,
+    multisample: 0
+  });
+  roadReflector.rotation.x = -Math.PI / 2;
+  roadReflector.position.set(0, -0.025, -58);
+  roadReflector.visible = false;
+  runnerGroup.add(roadReflector);
+
+  // Horizon focal centerpiece + volumetric god rays + procedural instanced distant architecture
+  const horizonRig = createBiomeHorizonRig();
+  runnerGroup.add(horizonRig.group);
+
+  // Highway deck (made semi-transparent only on icy Kryos-9 and obsidian Nexo Zero for planar reflection)
   const asphaltTex = getAsphaltTextures();
   const roadMat = new THREE.MeshStandardMaterial({
     map: asphaltTex.map,
     bumpMap: asphaltTex.bumpMap,
     bumpScale: 0.06,
-    roughness: 0.84,
-    metalness: 0.06
+    roughness: 0.86,
+    metalness: 0.06,
+    transparent: false,
+    opacity: 1.0,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
   });
   const road = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, roadLength), roadMat);
   road.rotation.x = -Math.PI / 2;
@@ -965,6 +990,13 @@ export function createEnvironment(
   let activeRoadTex = asphaltTex;
   let ambientClock = 0;
 
+  const biomeHasRoadReflection = (id: PlanetId) => id === 'kryos' || id === 'nexo';
+  const syncReflectorVisibility = () => {
+    const pid = activeBiome?.id ?? 'valkar';
+    roadReflector.visible =
+      (activeMode === 'runner' || activeMode === 'defense') && biomeHasRoadReflection(pid);
+  };
+
   const applyPlanetMaterials = (planetId: PlanetId) => {
     valkarScrollProps.visible = planetId === 'valkar';
     kryosScrollProps.visible = planetId === 'kryos';
@@ -973,6 +1005,10 @@ export function createEnvironment(
     kryosSiegeProps.visible = planetId === 'kryos';
     pyrosSiegeProps.visible = planetId === 'pyros';
     nexoSiegeProps.visible = planetId === 'nexo';
+    horizonRig.setBiome(planetId);
+    const reflectorColor = (roadReflector.material as THREE.ShaderMaterial).uniforms?.color?.value as
+      | THREE.Color
+      | undefined;
 
     const skyTex = getBiomeSkyTexture(planetId);
     if (skyMat.map !== skyTex) {
@@ -980,7 +1016,7 @@ export function createEnvironment(
       skyMat.needsUpdate = true;
     }
     scene.environment = getOrBuildEnvRt(planetId, skyTex).texture;
-    scene.environmentIntensity = planetId === 'nexo' ? 1.15 : 1.02;
+    scene.environmentIntensity = planetId === 'kryos' ? 0.82 : planetId === 'nexo' ? 0.9 : 0.86;
 
     const roadTex = getBiomeRoadTextures(planetId);
     activeRoadTex = roadTex;
@@ -1000,12 +1036,15 @@ export function createEnvironment(
     sandMat.emissiveMap = floorTex.emissiveMap ?? null;
     if (planetId === 'pyros') {
       sandMat.emissive.setHex(0xff6b22);
-      sandMat.emissiveIntensity = 0.92;
+      sandMat.emissiveIntensity = 0.65;
       sandMat.roughness = 0.72;
       sandMat.metalness = 0.14;
-      roadMat.emissive.setHex(0x000000);
-      roadMat.emissiveIntensity = 0;
-      roadMat.roughness = 0.8;
+      roadMat.emissive.setHex(0x2b150e);
+      roadMat.emissiveIntensity = 0.18;
+      roadMat.roughness = 0.64;
+      roadMat.metalness = 0.24;
+      roadMat.transparent = false;
+      roadMat.opacity = 1.0;
       roadCurbMat.color.setHex(0x2e2321);
       roadWallMat.color.setHex(0x1c1413);
       roadGuardrailMat.color.setHex(0x453430);
@@ -1030,7 +1069,11 @@ export function createEnvironment(
       sandMat.metalness = 0.08;
       roadMat.emissive.setHex(0x000000);
       roadMat.emissiveIntensity = 0;
-      roadMat.roughness = 0.52;
+      roadMat.roughness = 0.3;
+      roadMat.metalness = 0.32;
+      roadMat.transparent = true;
+      roadMat.opacity = 0.86;
+      reflectorColor?.setHex(0x5289b5);
       roadCurbMat.color.setHex(0xbfe2fa);
       roadWallMat.color.setHex(0x334e68);
       roadGuardrailMat.color.setHex(0x7dd3fc);
@@ -1050,12 +1093,16 @@ export function createEnvironment(
       floodlightMat.color.setHex(0xe0f2fe);
     } else if (planetId === 'nexo') {
       sandMat.emissive.setHex(0x7c3aed);
-      sandMat.emissiveIntensity = 0.72;
+      sandMat.emissiveIntensity = 0.32;
       sandMat.roughness = 0.36;
       sandMat.metalness = 0.55;
       roadMat.emissive.setHex(0x6366f1);
-      roadMat.emissiveIntensity = 0.85;
-      roadMat.roughness = 0.35;
+      roadMat.emissiveIntensity = 0.36;
+      roadMat.roughness = 0.22;
+      roadMat.metalness = 0.52;
+      roadMat.transparent = true;
+      roadMat.opacity = 0.84;
+      reflectorColor?.setHex(0x5c4780);
       roadCurbMat.color.setHex(0x1e1b4b);
       roadWallMat.color.setHex(0x0f1026);
       roadGuardrailMat.color.setHex(0x312e81);
@@ -1080,7 +1127,10 @@ export function createEnvironment(
       sandMat.metalness = 0.0;
       roadMat.emissive.setHex(0x000000);
       roadMat.emissiveIntensity = 0;
-      roadMat.roughness = 0.84;
+      roadMat.roughness = 0.86;
+      roadMat.metalness = 0.06;
+      roadMat.transparent = false;
+      roadMat.opacity = 1.0;
       roadCurbMat.color.setHex(0x8a919c);
       roadWallMat.color.setHex(0x3f4652);
       roadGuardrailMat.color.setHex(0x64748b);
@@ -1099,6 +1149,7 @@ export function createEnvironment(
       crimsonWindowMat.color.setHex(0xef4444);
       floodlightMat.color.setHex(0xfef08a);
     }
+    syncReflectorVisibility();
     sandMat.needsUpdate = true;
     roadMat.needsUpdate = true;
   };
@@ -1146,9 +1197,9 @@ export function createEnvironment(
       if (planetId === 'kryos') {
         hemi.color.setHex(0xe0f2fe);
         hemi.groundColor.setHex(0x38bdf8);
-        hemi.intensity = 0.82;
+        hemi.intensity = 0.72;
         sun.color.setHex(0xf0f9ff);
-        sun.intensity = 1.85;
+        sun.intensity = 1.65;
       } else if (planetId === 'pyros') {
         hemi.color.setHex(0xfdba74);
         hemi.groundColor.setHex(0x7c2d12);
@@ -1157,10 +1208,10 @@ export function createEnvironment(
         sun.intensity = 2.15;
       } else if (planetId === 'nexo') {
         hemi.color.setHex(0xc4b5fd);
-        hemi.groundColor.setHex(0x1e1b4b);
-        hemi.intensity = 0.85;
+        hemi.groundColor.setHex(0x312e81);
+        hemi.intensity = 0.96;
         sun.color.setHex(0xe0f2fe);
-        sun.intensity = 1.95;
+        sun.intensity = 2.15;
       } else {
         hemi.color.setHex(0xdbeafe);
         hemi.groundColor.setHex(0xc99663);
@@ -1213,6 +1264,8 @@ export function createEnvironment(
       activeIsCitadel = isCitadel;
       sand.visible = mode !== 'space' && mode !== 'td';
       runnerGroup.visible = mode === 'runner' || mode === 'defense';
+      syncReflectorVisibility();
+      horizonRig.group.visible = mode === 'runner' || mode === 'defense' || mode === 'landing';
       siegeGroup.visible = mode === 'siege';
       outpostSkyline.visible = !isCitadel;
       citadelSkyline.visible = isCitadel;
@@ -1240,6 +1293,7 @@ export function createEnvironment(
     },
     updateAmbient(dt: number) {
       ambientClock += dt;
+      horizonRig.update(dt);
       const pid = activeBiome?.id ?? 'valkar';
       const arr = particleGeo.attributes.position.array as Float32Array;
       for (let i = 0; i < particleCount; i++) {
@@ -1271,6 +1325,8 @@ export function createEnvironment(
       particleGeo.attributes.position.needsUpdate = true;
     },
     dispose() {
+      horizonRig.dispose();
+      roadReflector.dispose();
       wallConcreteMap.dispose();
       wallConcreteBump.dispose();
       for (const rt of envRtCache.values()) {
