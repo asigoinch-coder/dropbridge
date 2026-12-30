@@ -1164,6 +1164,7 @@ interface SpiderMats {
   frame: THREE.MeshStandardMaterial;
   eye: THREE.MeshStandardMaterial;
   eyeCore: THREE.MeshBasicMaterial;
+  crest: THREE.MeshStandardMaterial;
 }
 
 const spiderMatsCache = new Map<PlanetId, SpiderMats>();
@@ -1209,7 +1210,14 @@ function getSpiderMats(planetId: PlanetId): SpiderMats {
       emissiveIntensity: 2.0,
       roughness: 0.1
     }),
-    eyeCore: new THREE.MeshBasicMaterial({ color: isValkar ? 0xff7070 : pal.eye })
+    eyeCore: new THREE.MeshBasicMaterial({ color: isValkar ? 0xff7070 : pal.eye }),
+    crest: new THREE.MeshStandardMaterial({
+      color: planetId === 'kryos' ? 0x7dd3fc : pal.eye,
+      emissive: planetId === 'kryos' ? 0x0284c7 : pal.eyeEmissive,
+      emissiveIntensity: planetId === 'kryos' ? 0.85 : 2.0,
+      roughness: 0.15,
+      flatShading: planetId === 'kryos'
+    })
   };
   spiderMatsCache.set(planetId, mats);
   return mats;
@@ -1326,35 +1334,35 @@ export function createComicSpiderDroidRig(planetId: PlanetId): AnimatedRig {
   if (planetId === 'kryos') {
     const crest = new THREE.Mesh(
       geo('sp_crest_kryos', () => new THREE.ConeGeometry(0.14, 0.42, 4)),
-      m.eye
+      m.crest
     );
     crest.position.set(0, 0.56, 0.12);
     chassis.add(crest);
   } else if (planetId === 'pyros') {
     const crest = new THREE.Mesh(
       geo('sp_crest_pyros', () => new THREE.BoxGeometry(0.32, 0.2, 0.22)),
-      m.eye
+      m.crest
     );
     crest.position.set(0, 0.5, 0.16);
     chassis.add(crest);
   } else if (planetId === 'nexo') {
     const crest = new THREE.Mesh(
       geo('sp_crest_nexo', () => new THREE.OctahedronGeometry(0.14, 0)),
-      m.eye
+      m.crest
     );
     crest.position.set(0, 0.58, 0.12);
     chassis.add(crest);
   }
 
-  // 6 Articulated 3-segment mechanical spider legs (tripod gait: L0,R1,L2 vs R0,L1,R2)
+  // 6 Articulated 3-segment mechanical spider legs fanned outward (front -> -Z, mid -> 0, rear -> +Z)
   const legs: SpiderLegPivot[] = [];
   const legDefs: Array<{ side: -1 | 1; z: number; yaw: number; phase: number }> = [
-    { side: -1, z: -0.22, yaw: 0.56, phase: 0 },
-    { side: 1, z: -0.22, yaw: -0.56, phase: Math.PI },
-    { side: -1, z: 0.05, yaw: 0.04, phase: Math.PI },
-    { side: 1, z: 0.05, yaw: -0.04, phase: 0 },
-    { side: -1, z: 0.32, yaw: -0.58, phase: 0 },
-    { side: 1, z: 0.32, yaw: 0.58, phase: Math.PI }
+    { side: -1, z: -0.24, yaw: -0.62, phase: 0 },
+    { side: 1, z: -0.24, yaw: 0.62, phase: Math.PI },
+    { side: -1, z: 0.04, yaw: 0, phase: Math.PI },
+    { side: 1, z: 0.04, yaw: 0, phase: 0 },
+    { side: -1, z: 0.32, yaw: 0.62, phase: 0 },
+    { side: 1, z: 0.32, yaw: -0.62, phase: Math.PI }
   ];
 
   for (const def of legDefs) {
@@ -1436,7 +1444,7 @@ export function createComicSpiderDroidRig(planetId: PlanetId): AnimatedRig {
           const leg = legs[i];
           const p = gaitClock + leg.phase;
           const side = i % 2 === 0 ? -1 : 1;
-          const swing = Math.sin(p) * 0.22;
+          const swing = Math.sin(p) * 0.16;
           const lift = Math.max(0, Math.cos(p)) * 0.24;
           leg.hip.rotation.y = leg.baseYaw + swing * side * 0.65;
           leg.hip.rotation.z = side * (leg.baseHipRoll + lift);
@@ -2017,7 +2025,7 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
   const leftLeg = makeLeg(1);
   const rightLeg = makeLeg(-1);
 
-  // Preserve planet-distinct boss ornaments (ice spires, magma stacks, rotating cyber halo)
+  // Planet-distinct boss ornaments anchored to torso so they move cleanly with walk bob & twist
   let bossHalo: THREE.Mesh | null = null;
   if (planetId === 'kryos') {
     const spireMat = new THREE.MeshStandardMaterial({
@@ -2028,11 +2036,13 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
       flatShading: true
     });
     for (const sx of [-1, 1]) {
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.35, 5), spireMat);
-      spire.userData.disposableBossProp = true;
-      spire.position.set(sx * 1.15, 3.85, 0.15);
+      const spire = new THREE.Mesh(
+        geo('mech_spire_kryos', () => new THREE.ConeGeometry(0.35, 1.35, 5)),
+        spireMat
+      );
+      spire.position.set(sx * 1.15, 1.65, 0.15);
       spire.rotation.z = sx * -0.35;
-      modelWrapper.add(spire);
+      torso.add(spire);
     }
   } else if (planetId === 'pyros') {
     const exhaustMat = new THREE.MeshStandardMaterial({
@@ -2042,23 +2052,26 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
     });
     const coreMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
     for (const sx of [-1, 1]) {
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.05, 8), exhaustMat);
-      stack.userData.disposableBossProp = true;
-      stack.position.set(sx * 1.1, 3.7, 0.35);
+      const stack = new THREE.Mesh(
+        geo('mech_stack_pyros', () => new THREE.CylinderGeometry(0.22, 0.3, 1.05, 8)),
+        exhaustMat
+      );
+      stack.position.set(sx * 1.1, 1.5, 0.35);
       stack.rotation.z = sx * -0.22;
-      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), coreMat);
-      glow.userData.disposableBossProp = true;
-      glow.position.set(sx * 1.22, 4.2, 0.35);
-      modelWrapper.add(stack, glow);
+      const glow = new THREE.Mesh(
+        geo('mech_glow_pyros', () => new THREE.SphereGeometry(0.2, 8, 6)),
+        coreMat
+      );
+      glow.position.set(sx * 1.22, 2.0, 0.35);
+      torso.add(stack, glow);
     }
   } else if (planetId === 'nexo') {
     bossHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(1.75, 0.08, 8, 28),
+      geo('mech_halo_nexo', () => new THREE.TorusGeometry(1.75, 0.08, 8, 28)),
       new THREE.MeshBasicMaterial({ color: 0xe879f9 })
     );
-    bossHalo.userData.disposableBossProp = true;
-    bossHalo.position.set(0, 2.75, 0.55);
-    modelWrapper.add(bossHalo);
+    bossHalo.position.set(0, 0.55, 0.55);
+    torso.add(bossHalo);
   }
 
   let activeMode: 'run' | 'mount' | 'idle' = 'run';
