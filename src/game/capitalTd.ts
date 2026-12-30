@@ -1629,6 +1629,7 @@ export class CapitalTowerDefenseController {
 
       const hpBarGroup = new THREE.Group();
       hpBarGroup.position.set(0, 1.65, 0);
+      hpBarGroup.rotation.order = 'YXZ';
       hpBarGroup.rotation.y = -pad.rotY;
       hpBarGroup.rotation.x = -0.65;
       const hpBg = new THREE.Mesh(
@@ -1711,7 +1712,7 @@ export class CapitalTowerDefenseController {
     } else {
       const pod = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.58, 1.02), headMat);
       const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 1.18, 10), headMat);
-      tube.rotation.x = Math.PI / 4;
+      tube.rotation.x = -Math.PI / 4;
       tube.position.set(0, 0.45, -0.32);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 6, 14), glowMat);
       ring.rotation.x = Math.PI / 4;
@@ -1758,7 +1759,9 @@ export class CapitalTowerDefenseController {
     rig.root.add(shadow);
     if (kind === 'mech') rig.root.scale.setScalar(0.54);
     const [sx, sz] = pts[0];
+    const [nx, nz] = pts[1] ?? [sx, sz + 1];
     rig.root.position.set(sx, 0, sz);
+    rig.root.rotation.y = Math.atan2(-(nx - sx), -(nz - sz));
     rig.setMode('run');
     this.root.add(rig.root);
 
@@ -1904,9 +1907,10 @@ export class CapitalTowerDefenseController {
     const layout = CITY_ENTRANCES[this.entranceIndex];
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const en = this.enemies[i];
-      en.rig.update(dt);
       if (en.slowTimer > 0) en.slowTimer -= dt;
       if (en.hitFlash > 0) en.hitFlash -= dt;
+      const baseScale = en.kind === 'mech' ? 0.54 : 1;
+      en.rig.root.scale.setScalar(en.hitFlash > 0 ? baseScale * 1.09 : baseScale);
 
       let blockingPad: PadSlotState | null = null;
       for (const pad of this.pads) {
@@ -1920,6 +1924,8 @@ export class CapitalTowerDefenseController {
           break;
         }
       }
+      en.rig.setMode(blockingPad ? 'idle' : 'run');
+      en.rig.update(dt * (en.slowTimer > 0 ? 0.52 : 1));
 
       if (blockingPad && blockingPad.built) {
         en.attackTimer -= dt;
@@ -1997,9 +2003,20 @@ export class CapitalTowerDefenseController {
       }
 
       if (bestEnemy && st.head) {
-        st.head.rotation.y = Math.atan2(pad.def.x - bestEnemy.x, pad.def.z - bestEnemy.z);
+        const desiredYaw = Math.atan2(pad.def.x - bestEnemy.x, pad.def.z - bestEnemy.z);
+        const curYaw = st.head.rotation.y;
+        const deltaYaw = Math.atan2(Math.sin(desiredYaw - curYaw), Math.cos(desiredYaw - curYaw));
+        st.head.rotation.y = curYaw + deltaYaw * Math.min(1, dt * 14);
+        st.head.position.z += (0 - st.head.position.z) * Math.min(1, dt * 14);
         if (st.cooldown <= 0) {
+          st.head.position.z = 0.14;
           const lvlScale = 1 + (st.level - 1) * 0.46;
+          this.vfx.spawnMuzzleFlash(
+            pad.def.x - Math.sin(st.head.rotation.y) * 0.65,
+            1.28,
+            pad.def.z - Math.cos(st.head.rotation.y) * 0.65,
+            st.kind === 'gatling' ? 0x38bdf8 : st.kind === 'cryo' ? 0x7dd3fc : 0xf97316
+          );
           if (st.kind === 'gatling') {
             st.cooldown = 0.24 / tdRateMult;
             this.spawnProjectile(
@@ -2106,6 +2123,7 @@ export class CapitalTowerDefenseController {
       this.scoreEarned += en.kind === 'mech' ? 120 : 30;
       this.kills += 1;
       this.vfx.spawnBurst(en.x, 1.0, en.z, applySlow ? 0x7dd3fc : 0xf97316, 9);
+      this.scene.attach(en.rig.root);
       this.vfx.spawnTumble(en.rig.root, en.kind === 'mech' ? 0.56 : 1);
       this.sound.playEnemyPop();
       this.enemies.splice(index, 1);

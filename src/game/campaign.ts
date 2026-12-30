@@ -152,6 +152,11 @@ export function isDistrictUnlocked(
   if (districtIdx <= 0) return true;
   const dist = zone.territories[districtIdx];
   if (!dist) return false;
+  if (zone.level === 5 && districtIdx === zone.territories.length - 1) {
+    return zone.territories
+      .slice(0, -1)
+      .every((t) => isTerritoryConquered(t, conqueredCities));
+  }
   return dist.neighbors.some((nIdx) => {
     const neighbor = zone.territories[nIdx];
     return neighbor ? isTerritoryConquered(neighbor, conqueredCities) : false;

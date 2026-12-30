@@ -379,10 +379,12 @@ export class GameUi {
 
     this.openGalaxyBtn.addEventListener('click', () => {
       this.setShopSheetOpen(false);
-      if (this.lastSnapshot) {
-        this.galaxyTargetPlanetIdx = this.lastSnapshot.planetIndex;
+      if (this.mapLevel !== 'galaxy') {
+        if (this.lastSnapshot) {
+          this.galaxyTargetPlanetIdx = this.lastSnapshot.planetIndex;
+        }
+        this.setMapLevel('galaxy');
       }
-      this.setMapLevel(this.mapLevel === 'galaxy' ? 'globe' : 'galaxy');
     });
     this.backFromGalaxyBtn.addEventListener('click', () => {
       this.setMapLevel('globe');
@@ -881,9 +883,12 @@ export class GameUi {
 
     if (!isDistrictUnlocked(zone, districtIdx, this.lastSnapshot.conqueredCities)) {
       const targetNotice = this.mapLevel === 'zone' ? this.zoneLockNotice : this.mapLockNotice;
+      const isFinalCapitalDist = zone.level === 5 && districtIdx === zone.territories.length - 1;
       this.showLockNotice(
         targetNotice,
-        `🔒 ${dist.name} bloqueado · Conquista las 3 ciudades de un distrito contiguo primero`
+        isFinalCapitalDist
+          ? `🔒 ${dist.name} bloqueado · Conquista los otros ${zone.territories.length - 1} distritos del Bastión Final primero`
+          : `🔒 ${dist.name} bloqueado · Conquista las 3 ciudades de un distrito contiguo primero`
       );
       return;
     }
@@ -1101,7 +1106,9 @@ export class GameUi {
     const coins = this.lastSnapshot?.coins ?? 0;
     if (open) {
       this.shopSheet.classList.remove('closing', 'hidden');
-      this.globeView.resetZoomInstant();
+      if (this.mapLevel === 'globe') {
+        this.globeView.resetZoomInstant();
+      }
       const inspected = this.getInspectedSkin(owned, equipped);
       this.updateShopShowcaseMeta(inspected, owned, equipped, coins);
       this.skinShowcase.open(inspected, equipped);

@@ -102,9 +102,18 @@ const COLOR_GRADING_SHADER = {
   `
 };
 
+const SPACE_GRADING: BiomeGrading = {
+  shadowTint: new THREE.Color(0x050b18),
+  highlightTint: new THREE.Color(0xdbeafe),
+  contrast: 1.07,
+  saturation: 1.12,
+  vignette: 0.22
+};
+
 export interface CinematicGradingRig {
   pass: ShaderPass;
   setBiome: (id: PlanetId) => void;
+  setSpaceMode: (enabled: boolean) => void;
   pulseChroma: (amount: number) => void;
   update: (dt: number) => void;
   dispose: () => void;
@@ -113,24 +122,29 @@ export interface CinematicGradingRig {
 export function createCinematicColorGradingPass(): CinematicGradingRig {
   const pass = new ShaderPass(COLOR_GRADING_SHADER);
   let activeId: PlanetId = 'valkar';
+  let spaceMode = false;
   let chromaBoost = 0;
 
-  const apply = (id: PlanetId) => {
-    const g = BIOME_GRADING[id];
+  const applyGrading = (g: BiomeGrading) => {
     pass.uniforms.uShadowTint.value.copy(g.shadowTint);
     pass.uniforms.uHighlightTint.value.copy(g.highlightTint);
     pass.uniforms.uContrast.value = g.contrast;
     pass.uniforms.uSaturation.value = g.saturation;
     pass.uniforms.uVignette.value = g.vignette;
   };
-  apply('valkar');
+  applyGrading(BIOME_GRADING.valkar);
 
   return {
     pass,
     setBiome(id: PlanetId) {
       if (id === activeId) return;
       activeId = id;
-      apply(id);
+      if (!spaceMode) applyGrading(BIOME_GRADING[id]);
+    },
+    setSpaceMode(enabled: boolean) {
+      if (enabled === spaceMode) return;
+      spaceMode = enabled;
+      applyGrading(enabled ? SPACE_GRADING : BIOME_GRADING[activeId]);
     },
     pulseChroma(amount: number) {
       chromaBoost = Math.min(0.0055, Math.max(chromaBoost, amount));
@@ -534,27 +548,28 @@ export function createBiomeHorizonRig(): BiomeHorizonRig {
   pyrosField.visible = false;
   group.add(pyrosField);
 
-  // Nexo shattered orbital station wreckage & satellites floating around the Singularity
+  // Nexo shattered orbital station wreckage orbiting cleanly around the lateral Singularity in upper sky
   const nexoDebris = buildInstancedField(
-    68,
+    52,
     404,
-    new THREE.BoxGeometry(2.4, 0.75, 5.2),
+    new THREE.BoxGeometry(1.8, 0.55, 3.8),
     new THREE.MeshStandardMaterial({
-      color: 0x1e1b4b,
+      color: 0x312e81,
       emissive: 0x6d28d9,
-      emissiveIntensity: 0.38,
+      emissiveIntensity: 0.42,
       roughness: 0.32,
       metalness: 0.82
     }),
     (_i, r, o) => {
       const ang = r() * Math.PI * 2;
-      const dist = 16 + r() * 34;
-      o.position.set(Math.cos(ang) * dist, 12 + Math.sin(ang) * dist * 0.55, -28 - r() * 72);
-      const s = 0.55 + r() * 1.5;
-      o.scale.set(s, s * (0.4 + r() * 1.2), s);
+      const dist = 9 + r() * 8;
+      o.position.set(Math.cos(ang) * dist, Math.sin(ang) * dist * 0.65, (r() - 0.5) * 14);
+      const s = 0.45 + r() * 1.1;
+      o.scale.set(s, s * (0.4 + r() * 0.9), s);
       o.rotation.set(r() * Math.PI, r() * Math.PI, r() * Math.PI);
     }
   );
+  nexoDebris.position.set(16.5, 25, -96);
   nexoDebris.visible = false;
   group.add(nexoDebris);
 
@@ -594,7 +609,7 @@ export function createBiomeHorizonRig(): BiomeHorizonRig {
       if (nexoGroup.visible) {
         nDiskMat.uniforms.uTime.value = clock;
         nDiskFlat.rotation.z = 0.22 + clock * 0.06;
-        nexoDebris.rotation.z = clock * 0.012;
+        nexoDebris.rotation.z = clock * 0.018;
       }
     },
     dispose() {

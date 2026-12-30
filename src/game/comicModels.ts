@@ -1092,11 +1092,12 @@ export function createComicHumanMarineRig(
         const s = Math.sin(gaitClock);
         const bob = Math.abs(Math.cos(gaitClock));
 
-        // Athletic forward sprint with realistic human knee bend (knee.x <= 0 bends backward!)
+        // Athletic forward sprint (negative torso.x leans forward along -Z; weapon stays level)
         pelvis.position.set(0, 0.92 + bob * 0.045, 0);
         torso.position.set(0, 0.96 + bob * 0.045, 0);
-        torso.rotation.set(0.1 + bob * 0.03, s * 0.085, 0);
-        head.rotation.x = 0;
+        torso.rotation.set(-(0.1 + bob * 0.03), s * 0.085, 0);
+        head.rotation.x = 0.08;
+        weaponSocket.rotation.x = 0.1 + bob * 0.03;
 
         legL.hip.position.set(-0.125, 0.9 + bob * 0.045, 0);
         legR.hip.position.set(0.125, 0.9 + bob * 0.045, 0);
@@ -1129,6 +1130,7 @@ export function createComicHumanMarineRig(
         armR.shoulder.rotation.set(0.96 - sway, 0, 0.16);
         armR.elbow.rotation.set(0.62, 0, -0.08);
         weaponSocket.position.set(0.27, 0.18, -0.42);
+        weaponSocket.rotation.x = 0.34 - sway;
 
         capePivot.rotation.set(-(0.55 + sway * 1.4), 0, 0);
         scarfPivot.rotation.set(-(0.48 + sway * 1.5), 0, 0);
@@ -1137,8 +1139,9 @@ export function createComicHumanMarineRig(
         const breath = Math.sin(gaitClock) * 0.014;
         pelvis.position.set(0, 0.92, 0);
         torso.position.set(0, 0.96 + breath, 0);
-        torso.rotation.set(0.04, 0, 0);
-        head.rotation.x = 0;
+        torso.rotation.set(-0.04, 0, 0);
+        head.rotation.x = 0.04;
+        weaponSocket.rotation.x = 0.04;
 
         legL.hip.position.set(-0.125, 0.9, 0);
         legR.hip.position.set(0.125, 0.9, 0);
@@ -2097,13 +2100,13 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
         const s = Math.sin(walkClock);
         const s2 = Math.abs(Math.sin(walkClock));
         leftLeg.hip.rotation.x = s * 0.34;
-        leftLeg.knee.rotation.x = -Math.max(0, -Math.cos(walkClock)) * 0.38;
+        leftLeg.knee.rotation.x = -Math.max(0, Math.cos(walkClock)) * 0.38;
         rightLeg.hip.rotation.x = -s * 0.34;
-        rightLeg.knee.rotation.x = -Math.max(0, Math.cos(walkClock)) * 0.38;
+        rightLeg.knee.rotation.x = -Math.max(0, -Math.cos(walkClock)) * 0.38;
         pelvis.position.y = 1.95 + s2 * 0.085;
         torso.rotation.y = -s * 0.075;
-        torso.rotation.x = 0.05;
-        fistArm.rotation.x = s * 0.22;
+        torso.rotation.x = -0.05;
+        fistArm.rotation.x = -s * 0.22;
         cannonArm.rotation.x = Math.sin(walkClock * 2) * 0.035;
       } else {
         leftLeg.hip.rotation.x = 0;
@@ -2112,7 +2115,7 @@ export function createComicHeavyMechRig(planetId: PlanetId): AnimatedRig {
         rightLeg.knee.rotation.x = 0;
         pelvis.position.y = 1.95 + Math.sin(walkClock) * 0.04;
         torso.rotation.y = Math.sin(walkClock * 0.5) * 0.04;
-        torso.rotation.x = 0.02;
+        torso.rotation.x = -0.02;
         fistArm.rotation.x = Math.sin(walkClock) * 0.05;
         cannonArm.rotation.x = Math.sin(walkClock) * 0.03;
       }

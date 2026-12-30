@@ -138,6 +138,7 @@ interface MortarStrike {
   fillDisc: THREE.Mesh;
   beacon: THREE.Mesh;
   startX: number;
+  startY: number;
   startZ: number;
   targetX: number;
   targetZ: number;
@@ -386,6 +387,8 @@ export class BossEncounterController {
     attachTo.add(ring);
     this.torsoArmorRing = ring;
 
+    const armScale = this.isPlanetFinal ? 1.25 : 1;
+    const armY = 1.45 * (this.isPlanetFinal ? 1.2 : 1);
     const armMaxHp = Math.round(this.maxHp * 0.44);
     for (const side of [-1, 1] as Array<-1 | 1>) {
       const armGroup = new THREE.Group();
@@ -413,8 +416,9 @@ export class BossEncounterController {
       barFill.position.set(0, 2.95, 0.52);
 
       armGroup.add(fist, knuckle, piston, core, barBg, barFill);
-      const offsetX = side * 2.55;
-      armGroup.position.set(this.bossX + offsetX, 0, this.bossZ + 1.0);
+      armGroup.scale.setScalar(armScale);
+      const offsetX = side * 2.55 * armScale;
+      armGroup.position.set(this.bossX + offsetX, armY - 1.45, this.bossZ + 1.0);
       worldGroup.add(armGroup);
 
       // Straight-lane punch danger corridor on the road
@@ -504,17 +508,17 @@ export class BossEncounterController {
       new THREE.CylinderGeometry(0.32, 0.46, 0.85, 8),
       new THREE.MeshStandardMaterial({ color: this.palette.armor, metalness: 0.82, roughness: 0.28 })
     );
-    mount.position.set(0, 4.18, 0.25);
+    mount.position.set(0, 4.18, -0.25);
     const orb = new THREE.Mesh(
       new THREE.SphereGeometry(0.28, 14, 12),
       new THREE.MeshBasicMaterial({ color: this.palette.glow })
     );
-    orb.position.set(0, 4.68, 0.36);
+    orb.position.set(0, 4.68, -0.36);
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.4, 0.045, 8, 24),
       new THREE.MeshBasicMaterial({ color: this.palette.primary })
     );
-    ring.position.set(0, 4.68, 0.36);
+    ring.position.set(0, 4.68, -0.36);
     emitterGroup.add(mount, orb, ring);
     attachTo.add(emitterGroup);
     this.emitterOrb = orb;
@@ -542,6 +546,7 @@ export class BossEncounterController {
         depthWrite: false
       })
     );
+    warn.rotation.order = 'YXZ';
     warn.rotation.x = -Math.PI / 2;
     warn.visible = false;
     worldGroup.add(warn);
@@ -618,8 +623,10 @@ export class BossEncounterController {
         fin.rotation.y = ang;
         rocket.add(fin);
       }
-      const startX = this.bossX + (idx % 2 === 0 ? -1.15 : 1.15);
-      rocket.position.set(startX, 3.55, this.bossZ - 0.15);
+      const startX = this.bossX + (idx % 2 === 0 ? -1.18 : 1.18) * this.baseScale;
+      const startY = 3.85 * this.baseScale;
+      const startZ = this.bossZ - 0.34 * this.baseScale;
+      rocket.position.set(startX, startY, startZ);
       this.worldGroup!.add(rocket);
 
       // Ground impact reticle telegraph with growing fill disc, crosshair & vertical beacon
@@ -680,7 +687,8 @@ export class BossEncounterController {
         fillDisc,
         beacon,
         startX,
-        startZ: this.bossZ - 0.15,
+        startY,
+        startZ,
         targetX,
         targetZ,
         elapsed: -idx * 0.14,
@@ -701,8 +709,8 @@ export class BossEncounterController {
   ): void {
     if (!this.rig || !this.worldGroup) return;
 
-    this.rig.setMode('run');
-    this.rig.update(isIntro ? dt * 0.55 : dt);
+    this.rig.setMode(isIntro ? 'idle' : 'run');
+    this.rig.update(isIntro ? dt * 0.65 : dt);
 
     if (this.hitFlash > 0) {
       this.hitFlash -= dt;
@@ -822,15 +830,16 @@ export class BossEncounterController {
 
       if (arm.hitFlash > 0) {
         arm.hitFlash -= dt;
-        arm.group.scale.setScalar(1.08);
+        arm.group.scale.setScalar((this.isPlanetFinal ? 1.25 : 1) * 1.08);
       } else {
-        arm.group.scale.setScalar(1);
+        arm.group.scale.setScalar(this.isPlanetFinal ? 1.25 : 1);
       }
+      const armBaseY = this.isPlanetFinal ? 0.29 : 0;
 
       if (isIntro || arm.state === 'idle') {
         arm.worldX = this.bossX + arm.baseOffsetX;
         arm.punchZ = this.bossZ + 1.0 + Math.sin(animClock * 6 + arm.side) * 0.25;
-        arm.group.position.set(arm.worldX, 0, arm.punchZ);
+        arm.group.position.set(arm.worldX, armBaseY, arm.punchZ);
         (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = 0;
         continue;
       }
@@ -838,8 +847,8 @@ export class BossEncounterController {
       arm.stateTimer -= dt;
       if (arm.state === 'windup') {
         arm.worldX = arm.punchX;
-        arm.punchZ = this.bossZ - 0.8;
-        arm.group.position.set(arm.worldX, 0.12, arm.punchZ);
+        arm.punchZ += (this.bossZ - 0.8 - arm.punchZ) * Math.min(1, dt * 8);
+        arm.group.position.set(arm.worldX, armBaseY + 0.12, arm.punchZ);
         arm.laneWarn.position.set(arm.punchX, 0.08, this.bossZ + 11.2);
         const pulse = 0.22 + Math.abs(Math.sin(arm.stateTimer * 18)) * 0.34;
         (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = pulse;
@@ -850,7 +859,7 @@ export class BossEncounterController {
         }
       } else if (arm.state === 'punch') {
         arm.punchZ = Math.min(5.2, arm.punchZ + dt * 58);
-        arm.group.position.set(arm.punchX, 0, arm.punchZ);
+        arm.group.position.set(arm.punchX, armBaseY, arm.punchZ);
         (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = 0.52;
         if (!arm.didHit && arm.punchZ >= 1.2) {
           arm.didHit = true;
@@ -862,10 +871,13 @@ export class BossEncounterController {
           arm.stateTimer = 0.52;
         }
       } else {
-        // 'recover': retract back to boss shoulder
+        // 'recover': retract smoothly in BOTH X and Z back to the boss's shoulder
+        const targetX = this.bossX + arm.baseOffsetX;
         const targetZ = this.bossZ + 1.0;
+        arm.punchX += (targetX - arm.punchX) * Math.min(1, dt * 7);
         arm.punchZ += (targetZ - arm.punchZ) * Math.min(1, dt * 7);
-        arm.group.position.set(arm.punchX, 0, arm.punchZ);
+        arm.worldX = arm.punchX;
+        arm.group.position.set(arm.punchX, armBaseY, arm.punchZ);
         (arm.laneWarn.material as THREE.MeshBasicMaterial).opacity = 0;
         if (arm.stateTimer <= 0) {
           arm.state = 'idle';
@@ -879,10 +891,10 @@ export class BossEncounterController {
       if (!s.alive) continue;
       const sway = Math.sin(animClock * 1.15) * 0.24;
       const a = s.angleOffset + sway;
-      const rad = 2.95;
+      const rad = 2.95 * (this.isPlanetFinal ? 1.22 : 1);
       s.worldX = this.bossX + Math.sin(a) * rad;
       s.worldZ = this.bossZ + Math.cos(a) * rad;
-      s.mesh.position.set(s.worldX, 1.65, s.worldZ);
+      s.mesh.position.set(s.worldX, 1.65 * (this.isPlanetFinal ? 1.2 : 1), s.worldZ);
       s.mesh.rotation.y = a;
       if (s.hitFlash > 0) {
         s.hitFlash -= dt;
@@ -928,7 +940,7 @@ export class BossEncounterController {
       const warnLen = Math.hypot(this.sweepStartX - this.bossX, warnTargetZ - muzzleZ);
       this.laserWarn.position.set(warnMidX, 0.1, warnMidZ);
       this.laserWarn.rotation.y = Math.atan2(this.sweepStartX - this.bossX, warnTargetZ - muzzleZ);
-      this.laserWarn.scale.set(1, 1, warnLen / 24);
+      this.laserWarn.scale.set(1, warnLen / 25, 1);
       (this.laserWarn.material as THREE.MeshBasicMaterial).opacity =
         0.35 + Math.abs(Math.sin(animClock * 24)) * 0.55;
       if (this.sweepTimer <= 0) {
@@ -948,8 +960,8 @@ export class BossEncounterController {
     this.laserWarn.visible = false;
     this.laserBeam.visible = true;
     const targetZ = playerZ + 3.5;
-    const beamMuzzleY = 4.4 * this.baseScale;
-    const beamMuzzleZ = this.bossZ + 0.3;
+    const beamMuzzleY = 4.68 * this.baseScale;
+    const beamMuzzleZ = this.bossZ + 0.36 * this.baseScale;
     const midX = (this.bossX + this.sweepCurrentX) * 0.5;
     const midY = (beamMuzzleY + 0.95) * 0.5;
     const midZ = (beamMuzzleZ + targetZ) * 0.5;
@@ -1014,11 +1026,11 @@ export class BossEncounterController {
       const x = THREE.MathUtils.lerp(m.startX, m.targetX, ct);
       const z = THREE.MathUtils.lerp(m.startZ, m.targetZ, ct);
       // Controlled ballistic arc kept well below the camera lens so missiles never clip the foreground
-      const y = 3.55 * (1 - ct) + Math.sin(ct * Math.PI) * 9.2;
+      const y = m.startY * (1 - ct) + Math.sin(ct * Math.PI) * 9.2;
       m.rocket.position.set(x, y, z);
       const dx = m.targetX - m.startX;
       const dz = m.targetZ - m.startZ;
-      const dy = -3.55 + Math.cos(ct * Math.PI) * Math.PI * 9.2;
+      const dy = -m.startY + Math.cos(ct * Math.PI) * Math.PI * 9.2;
       m.rocket.lookAt(x + dx * 0.05, y + dy * 0.05, z + dz * 0.05);
       m.rocket.rotateX(Math.PI / 2);
       m.fillDisc.scale.setScalar(0.08 + ct * 0.92);
@@ -1091,6 +1103,7 @@ export class BossEncounterController {
             this.vfx.spawnImpactRing(arm.worldX, 1.4, arm.punchZ, this.palette.glow, 3.0);
             this.sound.playBarrelBreak();
             if (this.arms.every((a) => !a.alive)) {
+              if (this.torsoArmorRing) this.torsoArmorRing.visible = false;
               this.staggerTimer = 0.75;
               this.callbacks.onToast('⚡ ¡NÚCLEO EXPUESTO!');
             } else {

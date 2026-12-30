@@ -320,9 +320,9 @@ export function createEnvironment(
   roadReflector.visible = false;
   runnerGroup.add(roadReflector);
 
-  // Horizon focal centerpiece + volumetric god rays + procedural instanced distant architecture
+  // Horizon focal centerpiece + volumetric god rays + procedural instanced distant architecture (visible in landing too)
   const horizonRig = createBiomeHorizonRig();
-  runnerGroup.add(horizonRig.group);
+  group.add(horizonRig.group);
 
   // Highway deck (positive polygonOffset pushes road behind lane lines, shadows & trap decals)
   const asphaltTex = getAsphaltTextures();
@@ -1176,17 +1176,28 @@ export function createEnvironment(
     ambientParticles.visible = !isSpace;
 
     if (isSpace) {
-      scene.background = new THREE.Color(0x030712);
+      scene.background = new THREE.Color(0x02040b);
       scene.fog = null;
-      hemi.color.setHex(0x93c5fd);
-      hemi.groundColor.setHex(0x0f172a);
-      hemi.intensity = 0.78;
-      sun.color.setHex(0xf8fafc);
-      sun.intensity = 2.1;
-      rimLight.color.setHex(0x60a5fa);
-      rimLight.intensity = 1.05;
+      scene.environmentIntensity = 0.58;
+      hemi.color.setHex(0x60a5fa);
+      hemi.groundColor.setHex(0x050914);
+      hemi.intensity = 0.38;
+      sun.color.setHex(0xfff7ed);
+      sun.intensity = 2.75;
+      rimLight.color.setHex(
+        planetId === 'pyros'
+          ? 0xf97316
+          : planetId === 'kryos'
+            ? 0x38bdf8
+            : planetId === 'nexo'
+              ? 0xc084fc
+              : 0xfbbf24
+      );
+      rimLight.intensity = 1.35;
       return;
     }
+
+    scene.environmentIntensity = planetId === 'kryos' ? 1.0 : planetId === 'nexo' ? 1.12 : 1.05;
 
     // Always set biome-matched key/hemi/rim colors before mode branching so no stale space lights leak
     if (planetId === 'kryos') {
@@ -1474,7 +1485,11 @@ export function createMotorcycleMesh(): MotorcycleRig {
     disc.rotation.z = Math.PI / 2;
     const neonRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 8, 20), MAT.visorCyan);
     neonRim.rotation.y = Math.PI / 2;
-    w.add(tire, disc, neonRim);
+    const spokeGeo = new THREE.BoxGeometry(0.06, 0.36, 0.04);
+    const spoke1 = new THREE.Mesh(spokeGeo, MAT.chrome);
+    const spoke2 = new THREE.Mesh(spokeGeo, MAT.chrome);
+    spoke2.rotation.x = Math.PI / 2;
+    w.add(tire, disc, neonRim, spoke1, spoke2);
     return w;
   };
 
@@ -1858,7 +1873,7 @@ export function createGateMesh(op: GateOp, value: number): GateVisual {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
 
   const panelMat = new THREE.MeshBasicMaterial({
     map: tex,
@@ -1890,6 +1905,7 @@ export function createGateMesh(op: GateOp, value: number): GateVisual {
   }
 
   let prevKey = `${op}:${value}`;
+  let pulseClock = Math.random() * Math.PI * 2;
 
   return {
     group,
@@ -1903,7 +1919,8 @@ export function createGateMesh(op: GateOp, value: number): GateVisual {
       tex.needsUpdate = true;
     },
     tick(dt: number) {
-      tex.offset.y = (tex.offset.y - dt * 0.25) % 1;
+      pulseClock += dt * 3.5;
+      panelMat.opacity = 0.88 + Math.sin(pulseClock) * 0.08;
     }
   };
 }
@@ -2467,7 +2484,7 @@ export interface TrapVisual {
   setPhase?: (angle: number) => void;
 }
 
-export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
+export function createTrapMesh(kind: TrapKind, width = 3.2, rangeX = 0): TrapVisual {
   const group = new THREE.Group();
   let clock = Math.random() * 6;
 
@@ -2518,7 +2535,8 @@ export function createTrapMesh(kind: TrapKind, width = 3.2): TrapVisual {
   }
 
   if (kind === 'sawBlade') {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(width + 1.4, 0.16, 0.46), MAT.hoopMetal);
+    const railLen = Math.max(width + 1.4, rangeX * 2 + 1.0);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.16, 0.46), MAT.hoopMetal);
     rail.position.y = 0.08;
     group.add(rail);
 

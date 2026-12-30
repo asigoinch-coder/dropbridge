@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './assets';
+import { unregisterRigSkinAccessories } from './comicModels';
 import { SoundController } from './audio';
 import type { PlanetDef, PlanetId } from './campaign';
 import { createContactShadow } from './meshes';
-import { createVanguardDropship, type DropshipRig } from './spaceTravel';
+import { createSpacePlanetGroup, createVanguardDropship, type DropshipRig } from './spaceTravel';
 import type { LandingPhase, LandingStage } from './types';
 import { VfxManager } from './vfx';
 
@@ -66,7 +67,7 @@ export class PlanetLandingController {
   private shipRig: DropshipRig | null = null;
   private radarDish: THREE.Object3D | null = null;
   private crownMesh: THREE.Object3D | null = null;
-  private flagMesh: THREE.Mesh | null = null;
+  private flagPivot: THREE.Group | null = null;
   private rampPivot: THREE.Group | null = null;
   private bayGlow: THREE.Mesh | null = null;
   private marinesGroup: THREE.Group | null = null;
@@ -217,42 +218,9 @@ export class PlanetLandingController {
       )
     );
 
-    const pGroup = new THREE.Group();
+    const pGroup = createSpacePlanetGroup(planet, 7.2);
     pGroup.position.set(0.3, 1.4, -38);
     pGroup.scale.setScalar(0.84);
-    const pMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(7.2, 32, 24),
-      new THREE.MeshStandardMaterial({
-        color: planet.biome.globePrimary,
-        emissive: planet.biome.globeSecondary,
-        emissiveIntensity: 0.36,
-        roughness: 0.65,
-        metalness: 0.14
-      })
-    );
-    const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(7.95, 28, 20),
-      new THREE.MeshBasicMaterial({
-        color: planet.biome.globeAtmosphere,
-        transparent: true,
-        opacity: 0.3,
-        side: THREE.BackSide
-      })
-    );
-    pGroup.add(pMesh, halo);
-    if (planet.id === 'nexo') {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(10.6, 0.38, 8, 40),
-        new THREE.MeshBasicMaterial({
-          color: 0xc084fc,
-          transparent: true,
-          opacity: 0.72
-        })
-      );
-      ring.rotation.x = Math.PI * 0.42;
-      ring.rotation.y = 0.28;
-      pGroup.add(ring);
-    }
     group.add(pGroup);
     this.approachPlanet = pGroup;
 
@@ -621,14 +589,16 @@ export class PlanetLandingController {
     slit.position.y = 4.28;
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.25, 6), steelMat);
     mast.position.set(0, 5.4, 0);
+    const dishPivot = new THREE.Group();
+    dishPivot.position.set(0, 6.08, 0);
     const dish = new THREE.Mesh(
       new THREE.ConeGeometry(0.68, 0.34, 10),
       new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.72, roughness: 0.28 })
     );
-    dish.position.set(0, 6.08, 0);
     dish.rotation.x = Math.PI * 0.35;
-    this.radarDish = dish;
-    tower.add(deck, cabin, roof, slit, mast, dish);
+    dishPivot.add(dish);
+    this.radarDish = dishPivot;
+    tower.add(deck, cabin, roof, slit, mast, dishPivot);
     tower.position.set(3.8, 0, this.lzZ - 7.0);
     root.add(tower);
 
@@ -676,13 +646,16 @@ export class PlanetLandingController {
 
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), steelMat);
     pole.position.set(-2.9, 2.1, this.lzZ - 5.2);
+    const flagPivot = new THREE.Group();
+    flagPivot.position.set(-2.9, 3.72, this.lzZ - 5.2);
     const flag = new THREE.Mesh(
       new THREE.PlaneGeometry(1.45, 0.85),
       new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide })
     );
-    flag.position.set(-2.15, 3.72, this.lzZ - 5.2);
-    this.flagMesh = flag;
-    root.add(pole, flag);
+    flag.position.set(0.725, 0, 0);
+    flagPivot.add(flag);
+    this.flagPivot = flagPivot;
+    root.add(pole, flagPivot);
   }
 
   private buildCapitalStarport(root: THREE.Group, pid: PlanetId): void {
@@ -822,6 +795,10 @@ export class PlanetLandingController {
 
       if (this.approachPlanet) {
         this.approachPlanet.rotation.y += dt * 0.24;
+        const cloud = this.approachPlanet.userData.cloudMesh as THREE.Mesh | undefined;
+        if (cloud) cloud.rotation.y += dt * 0.18;
+        const ringMat = this.approachPlanet.userData.ringMat as THREE.ShaderMaterial | undefined;
+        if (ringMat) ringMat.uniforms.uTime.value = this.elapsed;
         this.approachPlanet.scale.setScalar(0.84 + ease * 0.52);
       }
 
@@ -837,6 +814,7 @@ export class PlanetLandingController {
           THREE.MathUtils.lerp(0.36, 0, ease),
           THREE.MathUtils.lerp(-0.42, 0, ease)
         );
+        this.approachShip.updateFx?.(this.elapsed, 1.3);
         const fScale = 1.2 + Math.sin(this.elapsed * 34) * 0.28;
         for (const flame of this.approachShip.thrusterFlames) {
           flame.scale.set(1, fScale, 1);
@@ -944,6 +922,7 @@ export class PlanetLandingController {
       descentT < 1
         ? 1.15 + Math.sin(this.elapsed * 32) * 0.25
         : Math.max(0.18, 0.9 - (this.elapsed - TOUCHDOWN_SEC) * 1.1);
+    this.shipRig.updateFx?.(this.elapsed, descentT < 1 ? 1.15 : 0.35);
     for (const flame of this.shipRig.thrusterFlames) {
       flame.scale.set(1, flameScale, 1);
     }
@@ -954,7 +933,7 @@ export class PlanetLandingController {
     }
 
     if (this.radarDish) this.radarDish.rotation.y += dt * 1.5;
-    if (this.flagMesh) this.flagMesh.rotation.y = Math.sin(this.elapsed * 4.2) * 0.18;
+    if (this.flagPivot) this.flagPivot.rotation.y = Math.sin(this.elapsed * 4.2) * 0.18;
     if (this.crownMesh) {
       this.crownMesh.rotation.y += dt * 1.25;
       this.crownMesh.position.y = 6.6 + Math.sin(this.elapsed * 3.0) * 0.22;
@@ -991,6 +970,8 @@ export class PlanetLandingController {
         for (let i = 0; i < this.marineRigs.length; i++) {
           const rig = this.marineRigs[i];
           const localT = postT - i * 0.06;
+          rig.root.visible = localT > 0.02;
+          if (!rig.root.visible) continue;
           const mT = Math.max(0, Math.min(1, localT / 0.85));
           const mEase = 1 - Math.pow(1 - mT, 2.0);
           const mx = THREE.MathUtils.lerp(this.marineTargetXs[i] * 0.15, this.marineTargetXs[i], mEase);
@@ -1102,10 +1083,13 @@ export class PlanetLandingController {
     this.shipRig = null;
     this.radarDish = null;
     this.crownMesh = null;
-    this.flagMesh = null;
+    this.flagPivot = null;
     this.rampPivot = null;
     this.bayGlow = null;
     this.marinesGroup = null;
+    for (const rig of this.marineRigs) {
+      unregisterRigSkinAccessories(rig.root);
+    }
     this.marineRigs = [];
     this.marineTargetXs = [];
     this.beaconMeshes = [];

@@ -99,12 +99,22 @@ function mixRgb(
   ];
 }
 
-interface PlanetSurfaceMaps {
+export interface PlanetSurfaceMaps {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
   emissiveMap: THREE.CanvasTexture;
   cloudMap: THREE.CanvasTexture;
+}
+
+const SHARED_PLANET_SURFACE_MAPS = new Map<PlanetId, PlanetSurfaceMaps>();
+
+export function getPlanetSurfaceMaps(planet: PlanetDef): PlanetSurfaceMaps {
+  const cached = SHARED_PLANET_SURFACE_MAPS.get(planet.id);
+  if (cached) return cached;
+  const created = createRealisticPlanetTextures(planet);
+  SHARED_PLANET_SURFACE_MAPS.set(planet.id, created);
+  return created;
 }
 
 function createRealisticPlanetTextures(planet: PlanetDef): PlanetSurfaceMaps {
@@ -543,7 +553,6 @@ export class PlanetGlobeView {
   private animClock = 0;
   private lastTime = 0;
   private tempDir = new THREE.Vector3();
-  private surfaceMapsCache = new Map<PlanetId, ReturnType<typeof createRealisticPlanetTextures>>();
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly onSelectRegion: (regionIdx: number) => void;
@@ -1184,11 +1193,7 @@ export class PlanetGlobeView {
     const planetChanged = !this.currentPlanet || this.currentPlanet.id !== planet.id;
     if (planetChanged) {
       this.currentPlanet = planet;
-      let maps = this.surfaceMapsCache.get(planet.id);
-      if (!maps) {
-        maps = createRealisticPlanetTextures(planet);
-        this.surfaceMapsCache.set(planet.id, maps);
-      }
+      const maps = getPlanetSurfaceMaps(planet);
       this.terrainMat.map = maps.map;
       this.terrainMat.bumpMap = maps.bumpMap;
       this.terrainMat.bumpScale = 0.065;
@@ -1366,14 +1371,6 @@ export class PlanetGlobeView {
         obj.geometry.dispose();
       }
     });
-    for (const maps of this.surfaceMapsCache.values()) {
-      maps.map.dispose();
-      maps.bumpMap.dispose();
-      maps.roughnessMap.dispose();
-      maps.emissiveMap.dispose();
-      maps.cloudMap.dispose();
-    }
-    this.surfaceMapsCache.clear();
     this.renderer.dispose();
   }
 }

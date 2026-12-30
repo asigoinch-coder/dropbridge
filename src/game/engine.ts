@@ -789,7 +789,14 @@ export class LastBridgeEngine {
         this.sound.playGameOver();
         this.emitHud();
       },
-      onToast: (msg) => this.showToast(msg)
+      onToast: (msg) => this.showToast(msg),
+      onImpact: () => {
+        this.shakeTime = Math.max(this.shakeTime, 0.34);
+        this.grading?.pulseChroma(0.0052);
+      },
+      onRingCollect: () => {
+        this.grading?.pulseChroma(0.0018);
+      }
     });
     this.planetLanding = new PlanetLandingController(this.scene, this.vfx, this.sound, {
       onPhaseChange: (phase) => {
@@ -1583,7 +1590,7 @@ export class LastBridgeEngine {
     return pack.coins;
   }
 
-  public startCity(allowConquered = false): void {
+  public startCity(allowConquered = false, forceCapitalGauntlet = false): void {
     if (!this.assetsReady) return;
     const planet = this.getCurrentPlanet();
     const zone = this.getCurrentRegion();
@@ -1632,7 +1639,8 @@ export class LastBridgeEngine {
     this.defenseZoneId = null;
     this.lastOutcomeKind = 'city';
     this.inCapitalGauntlet =
-      this.isCapitalGauntletCity() && !this.campaign.defendedZones.includes(zone.id);
+      this.isCapitalGauntletCity() &&
+      (forceCapitalGauntlet || !this.campaign.defendedZones.includes(zone.id));
     this.capitalBossPhase = false;
 
     if (this.campaign.underAttackZoneId) {
@@ -1871,6 +1879,11 @@ export class LastBridgeEngine {
     this.toastText = `🎺 ¡EL ENEMIGO NOS ATACA EN ${targetZone.name.toUpperCase()}!`;
     this.toastTimer = 2.4;
     this.defenseIntroTimer = this.qaCampaign ? 0 : 2.3;
+    if (this.defenseIntroTimer > 0) {
+      this.camera.position.set(0, 4.6, -2.5);
+      this.camLookAt.set(0, 1.4, DEFENSE_SPAWN_Z + 4);
+      this.camera.lookAt(this.camLookAt);
+    }
     this.status = 'defense';
     this.resetTelemetry('defense');
     this.sound.playWarTrumpet(false);
@@ -2250,7 +2263,8 @@ export class LastBridgeEngine {
       tier < 3 ? 'shotgun' : tier < 8 ? 'moto' : tier < 15 ? 'minigun' : 'laser';
 
     if (req.mode === 'runner') {
-      this.startCity(true);
+      const isCap = isPlanetCapitalCity(zone, tIdx, city) && planet.id !== 'nexo';
+      this.startCity(true, isCap);
       return;
     }
 
@@ -2270,7 +2284,8 @@ export class LastBridgeEngine {
     }
 
     if (req.mode === 'siege') {
-      this.startCity(true);
+      const isCap = isPlanetCapitalCity(zone, tIdx, city) && planet.id !== 'nexo';
+      this.startCity(true, isCap);
       this.squadCount = Math.min(40, 14 + Math.round(tier * 1.25));
       this.weapon = adminWeapon;
       this.status = 'transition';
@@ -2329,7 +2344,7 @@ export class LastBridgeEngine {
       this.campaign.selectedRegionIndex = 11;
       this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
       this.campaign.selectedCityIndex = 2;
-      this.startCity(true);
+      this.startCity(true, true);
       this.toastText = `👑 CAPITAL COMPLETA: ${planet.name.toUpperCase()}`;
       this.toastTimer = 2.4;
       this.emitHud();
@@ -2530,7 +2545,6 @@ export class LastBridgeEngine {
     this.introComicCue = 0;
     this.toastText = null;
     this.toastTimer = 0;
-    this.cinematicVeilOpacity = 0;
     this.emitHud();
   }
 
@@ -2579,6 +2593,10 @@ export class LastBridgeEngine {
       if (this.siegeUnits[i].side === 'enemy') {
         this.scene.remove(this.siegeUnits[i].rig.root);
         this.siegeUnits.splice(i, 1);
+      } else {
+        const ally = this.siegeUnits[i];
+        ally.rig.setMode(ally.kind === 'moto' ? 'mount' : 'run');
+        ally.rig.root.rotation.y = 0;
       }
     }
     for (const sb of this.siegeBolts) this.scene.remove(sb.group);
@@ -2621,7 +2639,10 @@ export class LastBridgeEngine {
     this.playerX = 0;
     this.targetX = 0;
     this.camBaseX = 0;
-    this.weapon = pIdx >= 1 ? 'minigun' : 'shotgun';
+    const minWeapon: WeaponKind = pIdx >= 1 ? 'minigun' : 'shotgun';
+    if (WEAPON_CONFIGS[this.weapon].tier < WEAPON_CONFIGS[minWeapon].tier) {
+      this.weapon = minWeapon;
+    }
     this.squadGroup.visible = true;
     this.squadGroup.position.set(0, 0, PLAYER_Z);
     this.squadGroup.scale.setScalar(1);
@@ -2645,7 +2666,6 @@ export class LastBridgeEngine {
     this.bossIntroDuration = 4.0;
     this.bossIntroTimer = this.qaCampaign ? 0 : 4.0;
     this.capitalBossPhase = true;
-    this.cinematicVeilOpacity = 0;
     this.status = 'boss';
     this.showToast(`👑 ¡${cfg.name}!`);
     this.sound.playWarTrumpet(true);
@@ -2654,13 +2674,13 @@ export class LastBridgeEngine {
   }
 
   private handlePlanetBossDefeated(): void {
-    const planet = this.getCurrentPlanet();
     const zone = this.getCurrentRegion();
     this.capitalBossPhase = false;
+    this.clearActiveProjectiles();
     this.score += 1200 + zone.level * 300;
     this.addCoins(120 + this.campaign.selectedPlanetIndex * 55);
     this.sound.playVictory();
-    if (this.qaCampaign || planet.id === 'nexo') {
+    if (this.qaCampaign) {
       this.startCapitalTdForGauntlet();
       return;
     }
@@ -2688,7 +2708,7 @@ export class LastBridgeEngine {
           : `👑 ¡${planet.name.toUpperCase()} ES TUYO!`;
       this.inCapitalGauntlet = false;
       this.capitalBossPhase = false;
-      this.returnToMap(true, true);
+      this.returnToMap(false, false);
       this.showToast(msg);
       if (planet.id === 'valkar' && !this.hasSeenTutorial('galaxy_travel')) {
         this.triggerTutorial('galaxy_travel');
@@ -2754,11 +2774,14 @@ export class LastBridgeEngine {
       this.campaign.selectedTerritoryIndex = 0;
       this.campaign.selectedCityIndex = 0;
       this.saveCampaign();
-      this.startCity();
-      if (origin === 'travel' && bonusCoins > 0) {
-        this.showToast(`🚀 ¡DESEMBARCO EN ${planet.name.toUpperCase()}! (+${bonusCoins} $)`);
+      const firstCityConquered = this.campaign.conqueredCities.includes(this.getCurrentCity().id);
+      if (origin === 'admin' || !firstCityConquered) {
+        this.startCity(origin === 'admin');
+        if (origin === 'travel' && bonusCoins > 0) {
+          this.showToast(`🚀 ¡DESEMBARCO EN ${planet.name.toUpperCase()}! (+${bonusCoins} $)`);
+        }
+        return;
       }
-      return;
     }
 
     this.env.setMode('runner');
@@ -3101,7 +3124,7 @@ export class LastBridgeEngine {
       } else if (ev.type === 'trapRow') {
         ev.traps.forEach((t, idx) => {
           const width = t.width ?? 2.8;
-          const visual = createTrapMesh(t.kind, width);
+          const visual = createTrapMesh(t.kind, width, t.rangeX ?? 0);
           visual.group.position.set(t.x, 0, spawnZ);
           this.scene.add(visual.group);
           this.traps.push({
@@ -3182,7 +3205,7 @@ export class LastBridgeEngine {
         const angle = offsetIndex * stats.spreadAngle;
 
         const group = this.createTracerBullet(stats.color);
-        group.rotation.y = angle;
+        group.rotation.y = -angle;
         group.position.set(originX + offsetIndex * 0.14, originY, originZ);
         this.scene.add(group);
 
@@ -3457,6 +3480,11 @@ export class LastBridgeEngine {
         this.camera.rotation.z = -0.055 + p * 0.03;
       }
       this.bossController.update(dt, this.playerX, PLAYER_Z, this.animClock, true);
+      for (const rig of this.soldierPool) {
+        if (!rig.root.visible) break;
+        if (this.weapon !== 'moto') rig.setMode('idle');
+        rig.update(dt);
+      }
       if (this.bossIntroTimer <= 0) {
         this.camera.rotation.z = 0;
       }
@@ -3822,6 +3850,11 @@ export class LastBridgeEngine {
       const bx = this.bossController.bossX;
       const bz = this.bossController.bossZ;
       this.bossController.updateDeathSequence(dt, rawT, this.animClock);
+      for (const rig of this.soldierPool) {
+        if (!rig.root.visible) break;
+        if (this.weapon !== 'moto') rig.setMode('idle');
+        rig.update(dt);
+      }
 
       // Chain explosions ramping up into mega core detonation
       if (this.breachBurstStep === 0 && rawT >= 0.05) {
@@ -4113,14 +4146,12 @@ export class LastBridgeEngine {
       const u = this.siegeUnits[i];
       u.rig.update(dt);
 
-      if (u.motoRig) {
-        u.motoRig.frontWheel.rotation.x -= dt * 20;
-        u.motoRig.rearWheel.rotation.x -= dt * 20;
-      }
-
       if (u.hitFlash > 0) {
         u.hitFlash -= dt;
       }
+      const baseScale =
+        u.kind === 'mech' ? 0.62 : u.kind === 'heavy' ? 1.2 : u.kind === 'shotgunner' ? 1.16 : 1;
+      u.rig.root.scale.setScalar(u.hitFlash > 0 ? baseScale * 1.08 : baseScale);
 
       let bestTarget: SiegeUnitEntity | null = null;
       let bestDist = Infinity;
@@ -4146,10 +4177,7 @@ export class LastBridgeEngine {
         if (u.kind !== 'moto') u.rig.setMode('idle');
         const aimX = bestTarget && bestDist <= u.range ? bestTarget.x : u.x;
         const aimZ = bestTarget && bestDist <= u.range ? bestTarget.z : baseTargetZ;
-        const desiredYaw =
-          u.side === 'ally'
-            ? Math.atan2(-(aimX - u.x), -(aimZ - u.z))
-            : Math.PI + Math.atan2(aimX - u.x, Math.max(0.5, aimZ - u.z));
+        const desiredYaw = Math.atan2(-(aimX - u.x), -(aimZ - u.z));
         const curYaw = u.rig.root.rotation.y;
         const yawDelta = Math.atan2(Math.sin(desiredYaw - curYaw), Math.cos(desiredYaw - curYaw));
         u.rig.root.rotation.y = curYaw + yawDelta * Math.min(1, dt * 8);
@@ -4163,6 +4191,10 @@ export class LastBridgeEngine {
         if (u.kind !== 'moto') u.rig.setMode('idle');
       } else {
         if (u.kind !== 'moto') u.rig.setMode('run');
+        if (u.motoRig) {
+          u.motoRig.frontWheel.rotation.x -= dt * 20;
+          u.motoRig.rearWheel.rotation.x -= dt * 20;
+        }
         const dirZ = u.side === 'ally' ? -1 : 1;
         u.z += dirZ * u.speed * dt;
         u.rig.root.position.set(u.x, 0, u.z);
@@ -4206,7 +4238,9 @@ export class LastBridgeEngine {
                       other.side === 'enemy' ? 0xef4444 : 0x38bdf8,
                       8
                     );
-                    this.vfx.spawnTumble(other.rig.root, other.kind === 'mech' ? 0.62 : 1);
+                    const deathScale =
+                      other.kind === 'mech' ? 0.62 : other.kind === 'heavy' ? 1.2 : other.kind === 'shotgunner' ? 1.16 : 1;
+                    this.vfx.spawnTumble(other.rig.root, deathScale);
                     if (other.side === 'ally') unregisterRigSkinAccessories(other.rig.root);
                     this.siegeUnits.splice(k, 1);
                     if (other.side === 'enemy') {
@@ -4224,7 +4258,9 @@ export class LastBridgeEngine {
               this.vfx.spawnImpactRing(bx, 1.15, bz, b.color, 1.1);
               if (u.hp <= 0) {
                 this.vfx.spawnBurst(u.x, 1.0, u.z, u.side === 'enemy' ? 0xef4444 : 0x38bdf8, 8);
-                this.vfx.spawnTumble(u.rig.root, u.kind === 'mech' ? 0.62 : 1);
+                const deathScale =
+                  u.kind === 'mech' ? 0.62 : u.kind === 'heavy' ? 1.2 : u.kind === 'shotgunner' ? 1.16 : 1;
+                this.vfx.spawnTumble(u.rig.root, deathScale);
                 if (u.side === 'ally') unregisterRigSkinAccessories(u.rig.root);
                 this.siegeUnits.splice(j, 1);
                 if (u.side === 'enemy') {
@@ -4581,7 +4617,7 @@ export class LastBridgeEngine {
       !this.isPreviewMode() &&
       !this.hasSeenTutorial('galaxy_travel')
     ) {
-      this.returnToMap(true);
+      this.returnToMap(false, false);
       this.triggerTutorial('galaxy_travel');
       this.emitHud();
       return;
@@ -5416,7 +5452,7 @@ export class LastBridgeEngine {
       bossHp: this.bossController.getHudState().hp,
       bossMaxHp: this.bossController.getHudState().maxHp,
       bossHudLabel:
-      this.status === 'boss' && this.inCapitalGauntlet && this.bossIntroName
+      this.status === 'boss' && this.capitalBossPhase && this.bossIntroName
         ? `👑 ${this.bossIntroName}`
         : this.bossController.getHudState().label,
       energy: this.energy,
@@ -5793,15 +5829,8 @@ export class LastBridgeEngine {
       }
 
       this.camBaseX += (this.playerX * 0.2 - this.camBaseX) * Math.min(1, dt * 6);
-      if (this.shakeTime > 0) {
-        this.shakeTime = Math.max(0, this.shakeTime - dt);
-        const amp = Math.min(1, this.shakeTime / 0.24);
-        this.camera.position.x = this.camBaseX + (Math.random() - 0.5) * 0.26 * amp;
-        this.camera.position.y = RUNNER_CAM_POS.y + (Math.random() - 0.5) * 0.18 * amp;
-      } else {
-        this.camera.position.x = this.camBaseX;
-        this.camera.position.y = RUNNER_CAM_POS.y;
-      }
+      this.camera.position.x = this.camBaseX;
+      this.camera.position.y = RUNNER_CAM_POS.y;
     } else if (this.status === 'boss') {
       this.updateBossDuel(dt);
       this.vfx.update(dt);
@@ -5827,6 +5856,7 @@ export class LastBridgeEngine {
       this.camera.lookAt(this.camLookAt);
       this.defenseFortressVisual?.update(dt);
       for (const u of this.siegeUnits) {
+        if (u.side === 'ally' && u.kind !== 'moto') u.rig.setMode('idle');
         u.rig.update(dt);
         if (u.side === 'enemy') {
           u.z += 2.6 * dt;
@@ -5836,7 +5866,10 @@ export class LastBridgeEngine {
       this.vfx.update(dt);
     } else if (this.status === 'siege' || this.status === 'defense') {
       if (this.status === 'siege' && this.activeTutorial === 'siege_basics') {
-        for (const u of this.siegeUnits) u.rig.update(dt);
+        for (const u of this.siegeUnits) {
+          if (u.kind !== 'moto') u.rig.setMode('idle');
+          u.rig.update(dt);
+        }
         this.vfx.update(dt);
       } else {
         this.updateSiege(dt);
@@ -5848,9 +5881,6 @@ export class LastBridgeEngine {
         if (this.toastTimer <= 0) this.toastText = null;
       }
     } else if (this.status === 'capital_td') {
-      if (this.cinematicVeilOpacity > 0) {
-        this.cinematicVeilOpacity = Math.max(0, this.cinematicVeilOpacity - dt * 2.2);
-      }
       this.capitalTd.update(dt, this.previewAutoplay, this.camera);
       this.vfx.update(dt);
 
@@ -5908,13 +5938,20 @@ export class LastBridgeEngine {
         this.finishIntroComic();
       }
     } else if (this.status === 'landing') {
-      this.env.updateAmbient(dt);
       this.planetLanding.update(dt, this.camera);
       this.cinematicVeilOpacity = this.planetLanding.veilOpacity;
       this.vfx.update(dt);
     } else if (this.status === 'space_travel') {
       const keyDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
       this.spaceTravel.update(dt, keyDir, this.previewAutoplay);
+      const targetCamX = this.spaceTravel.shipX * 0.28;
+      this.camera.position.x += (targetCamX - this.camera.position.x) * Math.min(1, dt * 6.5);
+      const bobY = SPACE_CAM_POS.y + Math.sin(this.spaceTravel.progress * Math.PI * 16) * 0.08;
+      this.camera.position.y += (bobY - this.camera.position.y) * Math.min(1, dt * 4.5);
+      this.camera.position.z = SPACE_CAM_POS.z;
+      this.camLookAt.set(this.spaceTravel.shipX * 0.16, SPACE_CAM_LOOK.y, SPACE_CAM_LOOK.z);
+      this.camera.lookAt(this.camLookAt);
+      this.camera.rotation.z = -this.spaceTravel.shipBank * 0.14;
       this.vfx.update(dt);
 
       if (this.toastTimer > 0) {
@@ -5923,6 +5960,22 @@ export class LastBridgeEngine {
       }
     } else {
       this.vfx.update(dt);
+    }
+
+    // Universal post-camera screen shake across runner, boss, breach, boss_death, siege, defense & space
+    if (
+      this.shakeTime > 0 &&
+      (this.status === 'playing' ||
+        this.status === 'boss' ||
+        this.status === 'transition' ||
+        this.status === 'siege' ||
+        this.status === 'defense' ||
+        this.status === 'space_travel')
+    ) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+      const amp = Math.min(1, this.shakeTime / 0.28);
+      this.camera.position.x += (Math.random() - 0.5) * 0.28 * amp;
+      this.camera.position.y += (Math.random() - 0.5) * 0.2 * amp;
     }
   }
 
@@ -6030,9 +6083,10 @@ export class LastBridgeEngine {
       this.stepSimulation(dt);
     }
     this.grading.setBiome(this.getCurrentPlanet().id);
-    this.grading.pass.enabled =
-      this.status !== 'space_travel' &&
-      !(this.status === 'landing' && this.activeLandingPhase === 'approach');
+    this.grading.setSpaceMode(this.status === 'space_travel');
+    this.grading.pass.enabled = !(
+      this.status === 'landing' && this.activeLandingPhase === 'approach'
+    );
     this.grading.update(dt);
     if (
       veilChanged ||
