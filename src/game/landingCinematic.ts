@@ -199,6 +199,7 @@ export class PlanetLandingController {
   private approachPlanet: THREE.Group | null = null;
   private reentryMats: THREE.ShaderMaterial[] = [];
   private reentryPunched = false;
+  private descentSfxPlayed = false;
 
   private shipRig: DropshipRig | null = null;
   private downwashMesh: THREE.Mesh | null = null;
@@ -266,6 +267,7 @@ export class PlanetLandingController {
     this.descentStarted = false;
     this.touchdownTriggered = false;
     this.reentryPunched = false;
+    this.descentSfxPlayed = false;
     this.shakeTimer = 0;
     this.dustTimer = 0;
     this.lzZ = stage === 'wilderness' ? WILDERNESS_LZ_Z : CAMP_CENTER_Z;
@@ -273,6 +275,7 @@ export class PlanetLandingController {
 
     const root = new THREE.Group();
     this.root = root;
+    this.sound.playOrbitalApproach();
 
     // Phase 1: 3-Ship Vanguard Orbital Dive (matches Sector Comic Panel 2 & Intro Panel 8)
     const approachGroup = new THREE.Group();
@@ -1354,6 +1357,8 @@ export class PlanetLandingController {
       }
       if (entryAmt > 0.5 && !this.reentryPunched) {
         this.reentryPunched = true;
+        this.descentSfxPlayed = true;
+        this.sound.playAtmosphericReentry();
         this.callbacks.onPunch?.(0.0028);
       }
 
@@ -1375,6 +1380,10 @@ export class PlanetLandingController {
     if (!this.descentStarted) {
       this.descentStarted = true;
       this.phase = 'descent';
+      if (!this.descentSfxPlayed) {
+        this.descentSfxPlayed = true;
+        this.sound.playAtmosphericReentry();
+      }
       if (this.approachGroup) this.approachGroup.visible = false;
       if (this.surfaceGroup) this.surfaceGroup.visible = true;
       camera.fov = 40;
@@ -1459,13 +1468,13 @@ export class PlanetLandingController {
               : BIOME_RING_COLORS[this.planetId];
         this.vfx.spawnImpactRing(0, 0.3, this.lzZ, ringCol, 4.6);
         this.vfx.spawnBurst(0, 0.55, this.lzZ, BIOME_DUST_COLORS[this.planetId], 24);
-        this.sound.playBarrelBreak();
+        this.sound.playLandingTouchdown();
 
         if (this.stage === 'wilderness') {
           this.phase = 'disembark';
           if (this.rampPivot) this.rampPivot.visible = true;
           if (this.marinesGroup) this.marinesGroup.visible = true;
-          this.sound.playUpgrade();
+          this.sound.playRampDeploy();
           this.callbacks.onPhaseChange('disembark');
         }
       }

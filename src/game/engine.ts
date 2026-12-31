@@ -1447,6 +1447,7 @@ export class LastBridgeEngine {
   }
 
   private clearEntities(): void {
+    this.sound.stopSpaceEngine();
     for (const b of this.bullets) this.scene.remove(b.group);
     for (const bar of this.barrels) this.scene.remove(bar.visual.group);
     for (const g of this.gates) this.scene.remove(g.visual.group);
@@ -2705,7 +2706,7 @@ export class LastBridgeEngine {
     this.comicVoicePostDelay = 0;
     this.comicVoiceActive = false;
     if (this.introComicMode === 'sector' || this.introComicMode === 'capital_alert') {
-      if (clamped === 1) this.sound.playBossHit();
+      if (clamped === 1) this.sound.playOrbitalApproach();
       else if (clamped === 2) {
         if (this.introComicMode === 'capital_alert') this.sound.playWarTrumpet(true);
         else this.sound.playUpgrade();
@@ -2715,13 +2716,13 @@ export class LastBridgeEngine {
       else if (clamped === 3) this.sound.playWarTrumpet(false);
       else if (clamped === 5) this.sound.playWarTrumpet(true);
     } else if (this.introComicMode === 'intro') {
-      if (clamped === 1) this.sound.playBossHit();
-      else if (clamped === 3) this.sound.playBarrelBreak();
-      else if (clamped === 5) this.sound.playDamage();
+      if (clamped === 1) this.sound.playOrbitalApproach();
+      else if (clamped === 3) this.sound.playExplosion(true);
+      else if (clamped === 5) this.sound.playBossIntroStinger(false);
       else if (clamped === 6) this.sound.playWarTrumpet(false);
       else if (clamped === 7) this.sound.playWarTrumpet(true);
     } else if (this.introComicMode === 'finale') {
-      if (clamped === 1) this.sound.playBarrelBreak();
+      if (clamped === 1) this.sound.playExplosion(true);
       else if (clamped === 3) this.sound.playUpgrade();
       else if (clamped === 7) this.sound.playVictory();
     }
@@ -2878,7 +2879,7 @@ export class LastBridgeEngine {
   }
 
   private beginCapitalBreachTransition(): void {
-    this.sound.playBossHit();
+    this.sound.playGateBreach();
     this.sound.playWarTrumpet(true);
     this.shakeTime = 0.45;
     this.vfx.spawnBurst(0, 2.4, BASTION_Z + 1.0, 0xfacc15, 34);
@@ -2974,7 +2975,7 @@ export class LastBridgeEngine {
     this.status = 'boss';
     this.showToast(`👑 ¡${cfg.name}!`);
     this.sound.playWarTrumpet(true);
-    this.sound.playBossHit();
+    this.sound.playBossIntroStinger(true);
     this.emitHud();
   }
 
@@ -3038,6 +3039,7 @@ export class LastBridgeEngine {
     this.cinematicVeilOpacity = 0;
     this.activeTutorial = null;
     this.clearEntities();
+    this.sound.stopSpaceEngine();
     this.env.setMode('runner');
     this.env.applyBiome(this.getCurrentPlanet().biome);
     this.status = 'menu';
@@ -3316,6 +3318,7 @@ export class LastBridgeEngine {
     const wasVictory = this.status === 'victory';
     const wasExitTutorial = this.activeTutorial === 'exit_to_map';
     this.clearEntities();
+    this.sound.stopSpaceEngine();
     this.env.setMode('runner');
     this.status = 'menu';
     if ((wasVictory || forceAdvance) && this.lastOutcomeKind !== 'space_win') {
@@ -3982,7 +3985,7 @@ export class LastBridgeEngine {
       this.telemetry.runnerEndSquad = this.squadCount;
     }
     this.showToast(`🤖 ¡${intro.name}!`);
-    this.sound.playBossHit();
+    this.sound.playBossIntroStinger(false);
     if (!this.qaCampaign) {
       this.emitHud();
     }
@@ -4176,7 +4179,7 @@ export class LastBridgeEngine {
     }
     // Newly deployed reinforcements visibly enter from behind the bottom base line / fortress gate
     this.spawnSiegeAlly(kind, laneX, spawnZ);
-    this.sound.playUpgrade();
+    this.sound.playDeployUnit();
     if (this.activeTutorial === 'siege_basics') {
       this.dismissTutorial('siege_basics');
     }
@@ -4429,27 +4432,27 @@ export class LastBridgeEngine {
         this.breachBurstStep = 1;
         this.vfx.spawnBurst(bx - 1.2, 2.6, bz + 0.8, 0xf97316, 22);
         this.vfx.spawnImpactRing(bx - 1.0, 2.2, bz + 0.8, 0xfacc15, 3.6);
-        this.sound.playBarrelBreak();
+        this.sound.playExplosion(false);
         this.grading?.pulseChroma(0.0028);
       } else if (this.breachBurstStep === 1 && rawT >= 0.2) {
         this.breachBurstStep = 2;
         this.vfx.spawnBurst(bx + 1.3, 3.1, bz + 0.6, 0xef4444, 26);
         this.vfx.spawnImpactRing(bx + 1.1, 2.8, bz + 0.6, 0xf97316, 4.2);
-        this.sound.playBarrelBreak();
+        this.sound.playExplosion(false);
         this.shakeTime = 0.28;
         this.grading?.pulseChroma(0.0034);
       } else if (this.breachBurstStep === 2 && rawT >= 0.36) {
         this.breachBurstStep = 3;
         this.vfx.spawnBurst(bx, 1.8, bz + 1.2, 0xfacc15, 30);
         this.vfx.spawnImpactRing(bx, 1.6, bz + 1.2, 0x38bdf8, 4.8);
-        this.sound.playBossHit();
+        this.sound.playExplosion(false);
         this.shakeTime = 0.32;
         this.grading?.pulseChroma(0.0038);
       } else if (this.breachBurstStep === 3 && rawT >= 0.5) {
         this.breachBurstStep = 4;
         this.vfx.spawnBurst(bx - 0.7, 3.8, bz - 0.3, 0xf97316, 28);
         this.vfx.spawnImpactRing(bx, 3.2, bz, 0xfacc15, 5.4);
-        this.sound.playBarrelBreak();
+        this.sound.playExplosion(false);
         this.grading?.pulseChroma(0.0042);
       } else if (this.breachBurstStep === 4 && rawT >= 0.62) {
         this.breachBurstStep = 5;
@@ -4461,7 +4464,7 @@ export class LastBridgeEngine {
         this.vfx.spawnImpactRing(bx, 1.8, bz + 0.6, 0xf97316, 5.8);
         this.vfx.spawnImpactRing(bx, 3.2, bz - 0.4, 0xffffff, 4.5);
         this.shakeTime = 0.55;
-        this.sound.playBarrelBreak();
+        this.sound.playExplosion(true);
         this.sound.playWarTrumpet(true);
         this.grading?.pulseChroma(0.0055);
       }

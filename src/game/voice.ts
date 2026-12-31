@@ -1,5 +1,8 @@
 export class VoiceController {
   private audio: HTMLAudioElement | null = null;
+  private eqCtx: AudioContext | null = null;
+  private eqConnected = false;
+  private eqFailed = false;
   private readonly isMuted: () => boolean;
   private onEndedCb: (() => void) | null = null;
   private activeClipId: string | null = null;
@@ -19,6 +22,9 @@ export class VoiceController {
     if (this.isMuted()) return false;
 
     const audio = this.ensureAudio();
+    if (this.eqConnected && this.eqCtx && this.eqCtx.state === 'suspended') {
+      void this.eqCtx.resume().catch(() => {});
+    }
     this.activeClipId = clipId;
     this.onEndedCb = onEnded ?? null;
     this.playing = true;
@@ -37,7 +43,12 @@ export class VoiceController {
   }
 
   public unlock(): void {
-    if (this.isMuted() || !this.pendingBlocked) return;
+    if (this.isMuted()) return;
+    this.ensureEqChain();
+    if (this.eqCtx && this.eqCtx.state === 'suspended') {
+      void this.eqCtx.resume().catch(() => {});
+    }
+    if (!this.pendingBlocked) return;
     const pending = this.pendingBlocked;
     this.pendingBlocked = null;
     this.play(pending.clipId, pending.onEnded);
@@ -68,7 +79,8 @@ export class VoiceController {
     if (!this.audio) {
       this.audio = new Audio();
       this.audio.preload = 'auto';
-      this.audio.volume = 0.95;
+      this.audio.crossOrigin = 'anonymous';
+      this.audio.volume = 0.96;
       this.audio.addEventListener('ended', () => {
         this.playing = false;
         const cb = this.onEndedCb;
@@ -85,5 +97,53 @@ export class VoiceController {
       });
     }
     return this.audio;
+  }
+
+  private ensureEqChain(): void {
+    // Only route HTMLAudioElement through Web Audio once unlocked to avoid muting autoplay fallback
+    if (this.eqConnected || this.eqFailed) return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) {
+        this.eqFailed = true;
+        return;
+      }
+      if (!this.eqCtx) {
+        this.eqCtx = new AudioCtx();
+      }
+      if (this.eqCtx.state !== 'running') {
+        void this.eqCtx.resume().catch(() => {});
+        return;
+      }
+      const audio = this.ensureAudio();
+      const source = this.eqCtx.createMediaElementSource(audio);
+      const lowShelf = this.eqCtx.createBiquadFilter();
+      lowShelf.type = 'lowshelf';
+      lowShelf.frequency.value = 165;
+      lowShelf.gain.value = 2.8;
+
+      const sibilanceCut = this.eqCtx.createBiquadFilter();
+      sibilanceCut.type = 'peaking';
+      sibilanceCut.frequency.value = 6200;
+      sibilanceCut.Q.value = 1.4;
+      sibilanceCut.gain.value = -2.5;
+
+      const comp = this.eqCtx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 10;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.008;
+      comp.release.value = 0.16;
+
+      source.connect(lowShelf);
+      lowShelf.connect(sibilanceCut);
+      sibilanceCut.connect(comp);
+      comp.connect(this.eqCtx.destination);
+      this.eqConnected = true;
+    } catch {
+      this.eqFailed = true;
+    }
   }
 }

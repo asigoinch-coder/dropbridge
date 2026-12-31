@@ -1152,6 +1152,7 @@ export class CapitalTowerDefenseController {
   private introDropPods: Array<{ group: THREE.Group; speedY: number; speedX: number; baseY: number; baseX: number }> = [];
   private introUnits: Array<{ rig: AnimatedRig; speed: number }> = [];
   private introDrumPlayed = false;
+  private podWhistlePlayed = false;
   private projectileMats = new Map<number, THREE.MeshBasicMaterial>();
   private bulletGeo = new THREE.SphereGeometry(0.14, 6, 6);
   private mortarGeo = new THREE.SphereGeometry(0.28, 8, 8);
@@ -1207,6 +1208,7 @@ export class CapitalTowerDefenseController {
       this.introActive = true;
       this.introElapsed = 0;
       this.introDrumPlayed = false;
+      this.podWhistlePlayed = false;
       this.sound.playWarTrumpet(true);
     }
 
@@ -1627,7 +1629,7 @@ export class CapitalTowerDefenseController {
       pad.built = this.createStructureMesh(pad.def, buildKind, cfg.cost);
       this.root.add(pad.built.root);
       this.vfx.spawnBurst(pad.def.x, 0.7, pad.def.z, 0x38bdf8, 12);
-      this.sound.playUpgrade();
+      this.sound.playTdBuild();
       this.syncPadHighlights();
       this.callbacks.onHudDirty();
       return true;
@@ -1645,7 +1647,7 @@ export class CapitalTowerDefenseController {
       st.hp = st.maxHp;
       this.updateBarricadeVisual(st);
       this.vfx.spawnBurst(pad.def.x, 0.9, pad.def.z, 0x22c55e, 10);
-      this.sound.playUpgrade();
+      this.sound.playTdBuild();
       this.syncPadHighlights();
       this.callbacks.onHudDirty();
       return true;
@@ -1677,7 +1679,7 @@ export class CapitalTowerDefenseController {
       st.root.add(band);
     }
     this.vfx.spawnBurst(pad.def.x, 1.1, pad.def.z, 0xfacc15, 14);
-    this.sound.playUpgrade();
+    this.sound.playTdBuild();
     this.callbacks.onToast(`⬆️ ${cfg.label.toUpperCase()} NV.${st.level}`);
     this.syncPadHighlights();
     this.callbacks.onHudDirty();
@@ -1893,7 +1895,7 @@ export class CapitalTowerDefenseController {
     this.callbacks.onToast(
       `🚪 ¡NUEVO FRENTE: ${this.entranceName.toUpperCase()}! (+${transitionRefund} ⚙️)`
     );
-    this.sound.playUpgrade();
+    this.sound.playTdBuild();
     this.callbacks.onHudDirty();
   }
 
@@ -1929,9 +1931,13 @@ export class CapitalTowerDefenseController {
           u.rig.root.scale.setScalar(s0 * hordeScale);
         }
       }
+      if (!this.podWhistlePlayed && this.introElapsed >= 0.45 && this.introDropPods.length > 0) {
+        this.podWhistlePlayed = true;
+        this.sound.playDropPodWhistle();
+      }
       if (!this.introDrumPlayed && this.introElapsed >= 1.2) {
         this.introDrumPlayed = true;
-        this.sound.playBarrelBreak();
+        this.sound.playExplosion(true);
         this.callbacks.onIntroDrum?.();
       }
 
@@ -2143,6 +2149,9 @@ export class CapitalTowerDefenseController {
             pad.def.z - Math.cos(st.head.rotation.y) * 0.65,
             st.kind === 'gatling' ? 0x38bdf8 : st.kind === 'cryo' ? 0x7dd3fc : 0xf97316
           );
+          if (st.kind === 'gatling' || st.kind === 'cryo' || st.kind === 'mortar') {
+            this.sound.playTdShot(st.kind);
+          }
           if (st.kind === 'gatling') {
             st.cooldown = 0.24 / tdRateMult;
             this.spawnProjectile(
@@ -2211,6 +2220,7 @@ export class CapitalTowerDefenseController {
 
       if (hit) {
         if (pr.isMortar && pr.splashRadius > 0) {
+          this.sound.playExplosion(false);
           this.vfx.spawnImpactRing(pr.x, 0.35, pr.z, pr.color, pr.splashRadius * 0.85);
           this.vfx.spawnBurst(pr.x, 0.55, pr.z, pr.color, 12);
           for (let j = this.enemies.length - 1; j >= 0; j--) {

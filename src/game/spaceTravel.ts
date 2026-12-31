@@ -17,6 +17,7 @@ interface SpaceAsteroid {
   rotSpeedY: number;
   speedZ: number;
   hit: boolean;
+  whooshed?: boolean;
 }
 
 interface ParallaxRock {
@@ -1515,6 +1516,8 @@ export class SpaceTravelController {
     this.stepCount = 0;
 
     this.buildScene(targetPlanet);
+    this.sound.startSpaceEngine();
+    this.sound.playSpaceLaunch();
     this.callbacks.onToast(`🚀 RUMBO A ${targetPlanet.name.toUpperCase()} — ¡ESQUIVA ASTEROIDES!`);
   }
 
@@ -1790,6 +1793,7 @@ export class SpaceTravelController {
 
     this.elapsed += dt;
     this.progress = Math.min(1, this.elapsed / this.totalDuration);
+    this.sound.updateSpaceEngine(this.progress, Math.max(-1, Math.min(1, this.shipBank / 0.55)));
 
     this.shipRig?.updateFx?.(this.elapsed, 1 + this.progress * 0.7);
     for (let i = 0; i < this.thrusterFlames.length; i++) {
@@ -1847,6 +1851,12 @@ export class SpaceTravelController {
       a.mesh.rotation.x += a.rotSpeedX * dt;
       a.mesh.rotation.y += a.rotSpeedY * dt;
 
+      if (!a.whooshed && a.z > SHIP_Z - 1.2 && a.z < SHIP_Z + 1.8 && Math.abs(a.x - this.shipX) < 3.8) {
+        a.whooshed = true;
+        const pan = Math.max(-0.85, Math.min(0.85, (a.x - this.shipX) / 3.8));
+        this.sound.playAsteroidWhoosh(pan);
+      }
+
       if (!a.hit && this.invulnTimer <= 0 && Math.abs(a.z - SHIP_Z) < a.radius + 0.8) {
         if (Math.abs(a.x - this.shipX) < a.radius + 0.65) {
           a.hit = true;
@@ -1855,11 +1865,12 @@ export class SpaceTravelController {
           this.hitFlashTimer = 0.24;
           this.vfx.spawnBurst(this.shipX, 0.8, 5.0, 0xef4444, 22);
           this.spawnShockwave(this.shipX, SHIP_Y, SHIP_Z, 0xef4444);
-          this.sound.playDamage();
+          this.sound.playSpaceShieldHit();
           this.callbacks.onImpact?.();
           this.callbacks.onToast(`💥 ¡IMPACTO DE ASTEROIDE! ESCUDO ${this.hull}/${this.maxHull}`);
           if (this.hull <= 0) {
             this.active = false;
+            this.sound.stopSpaceEngine();
             this.callbacks.onDefeat(this.scoreEarned);
             return;
           }
@@ -1887,7 +1898,7 @@ export class SpaceTravelController {
         this.scoreEarned += 150;
         this.vfx.spawnBurst(this.shipX, 0.8, 5.0, 0xfacc15, 16);
         this.spawnShockwave(this.shipX, SHIP_Y, SHIP_Z, 0xfacc15);
-        this.sound.playUpgrade();
+        this.sound.playSpaceRingBoost();
         this.callbacks.onRingCollect?.();
         this.root.remove(r.group);
         this.disposeObjectResources(r.group);
@@ -1919,6 +1930,8 @@ export class SpaceTravelController {
     if (this.progress >= 1 && this.asteroids.every((a) => a.z > 8)) {
       const clearBonus = 20 + this.collectedCoins;
       this.active = false;
+      this.sound.stopSpaceEngine();
+      this.sound.playHyperspaceArrival();
       this.callbacks.onVictory(clearBonus, this.scoreEarned + 500);
     }
   }
@@ -1947,6 +1960,7 @@ export class SpaceTravelController {
 
   public stop(): void {
     this.active = false;
+    this.sound.stopSpaceEngine();
     this.backdropRig = null;
     this.contrailRig = null;
     this.shipRig = null;
