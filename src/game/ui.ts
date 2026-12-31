@@ -13,7 +13,15 @@ import {
   type CapitalComicPlanetId
 } from './capitalComicAssets';
 import { FINALE_COMIC_PANELS } from './finaleComicAssets';
-import { getComicPanelVoice } from './voiceScript';
+import { getComicPanelVoice, getTutorialVoice } from './voiceScript';
+import {
+  formatNum,
+  getCurrentLang,
+  onLanguageChange,
+  SUPPORTED_LANGUAGES,
+  t,
+  type LangCode
+} from './i18n';
 import {
   CAMPAIGN_PLANETS,
   getLowerLevelZonesProgress,
@@ -95,6 +103,7 @@ export interface UiHandlers {
   onStepCinematicReel: (delta: -1 | 1) => void;
   onReplayCinematicReel: () => void;
   onExitCinematicReel: () => void;
+  onChangeLanguage: (lang: LangCode) => void;
 }
 
 export class GameUi {
@@ -179,6 +188,7 @@ export class GameUi {
   private mapSettingsMenu = document.getElementById('map-settings-menu')!;
   private mapMuteBtn = document.getElementById('map-mute-btn') as HTMLButtonElement;
   private mapMuteLabel = document.getElementById('map-mute-label')!;
+  private langSelect = document.getElementById('lang-select') as HTMLSelectElement;
   private resetBtnLabel = document.getElementById('reset-btn-label')!;
   private shopSheet = document.getElementById('shop-sheet')!;
   private shopSheetBackdrop = document.getElementById('shop-sheet-backdrop')!;
@@ -528,19 +538,19 @@ export class GameUi {
       if (!this.resetArmed) {
         this.resetArmed = true;
         this.resetBtn.classList.add('confirm');
-        this.resetBtnLabel.textContent = '¿Reiniciar?';
+        this.resetBtnLabel.textContent = t('settings_reset_confirm');
         window.clearTimeout(this.resetConfirmTimer);
         this.resetConfirmTimer = window.setTimeout(() => {
           this.resetArmed = false;
           this.resetBtn.classList.remove('confirm');
-          this.resetBtnLabel.textContent = 'Reiniciar';
+          this.resetBtnLabel.textContent = t('settings_reset');
         }, 3000);
         return;
       }
       window.clearTimeout(this.resetConfirmTimer);
       this.resetArmed = false;
       this.resetBtn.classList.remove('confirm');
-      this.resetBtnLabel.textContent = 'Reiniciar';
+      this.resetBtnLabel.textContent = t('settings_reset');
       this.closeRewardedAd();
       this.closeIapModal();
       this.closeSettingsMenu();
@@ -645,25 +655,35 @@ export class GameUi {
       handlers.onDismissTutorial();
     });
 
-    // Populate Admin Mode planet dropdown & wire events
-    this.adminPlanetSelect.innerHTML = '';
-    CAMPAIGN_PLANETS.forEach((p, idx) => {
+    // Populate global 20-language selector inside Settings popover
+    this.langSelect.innerHTML = '';
+    for (const info of SUPPORTED_LANGUAGES) {
       const opt = document.createElement('option');
-      opt.value = String(idx);
-      opt.textContent = `${p.order}. ${p.name} — ${p.subtitle}`;
-      this.adminPlanetSelect.appendChild(opt);
+      opt.value = info.code;
+      opt.textContent = `${info.flag} ${info.nativeName}`;
+      this.langSelect.appendChild(opt);
+    }
+    this.langSelect.value = getCurrentLang();
+    this.langSelect.addEventListener('change', () => {
+      handlers.onChangeLanguage(this.langSelect.value as LangCode);
+    });
+    onLanguageChange((lang) => {
+      this.langSelect.value = lang;
+      this.populateLocalizedSelects();
+      this.lastShopSig = '';
+      this.lastMapSignature = '';
+      this.shopVideoSub.textContent = t('shop_video_sub', { amount: formatNum(SHOP_AD_COINS_REWARD) });
+      this.renderShopCoinPacks();
+      if (this.lastSnapshot) {
+        this.render(this.lastSnapshot);
+      }
     });
 
+    // Populate Admin Mode planet dropdown & cinematics reel selector
+    this.populateLocalizedSelects();
     this.openCinematicsBtn.addEventListener('click', () => {
       this.closeSettingsMenu();
       handlers.onStartCinematicReel(0);
-    });
-    this.reelSelect.innerHTML = '';
-    CINEMATIC_REEL_ITEMS.forEach((item, idx) => {
-      const opt = document.createElement('option');
-      opt.value = String(idx);
-      opt.textContent = item.label;
-      this.reelSelect.appendChild(opt);
     });
     this.cinematicReelBar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.cinematicReelBar.addEventListener('click', (e) => e.stopPropagation());
@@ -871,6 +891,61 @@ export class GameUi {
     this.adminLevelPreview.textContent = `Auto: +1 Marine Nv.${rec.startSquadLevel} (${startSq}👥) · Daño Nv.${rec.damageLevel} (${dmgPct}%) · Cadencia Nv.${rec.fireRateLevel} (${rofPct}%)`;
   }
 
+  private populateLocalizedSelects(): void {
+    const prevAdminPlanet = this.adminPlanetSelect.value;
+    this.adminPlanetSelect.innerHTML = '';
+    CAMPAIGN_PLANETS.forEach((p, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = `${p.order}. ${p.name} — ${t(`planet_${p.id}_sub`)}`;
+      this.adminPlanetSelect.appendChild(opt);
+    });
+    if (prevAdminPlanet) this.adminPlanetSelect.value = prevAdminPlanet;
+
+    const prevReel = this.reelSelect.value;
+    this.reelSelect.innerHTML = '';
+    CINEMATIC_REEL_ITEMS.forEach((item, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      const reelKey = `reel_${String(idx + 1).padStart(2, '0')}`;
+      opt.textContent = t(reelKey) || item.label;
+      this.reelSelect.appendChild(opt);
+    });
+    if (prevReel) this.reelSelect.value = prevReel;
+  }
+
+  private skinKeyPrefix(id: MarineSkinId): string {
+    return id === 'desert_commando'
+      ? 'dune'
+      : id === 'arctic_ghost'
+        ? 'glacial'
+        : id === 'crimson_ops'
+          ? 'crimson'
+          : id === 'cyber_ronin'
+            ? 'quantum'
+            : id === 'golden_commander'
+              ? 'golden'
+              : 'vanguard';
+  }
+
+  private rarityLabel(rarity: string): string {
+    return rarity === 'LEGENDARIA'
+      ? t('rarity_legendary')
+      : rarity === 'ÉPICA'
+        ? t('rarity_epic')
+        : rarity === 'RARA'
+          ? t('rarity_rare')
+          : t('rarity_common');
+  }
+
+  private buildTutChips(key: string): string {
+    const tones = ['blue', 'bad', 'gold', 'good'];
+    return t(key)
+      .split('|')
+      .map((label, i) => `<span class="tut-chip ${tones[i % tones.length]}">${label}</span>`)
+      .join('');
+  }
+
   private closeRewardedAd(): void {
     if (this.adTimerId) {
       window.clearInterval(this.adTimerId);
@@ -881,10 +956,10 @@ export class GameUi {
 
   private showRewardedAd(rewardLabel: string, onComplete: () => void): void {
     this.closeRewardedAd();
-    this.adTitleEl.textContent = 'ANUNCIO EN REPRODUCCIÓN';
+    this.adTitleEl.textContent = t('ad_title');
     this.adRewardDescEl.textContent = rewardLabel;
     this.adProgressFill.style.width = '0%';
-    this.adCountdownEl.textContent = 'Recompensa en 5s...';
+    this.adCountdownEl.textContent = t('ad_countdown', { sec: 5 });
     this.overlayAd.classList.remove('hidden');
 
     const totalMs = 5000;
@@ -895,7 +970,7 @@ export class GameUi {
       const leftSec = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
       this.adProgressFill.style.width = `${pct.toFixed(1)}%`;
       this.adCountdownEl.textContent =
-        leftSec > 0 ? `Recompensa en ${leftSec}s...` : '¡Recompensa lista!';
+        leftSec > 0 ? t('ad_countdown', { sec: leftSec }) : t('ad_countdown_done');
 
       if (elapsed >= totalMs) {
         this.closeRewardedAd();
@@ -1054,22 +1129,23 @@ export class GameUi {
     const equipped = equippedSkin === skin.id;
     const canAfford = coins >= skin.priceCoins;
     const rc = this.getRarityClass(skin.rarity);
+    const sk = this.skinKeyPrefix(skin.id);
     this.shopShowcaseEl.dataset.rarity = skin.rarity;
     this.shopShowcaseRarity.className = `skin-rarity ${rc}`;
-    this.shopShowcaseRarity.textContent = skin.rarity;
-    this.shopShowcaseName.textContent = skin.name;
-    this.shopShowcaseTagline.textContent = skin.tagline;
+    this.shopShowcaseRarity.textContent = this.rarityLabel(skin.rarity);
+    this.shopShowcaseName.textContent = t(`skin_${sk}_name`);
+    this.shopShowcaseTagline.textContent = t(`skin_${sk}_tag`);
     if (skin.damageBonusPct > 0) {
-      this.shopShowcaseBonus.textContent = `⚔ ${skin.bonusLabel}`;
+      this.shopShowcaseBonus.textContent = `⚔ ${t(`skin_${sk}_bonus`)}`;
       this.shopShowcaseBonus.className = `skin-bonus-pill${skin.bonusPlanetId === 'all' ? ' legendary' : ''}`;
     } else {
       this.shopShowcaseBonus.className = 'skin-bonus-pill hidden';
     }
     this.shopShowcaseCta.textContent = equipped
-      ? '✓ EQUIPADA'
+      ? t('shop_equipped')
       : owned
-        ? 'EQUIPAR'
-        : `COMPRAR · ${skin.priceCoins.toLocaleString('es-ES')} $`;
+        ? t('shop_equip')
+        : t('shop_buy_price', { price: formatNum(skin.priceCoins) });
     this.shopShowcaseCta.className = `skin-action-btn showcase-cta${equipped ? ' equipped' : owned ? ' owned' : canAfford ? '' : ' locked-coins'}`;
     this.shopShowcaseCta.disabled = equipped;
   }
@@ -1090,19 +1166,26 @@ export class GameUi {
   private renderShopCoinPacks(): void {
     this.shopCoinsGrid.innerHTML = '';
     for (const pack of SHOP_COIN_PACKS) {
+      const packName = t(pack.id);
+      const badgeLabel =
+        pack.id === 'pack_medium'
+          ? t('shop_badge_popular')
+          : pack.id === 'pack_large'
+            ? t('shop_badge_best')
+            : '';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'coin-pack-card';
       btn.innerHTML = `
-        ${pack.badge ? `<span class="coin-pack-badge">${pack.badge}</span>` : ''}
-        <span class="coin-pack-amount">+${pack.coins.toLocaleString('es-ES')} $</span>
-        <span class="coin-pack-name">${pack.name}</span>
+        ${badgeLabel ? `<span class="coin-pack-badge">${badgeLabel}</span>` : ''}
+        <span class="coin-pack-amount">+${formatNum(pack.coins)} $</span>
+        <span class="coin-pack-name">${packName}</span>
         <span class="coin-pack-price">${pack.priceEur}</span>
       `;
       btn.addEventListener('click', () => {
         this.openIapModal(
-          `${pack.name} (+${pack.coins.toLocaleString('es-ES')} $)`,
-          'Pack de monedas para subir de nivel tu escuadrón',
+          `${packName} (+${formatNum(pack.coins)} $)`,
+          t('shop_pack_desc'),
           pack.priceEur,
           () => this.handlers.onPurchaseCoinPack(pack.id)
         );
@@ -1128,30 +1211,32 @@ export class GameUi {
       const rarityClass = this.getRarityClass(skin.rarity);
       const portrait = this.skinPortraitCache?.get(skin.id);
 
+      const sk = this.skinKeyPrefix(skin.id);
+      const skinName = t(`skin_${sk}_name`);
       const card = document.createElement('div');
       card.className = `skin-card ${rarityClass}${equipped ? ' equipped' : ''}${isInspecting ? ' inspecting' : ''}`;
       const btnLabel = equipped
-        ? '✓ EQUIPADA'
+        ? t('shop_equipped')
         : owned
-          ? 'EQUIPAR'
-          : `${skin.priceCoins.toLocaleString('es-ES')} $`;
+          ? t('shop_equip')
+          : `${formatNum(skin.priceCoins)} $`;
       const btnClass = `skin-action-btn${equipped ? ' equipped' : owned ? ' owned' : canAfford ? '' : ' locked-coins'}`;
       const previewContent = portrait
-        ? `<img class="skin-portrait-img" src="${portrait}" alt="${skin.name}" draggable="false" />`
+        ? `<img class="skin-portrait-img" src="${portrait}" alt="${skinName}" draggable="false" />`
         : `<div class="skin-portrait-loading" aria-hidden="true"></div>`;
       const featuredBadge =
-        skin.id === 'golden_commander' ? `<span class="skin-featured-badge">★ TOP</span>` : '';
+        skin.id === 'golden_commander' ? `<span class="skin-featured-badge">${t('shop_featured')}</span>` : '';
       const bonusHtml =
         skin.damageBonusPct > 0
-          ? `<div class="skin-bonus-pill${skin.bonusPlanetId === 'all' ? ' legendary' : ''}">⚔ ${skin.bonusLabel}</div>`
-          : `<div class="skin-bonus-pill neutral">Sin bonificador</div>`;
+          ? `<div class="skin-bonus-pill${skin.bonusPlanetId === 'all' ? ' legendary' : ''}">⚔ ${t(`skin_${sk}_bonus`)}</div>`
+          : `<div class="skin-bonus-pill neutral">${t('shop_no_bonus')}</div>`;
       card.innerHTML = `
         <div class="skin-preview-box ${rarityClass}">
-          <span class="skin-rarity ${rarityClass}">${skin.rarity}</span>
+          <span class="skin-rarity ${rarityClass}">${this.rarityLabel(skin.rarity)}</span>
           ${featuredBadge}
           ${previewContent}
         </div>
-        <div class="skin-name">${skin.name}</div>
+        <div class="skin-name">${skinName}</div>
         ${bonusHtml}
         <button type="button" class="${btnClass}" ${equipped ? 'disabled' : ''}>${btnLabel}</button>
       `;
@@ -1321,31 +1406,31 @@ export class GameUi {
       targetUnlocked &&
       Math.abs(this.galaxyTargetPlanetIdx - snapshot.planetIndex) > 1;
     this.galaxyPlanetStatus.textContent = isDestroyed
-      ? 'Nexo Zero · 💥 Planeta destruido'
+      ? t('galaxy_status_destroyed')
       : isFastTravel
-        ? `${selectedTargetPlanet.name} · Salto rápido (📺)`
-        : `${selectedTargetPlanet.name} · ${selectedTargetPlanet.subtitle}`;
+        ? t('galaxy_status_fast', { planet: selectedTargetPlanet.name })
+        : `${selectedTargetPlanet.name} · ${t(`planet_${selectedTargetPlanet.id}_sub`)}`;
     this.galaxyTravelBtn.classList.toggle('fast-travel', isFastTravel);
     if (isDestroyed) {
       this.galaxyTravelBtn.disabled = true;
-      this.galaxyTravelBtn.textContent = '💥 NEXO ZERO DESTRUIDO';
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_destroyed');
     } else if (!targetUnlocked) {
       this.galaxyTravelBtn.disabled = true;
-      this.galaxyTravelBtn.textContent = `🔒 ${selectedTargetPlanet.name.toUpperCase()} BLOQUEADO`;
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_locked', { planet: selectedTargetPlanet.name.toUpperCase() });
     } else if (isCurrent) {
       this.galaxyTravelBtn.disabled = false;
-      this.galaxyTravelBtn.textContent = `🗺️ VER ${selectedTargetPlanet.name.toUpperCase()} →`;
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_view', { planet: selectedTargetPlanet.name.toUpperCase() });
     } else if (isFastTravel) {
       this.galaxyTravelBtn.disabled = false;
-      this.galaxyTravelBtn.textContent = `📺 VIAJE RÁPIDO A ${selectedTargetPlanet.name.toUpperCase()} →`;
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_fast', { planet: selectedTargetPlanet.name.toUpperCase() });
     } else {
       this.galaxyTravelBtn.disabled = false;
-      this.galaxyTravelBtn.textContent = `🚀 VIAJAR A ${selectedTargetPlanet.name.toUpperCase()} →`;
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_travel', { planet: selectedTargetPlanet.name.toUpperCase() });
     }
 
     if (snapshot.underAttackZoneId && snapshot.underAttackZoneName) {
       this.defenseAlertBtn.classList.remove('hidden');
-      this.defenseAlertBtn.textContent = `⚠️ ¡CONTRAATAQUE EN ${snapshot.underAttackZoneName.toUpperCase()}! DEFENDER AHORA →`;
+      this.defenseAlertBtn.textContent = t('defense_alert_btn', { zone: snapshot.underAttackZoneName.toUpperCase() });
     } else {
       this.defenseAlertBtn.classList.add('hidden');
     }
@@ -1371,21 +1456,30 @@ export class GameUi {
     const zoneUnderAttack = snapshot.underAttackZoneId === region.id;
     const tierStyle = ZONE_TIER_STYLES[region.level];
     const zoneBadgeText = zoneUnderAttack
-      ? '⚠️ ¡Contraataque!'
+      ? t('zone_badge_attack')
       : zoneDone
         ? zoneDefended
-          ? `🛡️ Nv.${region.level} Asegurada`
-          : `✓ Nv.${region.level} Liberada`
-        : `Nv.${region.level} ${tierStyle.stars} · ${conqueredDists}/${region.territories.length} Distritos`;
+          ? t('zone_badge_defended', { lvl: region.level })
+          : t('zone_badge_liberated', { lvl: region.level })
+        : t('zone_badge_progress', {
+            lvl: region.level,
+            stars: tierStyle.stars,
+            done: conqueredDists,
+            total: region.territories.length
+          });
 
     this.mapRegionName.textContent = `Z${region.index + 1} · ${region.name}`;
     this.mapRegionProgress.textContent = zoneBadgeText;
     this.mapRegionProgress.classList.toggle('liberated', zoneDone);
     this.mapRegionDesc.textContent = region.description;
-    this.openZoneBtn.textContent = `🗺️ ABRIR ${region.name.toUpperCase()} (NV.${region.level} · ${region.territories.length} DISTRITOS) →`;
+    this.openZoneBtn.textContent = t('open_zone_btn', {
+      zone: region.name.toUpperCase(),
+      lvl: region.level,
+      count: region.territories.length
+    });
 
-    this.zoneMapTitle.textContent = `Z${region.index + 1} · ${region.name} (Nv.${region.level})`;
-    this.zoneMapCount.textContent = `${conqueredDists}/${region.territories.length} Distritos`;
+    this.zoneMapTitle.textContent = t('zone_map_title', { num: region.index + 1, zone: region.name, lvl: region.level });
+    this.zoneMapCount.textContent = t('districts_count', { done: conqueredDists, total: region.territories.length });
     this.zoneMapCount.classList.toggle('liberated', zoneDone);
 
     // 3-6 Districts pill selector (with locked vs attackable vs blue states)
@@ -1408,10 +1502,10 @@ export class GameUi {
 
     const terrDone = isTerritoryConquered(territory, snapshot.conqueredCities);
     const terrCitiesDone = getTerritoryConqueredCount(territory, snapshot.conqueredCities);
-    this.mapTerritoryName.textContent = `Distrito ${territory.index + 1}: ${territory.name}`;
+    this.mapTerritoryName.textContent = t('district_label', { num: territory.index + 1, name: territory.name });
     this.mapTerritoryProgress.textContent = terrDone
-      ? '✓ Distrito Azul'
-      : `${terrCitiesDone}/${territory.cities.length} Ciudades`;
+      ? t('district_blue')
+      : t('cities_count', { done: terrCitiesDone, total: territory.cities.length });
     this.mapTerritoryProgress.classList.toggle('liberated', terrDone);
 
     this.cityGridEl.innerHTML = '';
@@ -1425,10 +1519,10 @@ export class GameUi {
       btn.disabled = !unlocked || conquered;
       const icon = conquered ? '✅' : !unlocked ? '🔒' : isCapital ? '👑' : c.isCitadel ? '🏰' : '🤖';
       const subText = isCapital
-        ? 'Capital 👑'
+        ? t('city_sub_capital')
         : c.isCitadel
-          ? 'Bastión ■'
-          : `Jefe ${idx + 1} ●`;
+          ? t('city_sub_bastion')
+          : t('city_sub_boss', { num: idx + 1 });
       const titleSpan = document.createElement('span');
       titleSpan.textContent = `${icon} ${c.name}`;
       const subSpan = document.createElement('span');
@@ -1451,13 +1545,17 @@ export class GameUi {
     const pending = snapshot.passivePendingCoins;
 
     this.passivePlanetTitle.textContent = planet.name.toUpperCase();
-    this.passiveRateDesc.textContent = `${doneZones}/${planet.regions.length} zonas conquistadas · +${snapshot.passiveHourlyRate} monedas/h`;
+    this.passiveRateDesc.textContent = t('passive_rate_desc', {
+      done: doneZones,
+      total: planet.regions.length,
+      rate: snapshot.passiveHourlyRate
+    });
     this.passiveTimeFill.style.width = `${pct.toFixed(1)}%`;
-    this.passiveTimeLabel.textContent = `Acumulado: ${mins}m / 60m (máx. 1h)`;
+    this.passiveTimeLabel.textContent = t('passive_time_label', { mins });
     this.passiveAmountVal.textContent = String(pending);
-    this.passiveCollectBtn.textContent = `💰 RECOGER (+${pending} $)`;
+    this.passiveCollectBtn.textContent = t('passive_collect', { amount: pending });
     this.passiveCollectBtn.disabled = pending <= 0;
-    this.passiveCollectX3Btn.textContent = `📺 VER VÍDEO ×3 (+${pending * 3} $)`;
+    this.passiveCollectX3Btn.textContent = t('passive_collect_x3', { amount: pending * 3 });
     this.passiveCollectX3Btn.disabled = pending <= 0;
   }
 
@@ -1521,112 +1619,86 @@ export class GameUi {
       this.victoryUpgradeDock?.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-down');
       this.tutArrow.textContent = '▼';
-      this.tutTag.textContent = 'ARSENAL VANGUARD';
-      this.tutTitle.textContent = '¡REFORZAD EL ESCUADRÓN!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🛡️ +1 Marine</span><span class="tut-chip bad">💥 +Potencia</span><span class="tut-chip gold">⚡ +Cadencia</span>';
-      this.tutDesc.textContent =
-        'El botín de batalla está listo, Comandante. Invierte tus créditos abajo para reforzar el próximo asalto.';
-      this.tutOkBtn.textContent = '✓ RECIBIDO';
+      this.tutTag.textContent = t('tut_postgame_tag');
+      this.tutTitle.textContent = t('tut_postgame_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_postgame_chips');
+      this.tutDesc.textContent = getTutorialVoice('postgame_upgrades').text;
+      this.tutOkBtn.textContent = t('tut_postgame_ok');
     } else if (tut === 'siege_basics') {
       this.siegeBar.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-down');
       this.tutArrow.textContent = '▼';
-      this.tutTag.textContent = 'BRECHA EN EL BASTIÓN';
-      this.tutTitle.textContent = '¡ASALTO AL NÚCLEO ENEMIGO!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip gold">⚡ Energía</span><span class="tut-chip blue">1–4 Refuerzos</span><span class="tut-chip bad">🏰 Demolición</span>';
-      this.tutDesc.textContent =
-        'Los reactores recargan energía. Despliega escuadras abajo y reduce su bastión a escombros.';
-      this.tutOkBtn.textContent = '▶ ¡A LA CARGA!';
+      this.tutTag.textContent = t('tut_siege_tag');
+      this.tutTitle.textContent = t('tut_siege_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_siege_chips');
+      this.tutDesc.textContent = getTutorialVoice('siege_basics').text;
+      this.tutOkBtn.textContent = t('tut_siege_ok');
     } else if (tut === 'td_basics') {
       this.tdBar.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-down');
       this.tutArrow.textContent = '▼';
-      this.tutTag.textContent = 'DEFENSA DE LA CAPITAL';
-      this.tutTitle.textContent = '¡FORTIFICA LOS ACCESOS!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip gold">⚙️ Chatarra</span><span class="tut-chip blue">1–4 Torres</span><span class="tut-chip bad">🛡️ Protege el núcleo</span>';
-      this.tutDesc.textContent =
-        'El enemigo avanza hacia la capital, Comandante. Elige una torre o barricada abajo y toca una casilla verde para construirla antes de la oleada.';
-      this.tutOkBtn.textContent = '▶ ¡A DEFENDER!';
+      this.tutTag.textContent = t('tut_td_tag');
+      this.tutTitle.textContent = t('tut_td_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_td_chips');
+      this.tutDesc.textContent = getTutorialVoice('td_basics').text;
+      this.tutOkBtn.textContent = t('tut_td_ok');
     } else if (tut === 'exit_to_map') {
       this.victoryMapBtnEl?.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-down');
       this.tutArrow.textContent = '▼';
-      this.tutTag.textContent = 'TRANSMISIÓN DEL MANDO';
-      this.tutTitle.textContent = 'TERRITORIO RECONQUISTADO';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🟦 Sector aliado</span><span class="tut-chip gold">🔓 Nuevas rutas</span>';
-      this.tutDesc.textContent =
-        'La línea enemiga ha cedido. Abre el «MAPA TÁCTICO» abajo para trazar la siguiente ofensiva.';
-      this.tutOkBtn.textContent = '✓ ENTENDIDO';
+      this.tutTag.textContent = t('tut_exit_tag');
+      this.tutTitle.textContent = t('tut_exit_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_exit_chips');
+      this.tutDesc.textContent = getTutorialVoice('exit_to_map').text;
+      this.tutOkBtn.textContent = t('tut_exit_ok');
     } else if (tut === 'district_unlocked') {
       this.tutArrow.classList.add('hidden');
-      this.tutTag.textContent = 'CENTRO DE MANDO';
-      this.tutTitle.textContent = '¡AVANCE EN EL FRENTE!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🟦 Liberado</span><span class="tut-chip gold">● Comandantes</span><span class="tut-chip bad">■ Bastión</span>';
-      this.tutDesc.textContent =
-        'Las rutas vecinas han quedado expuestas. Toma cada distrito conectado y repele su contraataque para asegurar la zona.';
-      this.tutOkBtn.textContent = '▶ CONTINUAR OFENSIVA';
+      this.tutTag.textContent = t('tut_district_tag');
+      this.tutTitle.textContent = t('tut_district_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_district_chips');
+      this.tutDesc.textContent = getTutorialVoice('district_unlocked').text;
+      this.tutOkBtn.textContent = t('tut_district_ok');
     } else if (tut === 'planet_regions') {
       this.tutArrow.classList.add('hidden');
-      this.tutTag.textContent = 'ÓRBITA TÁCTICA';
-      this.tutTitle.textContent = '¡PRIMER SECTOR LIBERADO!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🟦 Zona aliada</span><span class="tut-chip bad">🟥 Frente activo</span><span class="tut-chip gold">👑 Capital</span>';
-      this.tutDesc.textContent =
-        'Vanguard ya tiene cabeza de playa. Rota el globo y libera las zonas contiguas hasta asaltar la capital enemiga.';
-      this.tutOkBtn.textContent = '▶ SIGUIENTE INFORME';
+      this.tutTag.textContent = t('tut_planet_tag');
+      this.tutTitle.textContent = t('tut_planet_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_planet_chips');
+      this.tutDesc.textContent = getTutorialVoice('planet_regions').text;
+      this.tutOkBtn.textContent = t('tut_planet_ok');
     } else if (tut === 'zone_passive') {
       this.passiveVaultBtn.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-up');
       this.tutArrow.textContent = '▲';
-      this.tutTag.textContent = 'INGRESOS DE ZONA';
-      this.tutTitle.textContent = '¡TESORO DE ZONA ACTIVO!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip gold">🏦 Ingreso pasivo</span><span class="tut-chip blue">⏱️ Hasta 1 h</span><span class="tut-chip good">📺 ×3 Suministros</span>';
-      this.tutDesc.textContent =
-        'Cada zona liberada reactiva su industria y genera créditos de forma pasiva. Toca la bóveda dorada arriba para recoger el tributo.';
-      this.tutOkBtn.textContent = '✓ RECIBIDO';
+      this.tutTag.textContent = t('tut_zone_passive_tag');
+      this.tutTitle.textContent = t('tut_zone_passive_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_zone_passive_chips');
+      this.tutDesc.textContent = getTutorialVoice('zone_passive').text;
+      this.tutOkBtn.textContent = t('tut_zone_passive_ok');
     } else if (tut === 'galaxy_passive') {
       this.galaxyTravelBtn.classList.add('tut-highlight');
       this.tutArrow.classList.add('hidden');
-      const prevPlanetName = (
-        CAMPAIGN_PLANETS[Math.max(0, snapshot.planetIndex - 1)] ?? CAMPAIGN_PLANETS[0]
-      ).name;
-      this.tutTag.textContent = 'TRIBUTO GALÁCTICO';
-      this.tutTitle.textContent = '¡FINANCIA LA CAMPAÑA!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip gold">🪐 Mundos libres</span><span class="tut-chip good">💰 Tributo pasivo</span><span class="tut-chip blue">🚀 Viaja y cobra</span>';
-      this.tutDesc.textContent =
-        `Tus planetas conquistados como ${prevPlanetName} siguen generando créditos de forma pasiva, Comandante. Viaja de vuelta a ellos desde el Mapa Galáctico para recoger su tributo.`;
-      this.tutOkBtn.textContent = '✓ A SUS ÓRDENES';
+      this.tutTag.textContent = t('tut_galaxy_passive_tag');
+      this.tutTitle.textContent = t('tut_galaxy_passive_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_galaxy_passive_chips');
+      this.tutDesc.textContent = getTutorialVoice('galaxy_passive').text;
+      this.tutOkBtn.textContent = t('tut_galaxy_passive_ok');
     } else if (tut === 'galaxy_fast_travel') {
       this.galaxyTravelBtn.classList.add('tut-highlight');
       this.tutArrow.classList.add('hidden');
-      const farPlanetName = (
-        CAMPAIGN_PLANETS[this.galaxyTargetPlanetIdx] ?? CAMPAIGN_PLANETS[0]
-      ).name;
-      this.tutTag.textContent = 'SALTO HIPERESPACIAL';
-      this.tutTitle.textContent = '¡VIAJE RÁPIDO DIRECTO!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip good">📺 Ver anuncio</span><span class="tut-chip blue">⚡ Sin escalas</span><span class="tut-chip gold">💰 Recoge tributos</span>';
-      this.tutDesc.textContent =
-        `El vuelo normal solo llega a planetas contiguos, Comandante. Para saltar directo a mundos lejanos como ${farPlanetName} sin pasar por los intermedios, usa el botón de Viaje Rápido viendo un anuncio.`;
-      this.tutOkBtn.textContent = '✓ ENTENDIDO';
+      this.tutTag.textContent = t('tut_fast_tag');
+      this.tutTitle.textContent = t('tut_fast_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_fast_chips');
+      this.tutDesc.textContent = getTutorialVoice('galaxy_fast_travel').text;
+      this.tutOkBtn.textContent = t('tut_fast_ok');
     } else {
       // 'galaxy_travel'
       this.galaxyTravelBtn.classList.add('tut-highlight');
       this.tutArrow.classList.add('hidden');
-      this.tutTag.textContent = 'PUENTE ESTELAR';
-      this.tutTitle.textContent = '¡MUNDO LIBERADO!';
-      this.tutVisualRow.innerHTML =
-        '<span class="tut-chip gold">👑 Valkar-IV libre</span><span class="tut-chip blue">🚀 Salto orbital</span><span class="tut-chip good">🌍 Kryos-9</span>';
-      this.tutDesc.textContent =
-        'La flota espera órdenes, Comandante. Fija rumbo al siguiente planeta y atraviesa el cinturón de asteroides para abrir un nuevo frente.';
-      this.tutOkBtn.textContent = '✓ FIJAR RUMBO';
+      this.tutTag.textContent = t('tut_galaxy_tag');
+      this.tutTitle.textContent = t('tut_galaxy_title');
+      this.tutVisualRow.innerHTML = this.buildTutChips('tut_galaxy_chips');
+      this.tutDesc.textContent = getTutorialVoice('galaxy_travel').text;
+      this.tutOkBtn.textContent = t('tut_galaxy_ok');
     }
   }
 
@@ -1791,8 +1863,8 @@ export class GameUi {
       this.bossIntroCard.dataset.planet = snapshot.bossIntroPlanetId;
       this.bossIntroCard.classList.toggle('is-planet-final', snapshot.bossIntroIsPlanetFinal);
       this.bossIntroStamp.textContent = snapshot.bossIntroIsPlanetFinal
-        ? '👑 JEFE FINAL DE PLANETA 👑'
-        : '⚠ AMENAZA DETECTADA';
+        ? t('boss_stamp_final')
+        : t('boss_stamp_normal');
       this.bossIntroName.textContent = snapshot.bossIntroName;
       this.bossIntroSubtitle.textContent = snapshot.bossIntroSubtitle;
       if (!this.lastBossIntroActive) {
@@ -1812,17 +1884,17 @@ export class GameUi {
     }
 
     this.hudSector.textContent = inSpaceTravel
-      ? 'ESPACIO'
+      ? t('hud_space')
       : snapshot.planetName.split('-')[0].toUpperCase();
     this.hudLevel.textContent = inSpaceTravel
-      ? '🚀 HIPERES.'
+      ? t('hud_hyper')
       : inCapitalTd
-        ? `👑 TD · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves}`
+        ? t('hud_td_wave', { wave: snapshot.tdWave, max: snapshot.tdMaxWaves })
         : inDefense
-          ? `🛡️ DEF·NV${snapshot.regionLevel}`
+          ? t('hud_def_lvl', { lvl: snapshot.regionLevel })
           : snapshot.isCitadel
-            ? `👑 NV${snapshot.regionLevel}·BASTIÓN`
-            : `NV${snapshot.regionLevel}·JEFE ${snapshot.cityIndex + 1}`;
+            ? t('hud_bastion_lvl', { lvl: snapshot.regionLevel })
+            : t('hud_boss_lvl', { lvl: snapshot.regionLevel, num: snapshot.cityIndex + 1 });
     this.hudProgressIcon.textContent = inSpaceTravel
       ? '🪐'
       : inCapitalTd
@@ -1835,15 +1907,15 @@ export class GameUi {
     this.vanguardNameLabel.textContent = inCapitalTd
       ? `👑 ${snapshot.tdEntranceName.toUpperCase()}`
       : inDefense
-        ? '🛡️ FORTALEZA ALIADA'
-        : 'PUESTO VANGUARD';
+        ? t('hud_fortress_ally')
+        : t('hud_vanguard_outpost');
     this.bastionNameLabel.textContent = inCapitalTd
-      ? `⚠️ OLEADA ${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdEnemiesLeft} enemigos)`
+      ? t('hud_wave_enemies', { wave: snapshot.tdWave, max: snapshot.tdMaxWaves, left: snapshot.tdEnemiesLeft })
       : inDefense
-        ? `⚠️ INVASIÓN EN RUTA (${snapshot.defenseEnemiesLeft}/${snapshot.defenseEnemiesTotal})`
+        ? t('hud_invasion_route', { left: snapshot.defenseEnemiesLeft, total: snapshot.defenseEnemiesTotal })
         : snapshot.isCitadel
-          ? '👑 CIUDADELA CARMESÍ'
-          : 'PUESTO CARMESÍ';
+          ? t('hud_citadel_enemy')
+          : t('hud_outpost_enemy');
     const curPlanet = CAMPAIGN_PLANETS[snapshot.planetIndex];
     if (curPlanet) {
       this.stageEl.dataset.planet = curPlanet.id;
@@ -1853,22 +1925,22 @@ export class GameUi {
       : false;
     this.victoryBadgeTag.textContent =
       snapshot.lastOutcomeKind === 'space_win'
-        ? `🚀 ¡ATERRIZAJE EN ${snapshot.spaceTargetPlanetName.toUpperCase()}!`
+        ? t('victory_badge_space', { planet: snapshot.spaceTargetPlanetName.toUpperCase() })
         : snapshot.lastOutcomeKind === 'defense_win'
           ? curPlanetOwned
-            ? '👑 ¡PLANETA CONQUISTADO — ES TUYO!'
-            : '🛡️ ¡REGIÓN ASEGURADA!'
+            ? t('victory_badge_planet')
+            : t('victory_badge_defense')
           : snapshot.underAttackZoneId
             ? snapshot.isPlanetCapital
-              ? '⚠️ ¡CAPITAL TOMADA — DEFENSA DE TORRES!'
-              : '⚠️ ¡ZONA CAPTURADA — CONTRAATAQUE!'
+              ? t('victory_badge_cap_attack')
+              : t('victory_badge_zone_attack')
             : snapshot.isCitadel
-              ? '🏰 ¡CIUDADELA LIBERADA!'
-              : '🤖 ¡JEFE DERROTADO!';
+              ? t('victory_badge_citadel')
+              : t('victory_badge_boss');
 
     this.hudProgress.style.width = `${Math.round(snapshot.progress * 100)}%`;
     this.hudCoins.textContent = String(snapshot.coins);
-    this.mapCoins.textContent = snapshot.coins.toLocaleString('es-ES');
+    this.mapCoins.textContent = formatNum(snapshot.coins);
     this.hudScore.textContent = String(snapshot.score);
     this.hudSquad.textContent = String(snapshot.squadCount);
     this.hudWeapon.textContent = snapshot.weaponLabel;
@@ -1877,7 +1949,7 @@ export class GameUi {
     if (muteUse) muteUse.setAttribute('href', soundHref);
     const mapMuteUse = this.mapMuteBtn.querySelector('use');
     if (mapMuteUse) mapMuteUse.setAttribute('href', soundHref);
-    this.mapMuteLabel.textContent = snapshot.muted ? 'Sonido: OFF' : 'Sonido: ON';
+    this.mapMuteLabel.textContent = snapshot.muted ? t('settings_sound_off') : t('settings_sound_on');
 
     const curZone = CAMPAIGN_PLANETS[snapshot.planetIndex]?.regions[snapshot.regionIndex];
     const curTerr = curZone?.territories[snapshot.territoryIndex];
@@ -1890,14 +1962,14 @@ export class GameUi {
     this.startBtn.classList.toggle('defense-ready', viewingAttackedZone);
     this.startBtn.classList.toggle('conquered-done', !viewingAttackedZone && curCityConquered);
     this.startBtn.textContent = !snapshot.assetsReady
-      ? 'CARGANDO MODELOS 3D...'
+      ? t('start_loading')
       : viewingAttackedZone
         ? curZone.level === 5
-          ? `👑 DEFENDER CAPITAL (TORRES): ${curZone.name.toUpperCase()}`
-          : `🛡️ DEFENDER CAPITAL: ${curZone.name.toUpperCase()}`
+          ? t('start_defend_td', { zone: curZone.name.toUpperCase() })
+          : t('start_defend', { zone: curZone.name.toUpperCase() })
         : curCityConquered
-          ? `✅ CONQUISTADO: ${snapshot.cityName.toUpperCase()}`
-          : `ATACAR: ${snapshot.cityName.toUpperCase()}`;
+          ? t('start_conquered', { city: snapshot.cityName.toUpperCase() })
+          : t('start_attack', { city: snapshot.cityName.toUpperCase() });
 
     this.hudRunnerSub.classList.toggle('hidden', inTactical || inBoss || inCapitalTd || inSpaceTravel);
     this.bossHud.classList.toggle('hidden', !inBoss);
@@ -1907,7 +1979,7 @@ export class GameUi {
     this.spaceHud.classList.toggle('hidden', snapshot.status !== 'space_travel');
 
     if (inBoss) {
-      this.bossNameLabel.textContent = snapshot.bossHudLabel || `JEFE: ${snapshot.cityName.toUpperCase()}`;
+      this.bossNameLabel.textContent = snapshot.bossHudLabel || t('hud_boss_prefix', { city: snapshot.cityName.toUpperCase() });
       this.bossHpText.textContent = String(snapshot.bossHp);
       const bPct = `${Math.max(0, Math.min(100, (snapshot.bossHp / Math.max(1, snapshot.bossMaxHp)) * 100))}%`;
       this.bossHpFill.style.width = bPct;
@@ -1928,8 +2000,8 @@ export class GameUi {
       this.tdSkipPrepBtn.classList.toggle('hidden', snapshot.tdPrepSec <= 0);
       this.tdWaveStatus.textContent =
         snapshot.tdPrepSec > 0
-          ? `${snapshot.tdEntranceName} · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdPrepSec}s)`
-          : `${snapshot.tdEntranceName} · OL.${snapshot.tdWave}/${snapshot.tdMaxWaves} (${snapshot.tdEnemiesLeft})`;
+          ? t('td_wave_prep', { entrance: snapshot.tdEntranceName, wave: snapshot.tdWave, max: snapshot.tdMaxWaves, sec: snapshot.tdPrepSec })
+          : t('td_wave_active', { entrance: snapshot.tdEntranceName, wave: snapshot.tdWave, max: snapshot.tdMaxWaves, left: snapshot.tdEnemiesLeft });
       for (const btn of this.tdBuildButtons) {
         const kind = btn.dataset.tdBuild as TdBuildKind;
         const cost = TD_BUILD_CONFIGS[kind].cost;
@@ -1942,7 +2014,7 @@ export class GameUi {
     }
 
     if (snapshot.status === 'space_travel') {
-      this.spaceTargetLabel.textContent = `🚀 RUMBO A ${snapshot.spaceTargetPlanetName.toUpperCase()}`;
+      this.spaceTargetLabel.textContent = t('hud_heading_to', { planet: snapshot.spaceTargetPlanetName.toUpperCase() });
       this.spaceHullText.textContent = `${snapshot.spaceHull}/${snapshot.spaceMaxHull}`;
       this.spaceBonusCoins.textContent = `+${snapshot.spaceCollectedCoins}`;
     }

@@ -6,6 +6,7 @@ import {
   type PlanetDef,
   type PlanetId
 } from './campaign';
+import { t } from './i18n';
 
 interface StarSpec {
   nx: number;
@@ -1205,14 +1206,14 @@ export class GalaxyMapView {
 
       // Top row: planet title + status badge
       const statusText = destroyed
-        ? '💥 DESTRUIDO'
+        ? t('planet_destroyed_short')
         : owned
-          ? 'LIBERADO'
+          ? t('planet_liberated_short')
           : isCurrent
-            ? 'AQUÍ'
+            ? '●'
             : unlocked
-              ? 'LISTO'
-              : 'BLOQ.';
+              ? '✓'
+              : '🔒';
       const statusBg = destroyed
         ? 'rgba(124, 45, 18, 0.48)'
         : owned
@@ -1254,7 +1255,7 @@ export class GalaxyMapView {
       ctx.font = '500 9.5px "Inter", system-ui, sans-serif';
       ctx.fillStyle = destroyed ? '#fdba74' : unlocked ? '#94a3b8' : '#64748b';
       ctx.fillText(
-        destroyed ? 'Núcleo aniquilado' : n.planet.subtitle,
+        destroyed ? t('planet_core_annihilated') : t(`planet_${n.planet.id}_sub`),
         cardX + 10,
         cardY + (compact ? 24 : 30.5),
         cardW - 20

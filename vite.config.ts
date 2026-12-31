@@ -63,7 +63,10 @@ export default defineConfig({
   base: './',
   server: {
     host: process.env.DROPBRIDGE_HOST || '127.0.0.1',
-    port: 5173
+    port: 5173,
+    watch: {
+      ignored: ['**/public/voice/**', '**/public/sfx/**']
+    }
   },
   plugins: [
     {

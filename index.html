@@ -128,7 +128,7 @@
             </div>
 
             <div class="hud-pill score-pill">
-              <span class="pill-label">PTS</span>
+              <span class="pill-label" data-i18n="hud_pts">PTS</span>
               <span id="hud-score" class="pill-value">0</span>
             </div>
           </div>
@@ -137,7 +137,7 @@
             <div class="hud-pill squad-pill">
               <span class="squad-dot"></span>
               <span id="hud-squad">1</span>
-              <span class="pill-sub">MARINES</span>
+              <span class="pill-sub" data-i18n="hud_marines">MARINES</span>
             </div>
 
             <div id="hud-combo" class="hud-pill combo-pill hidden">
@@ -207,7 +207,7 @@
 
         <div id="toast-banner" class="toast-banner hidden"></div>
 
-        <button id="mute-btn" type="button" class="mute-btn" aria-label="Silenciar o activar sonido">
+        <button id="mute-btn" type="button" class="mute-btn" aria-label="Silenciar o activar sonido" data-i18n-aria="mute_aria">
           <svg class="ico" viewBox="0 0 24 24"><use href="#ico-sound-on" /></svg>
         </button>
 
@@ -216,6 +216,7 @@
           type="button"
           class="ingame-admin-btn"
           aria-label="Abrir Modo Administrador"
+          data-i18n-title="settings_admin"
           title="Modo Administrador"
         >
           <svg class="ico" viewBox="0 0 24 24"><use href="#ico-admin" /></svg>
@@ -223,7 +224,7 @@
 
         <section id="siege-bar" class="siege-bar hidden" aria-label="Despliegue de tropas">
           <div class="energy-row">
-            <span class="energy-label"><svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-rate" /></svg> ENERGÍA</span>
+            <span class="energy-label"><svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-rate" /></svg> <span data-i18n="hud_energy">ENERGÍA</span></span>
             <div class="energy-track">
               <div id="energy-fill" class="energy-fill"></div>
             </div>
@@ -234,28 +235,28 @@
               <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">1</span>
               <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-squad" /></svg>
-              <span class="dep-name">Marine</span>
+              <span class="dep-name" data-i18n="unit_marine">Marine</span>
               <span class="dep-cost">⚡ 2</span>
             </button>
             <button type="button" class="deploy-btn" data-deploy="shotgunner">
               <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">2</span>
               <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-damage" /></svg>
-              <span class="dep-name">Escopetero</span>
+              <span class="dep-name" data-i18n="unit_shotgunner">Escopetero</span>
               <span class="dep-cost">⚡ 4</span>
             </button>
             <button type="button" class="deploy-btn" data-deploy="moto">
               <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">3</span>
               <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-rate" /></svg>
-              <span class="dep-name">Moto</span>
+              <span class="dep-name" data-i18n="unit_moto">Moto</span>
               <span class="dep-cost">⚡ 5</span>
             </button>
             <button type="button" class="deploy-btn" data-deploy="heavy">
               <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">4</span>
               <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-gatling" /></svg>
-              <span class="dep-name">Artillero</span>
+              <span class="dep-name" data-i18n="unit_heavy">Artillero</span>
               <span class="dep-cost">⚡ 7</span>
             </button>
           </div>
@@ -265,7 +266,7 @@
           <div class="td-status-row">
             <span class="td-scrap-pill">⚙️ <strong id="td-scrap-val">160</strong></span>
             <span id="td-wave-status" class="td-wave-pill">Puerta Norte · OL.1/4</span>
-            <button id="td-skip-prep-btn" type="button" class="td-skip-btn">
+            <button id="td-skip-prep-btn" type="button" class="td-skip-btn" data-i18n="td_start_wave_btn">
               ▶ OLEADA
             </button>
           </div>
@@ -274,28 +275,28 @@
               <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">1</span>
               <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-barricade" /></svg>
-              <span class="dep-name">Barricada</span>
+              <span class="dep-name" data-i18n="td_barricade">Barricada</span>
               <span class="dep-cost">⚙️ 35</span>
             </button>
             <button type="button" class="deploy-btn td-build-btn selected" data-td-build="gatling">
               <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">2</span>
               <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-gatling" /></svg>
-              <span class="dep-name">Gatling</span>
+              <span class="dep-name" data-i18n="td_gatling">Gatling</span>
               <span class="dep-cost">⚙️ 45</span>
             </button>
             <button type="button" class="deploy-btn td-build-btn" data-td-build="cryo">
               <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">3</span>
               <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-cryo" /></svg>
-              <span class="dep-name">Crio</span>
+              <span class="dep-name" data-i18n="td_cryo">Crio</span>
               <span class="dep-cost">⚙️ 65</span>
             </button>
             <button type="button" class="deploy-btn td-build-btn" data-td-build="mortar">
               <span class="card-charge" aria-hidden="true"></span>
               <span class="dep-key">4</span>
               <svg class="dep-ico" viewBox="0 0 24 24"><use href="#ico-mortar" /></svg>
-              <span class="dep-name">Mortero</span>
+              <span class="dep-name" data-i18n="td_mortar">Mortero</span>
               <span class="dep-cost">⚙️ 95</span>
             </button>
           </div>
@@ -324,25 +325,30 @@
                     type="button"
                     class="icon-action-btn"
                     aria-label="Abrir ajustes"
+                    data-i18n-aria="settings_open_aria"
                     aria-expanded="false"
                   >
                     <svg class="ico" viewBox="0 0 24 24"><use href="#ico-settings" /></svg>
                   </button>
                   <div id="map-settings-menu" class="settings-popover hidden" role="menu">
+                    <div class="settings-lang-row">
+                      <label for="lang-select" class="settings-lang-label">🌐 <span data-i18n="settings_language">Idioma</span></label>
+                      <select id="lang-select" class="settings-lang-select" aria-label="Language"></select>
+                    </div>
                     <button id="map-mute-btn" type="button" class="settings-item" role="menuitem">
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-sound-on" /></svg>
                       <span id="map-mute-label">Sonido: ON</span>
                     </button>
                     <button id="open-cinematics-btn" type="button" class="settings-item" role="menuitem">
-                      <span>🎬 Ver cinemáticas</span>
+                      <span data-i18n="settings_cinematics">🎬 Ver cinemáticas</span>
                     </button>
                     <button id="open-admin-btn" type="button" class="settings-item" role="menuitem">
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-admin" /></svg>
-                      <span>Modo Admin</span>
+                      <span data-i18n="settings_admin">Modo Admin</span>
                     </button>
                     <button id="reset-btn" type="button" class="settings-item danger" role="menuitem">
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-reset" /></svg>
-                      <span id="reset-btn-label">Reiniciar</span>
+                      <span id="reset-btn-label" data-i18n="settings_reset">Reiniciar</span>
                     </button>
                   </div>
                 </div>
@@ -364,7 +370,7 @@
 
             <div id="zone-map-container" class="zone-map-container hidden">
               <div class="zone-map-topbar">
-                <button id="back-to-globe-btn" type="button" class="back-globe-btn">
+                <button id="back-to-globe-btn" type="button" class="back-globe-btn" data-i18n="back_to_globe">
                   ← Planeta 3D
                 </button>
                 <span id="zone-map-title" class="zone-map-title">Z1 · Cañón Origen (Nv.1)</span>
@@ -376,10 +382,10 @@
 
             <div id="galaxy-container" class="galaxy-container hidden">
               <div class="zone-map-topbar galaxy-topbar">
-                <button id="back-from-galaxy-btn" type="button" class="back-globe-btn">
+                <button id="back-from-galaxy-btn" type="button" class="back-globe-btn" data-i18n="back_to_globe">
                   ← Planeta 3D
                 </button>
-                <span class="zone-map-title">Mapa Galáctico</span>
+                <span class="zone-map-title" data-i18n="galaxy_map_title">Mapa Galáctico</span>
                 <span id="galaxy-planet-status" class="region-badge">4 Planetas</span>
               </div>
               <div id="galaxy-lock-notice" class="map-lock-notice hidden"></div>
@@ -412,7 +418,7 @@
               <div class="upgrade-grid compact" data-upgrade-strip="menu">
                 <button type="button" class="upgrade-card" data-upgrade="squad">
                   <span class="upg-icon"><svg class="ico" viewBox="0 0 24 24"><use href="#ico-squad" /></svg></span>
-                  <span class="upg-name">+1 Marine</span>
+                  <span class="upg-name" data-i18n="upg_squad">+1 Marine</span>
                   <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
                   <span class="upg-cost">
                     <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -421,7 +427,7 @@
                 </button>
                 <button type="button" class="upgrade-card" data-upgrade="damage">
                   <span class="upg-icon"><svg class="ico" viewBox="0 0 24 24"><use href="#ico-damage" /></svg></span>
-                  <span class="upg-name">+Daño</span>
+                  <span class="upg-name" data-i18n="upg_damage">+Daño</span>
                   <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
                   <span class="upg-cost">
                     <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -430,7 +436,7 @@
                 </button>
                 <button type="button" class="upgrade-card" data-upgrade="fireRate">
                   <span class="upg-icon"><svg class="ico" viewBox="0 0 24 24"><use href="#ico-rate" /></svg></span>
-                  <span class="upg-name">+Cadencia</span>
+                  <span class="upg-name" data-i18n="upg_fireRate">+Cadencia</span>
                   <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
                   <span class="upg-cost">
                     <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -455,13 +461,13 @@
             <div class="shop-sheet-panel">
               <div class="shop-sheet-head">
                 <div class="shop-head-left">
-                  <span class="badge-tag shop-tag">TIENDA · SKINS Y MONEDAS</span>
+                  <span class="badge-tag shop-tag" data-i18n="shop_title">TIENDA · SKINS Y MONEDAS</span>
                   <span class="postgame-coins-pill">
                     <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                     <span data-postgame-coins>0</span>
                   </span>
                 </div>
-                <button id="shop-sheet-close" type="button" class="icon-action-btn small" aria-label="Cerrar tienda">
+                <button id="shop-sheet-close" type="button" class="icon-action-btn small" aria-label="Cerrar tienda" data-i18n-aria="close">
                   <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-close" /></svg>
                 </button>
               </div>
@@ -483,19 +489,19 @@
               </div>
 
               <div class="shop-scroll">
-                <h3 class="shop-section-title">MONEDAS GRATIS</h3>
+                <h3 class="shop-section-title" data-i18n="shop_free_coins">MONEDAS GRATIS</h3>
                 <button type="button" class="shop-video-banner" data-ad-coins data-shop-ad-coins>
                   <svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-video" /></svg>
                   <span class="shop-video-copy">
-                    <strong>VER VÍDEO BONIFICADO</strong>
+                    <strong data-i18n="shop_watch_video">VER VÍDEO BONIFICADO</strong>
                     <span id="shop-video-sub">+10.000 $ gratis · Sin límite diario</span>
                   </span>
                 </button>
 
-                <h3 class="shop-section-title">PACKS DE MONEDAS</h3>
+                <h3 class="shop-section-title" data-i18n="shop_coin_packs">PACKS DE MONEDAS</h3>
                 <div id="shop-coins-grid" class="shop-coins-grid"></div>
 
-                <h3 class="shop-section-title">SKINS HUMANAS DEL ESCUADRÓN</h3>
+                <h3 class="shop-section-title" data-i18n="shop_skins_title">SKINS HUMANAS DEL ESCUADRÓN</h3>
                 <div id="shop-skins-grid" class="shop-skins-grid"></div>
               </div>
             </div>
@@ -504,39 +510,39 @@
           <nav class="map-bottom-nav" aria-label="Navegación principal">
             <button id="nav-campaign-btn" type="button" class="nav-tab active">
               <svg class="ico" viewBox="0 0 24 24"><use href="#ico-campaign" /></svg>
-              <span>Campaña</span>
+              <span data-i18n="nav_campaign">Campaña</span>
             </button>
             <button id="nav-shop-btn" type="button" class="nav-tab">
               <span id="nav-shop-dot" class="nav-dot hidden"></span>
               <svg class="ico" viewBox="0 0 24 24"><use href="#ico-shop" /></svg>
-              <span>Tienda</span>
+              <span data-i18n="nav_shop">Tienda</span>
             </button>
             <button id="open-galaxy-btn" type="button" class="nav-tab">
               <span id="nav-galaxy-dot" class="nav-dot hidden"></span>
               <svg class="ico" viewBox="0 0 24 24"><use href="#ico-galaxy" /></svg>
-              <span>Galaxia</span>
+              <span data-i18n="nav_galaxy">Galaxia</span>
             </button>
           </nav>
         </section>
 
         <div id="overlay-victory" class="overlay hidden">
           <div class="overlay-card victory-card">
-            <div id="victory-badge-tag" class="badge-tag victory-tag">¡CIUDAD CONQUISTADA!</div>
-            <h2 class="overlay-title">VICTORIA</h2>
+            <div id="victory-badge-tag" class="badge-tag victory-tag" data-i18n="victory_badge_default">¡CIUDAD CONQUISTADA!</div>
+            <h2 class="overlay-title" data-i18n="victory_title">VICTORIA</h2>
             <p class="overlay-stats">
               Vanguardia: <strong id="victory-squad">1</strong> · Puntos: <strong id="victory-score">0</strong>
             </p>
-            <button id="next-level-btn" type="button" class="primary-btn">
+            <button id="next-level-btn" type="button" class="primary-btn" data-i18n="victory_next_btn">
               SIGUIENTE CIUDAD
             </button>
-            <button id="victory-map-btn" type="button" class="secondary-btn">
+            <button id="victory-map-btn" type="button" class="secondary-btn" data-i18n="victory_map_btn">
               MAPA TÁCTICO
             </button>
           </div>
 
           <div class="postgame-upgrade-dock" aria-label="Mejoras post-nivel">
             <div class="postgame-dock-header">
-              <span class="postgame-dock-title">MEJORAR ESCUADRÓN</span>
+              <span class="postgame-dock-title" data-i18n="dock_upgrade_title">MEJORAR ESCUADRÓN</span>
               <div class="postgame-dock-actions">
                 <span class="postgame-coins-pill">
                   <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
@@ -553,7 +559,7 @@
             <div class="upgrade-grid" data-upgrade-strip="victory">
               <button type="button" class="upgrade-card" data-upgrade="squad">
                 <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-squad" /></svg></span>
-                <span class="upg-name">+1 Marine</span>
+                <span class="upg-name" data-i18n="upg_squad">+1 Marine</span>
                 <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
                 <span class="upg-cost">
                   <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -562,7 +568,7 @@
               </button>
               <button type="button" class="upgrade-card" data-upgrade="damage">
                 <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-damage" /></svg></span>
-                <span class="upg-name">+Daño</span>
+                <span class="upg-name" data-i18n="upg_damage">+Daño</span>
                 <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
                 <span class="upg-cost">
                   <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -571,7 +577,7 @@
               </button>
               <button type="button" class="upgrade-card" data-upgrade="fireRate">
                 <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-rate" /></svg></span>
-                <span class="upg-name">+Cadencia</span>
+                <span class="upg-name" data-i18n="upg_fireRate">+Cadencia</span>
                 <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
                 <span class="upg-cost">
                   <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -584,22 +590,22 @@
 
         <div id="overlay-gameover" class="overlay hidden">
           <div class="overlay-card gameover-card">
-            <div id="gameover-badge-tag" class="badge-tag danger-tag">ESCUADRÓN CAÍDO</div>
-            <h2 class="overlay-title">DERROTA</h2>
+            <div id="gameover-badge-tag" class="badge-tag danger-tag" data-i18n="gameover_badge">ESCUADRÓN CAÍDO</div>
+            <h2 class="overlay-title" data-i18n="gameover_title">DERROTA</h2>
             <p class="overlay-stats">
               Avance: <strong id="gameover-progress">0%</strong> · Puntos: <strong id="gameover-score">0</strong>
             </p>
-            <button id="retry-btn" type="button" class="primary-btn danger-btn">
+            <button id="retry-btn" type="button" class="primary-btn danger-btn" data-i18n="gameover_retry">
               REINTENTAR CIUDAD
             </button>
-            <button id="gameover-map-btn" type="button" class="secondary-btn">
+            <button id="gameover-map-btn" type="button" class="secondary-btn" data-i18n="gameover_map">
               VOLVER AL MAPA
             </button>
           </div>
 
           <div class="postgame-upgrade-dock" aria-label="Mejoras post-nivel">
             <div class="postgame-dock-header">
-              <span class="postgame-dock-title">MEJORAR ESCUADRÓN</span>
+              <span class="postgame-dock-title" data-i18n="dock_upgrade_title">MEJORAR ESCUADRÓN</span>
               <div class="postgame-dock-actions">
                 <span class="postgame-coins-pill">
                   <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true">
@@ -616,7 +622,7 @@
             <div class="upgrade-grid" data-upgrade-strip="gameover">
               <button type="button" class="upgrade-card" data-upgrade="squad">
                 <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-squad" /></svg></span>
-                <span class="upg-name">+1 Marine</span>
+                <span class="upg-name" data-i18n="upg_squad">+1 Marine</span>
                 <span class="upg-lvl" data-upg-lvl="squad">Nv.0</span>
                 <span class="upg-cost">
                   <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -625,7 +631,7 @@
               </button>
               <button type="button" class="upgrade-card" data-upgrade="damage">
                 <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-damage" /></svg></span>
-                <span class="upg-name">+Daño</span>
+                <span class="upg-name" data-i18n="upg_damage">+Daño</span>
                 <span class="upg-lvl" data-upg-lvl="damage">Nv.0</span>
                 <span class="upg-cost">
                   <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -634,7 +640,7 @@
               </button>
               <button type="button" class="upgrade-card" data-upgrade="fireRate">
                 <span class="upg-icon"><svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-rate" /></svg></span>
-                <span class="upg-name">+Cadencia</span>
+                <span class="upg-name" data-i18n="upg_fireRate">+Cadencia</span>
                 <span class="upg-lvl" data-upg-lvl="fireRate">Nv.0</span>
                 <span class="upg-cost">
                   <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
@@ -647,8 +653,8 @@
 
         <div id="overlay-ad" class="overlay ad-overlay hidden">
           <div class="overlay-card ad-card">
-            <div class="badge-tag ad-tag">📺 VIDEO BONIFICADO</div>
-            <h2 id="ad-title" class="overlay-title ad-title">ANUNCIO EN REPRODUCCIÓN</h2>
+            <div class="badge-tag ad-tag" data-i18n="ad_tag">📺 VIDEO BONIFICADO</div>
+            <h2 id="ad-title" class="overlay-title ad-title" data-i18n="ad_title">ANUNCIO EN REPRODUCCIÓN</h2>
             <div class="ad-screen">
               <div class="ad-pulse-ring"></div>
               <span class="ad-screen-icon">🎬</span>
@@ -658,7 +664,7 @@
               <div id="ad-progress-fill" class="ad-progress-fill"></div>
             </div>
             <p id="ad-countdown" class="ad-countdown">Recompensa en 5s...</p>
-            <button id="ad-cancel-btn" type="button" class="secondary-btn">
+            <button id="ad-cancel-btn" type="button" class="secondary-btn" data-i18n="ad_cancel">
               Cancelar sin recompensa
             </button>
           </div>
@@ -666,15 +672,15 @@
 
         <div id="overlay-iap" class="overlay iap-overlay hidden" role="dialog" aria-modal="true" aria-label="Confirmar compra">
           <div class="overlay-card iap-card">
-            <div class="badge-tag iap-tag">🛒 TIENDA OFICIAL · PAGO SIMULADO</div>
+            <div class="badge-tag iap-tag" data-i18n="iap_tag">🛒 TIENDA OFICIAL · PAGO SIMULADO</div>
             <h2 id="iap-item-title" class="overlay-title iap-title">Comando Duna</h2>
             <p id="iap-item-desc" class="iap-desc">Skin humana para todo el escuadrón</p>
             <div id="iap-item-price" class="iap-price-pill">1,99 €</div>
-            <p class="iap-disclaimer">Modo demo local: no se realiza ningún cobro real.</p>
-            <button id="iap-confirm-btn" type="button" class="primary-btn">
+            <p class="iap-disclaimer" data-i18n="iap_disclaimer">Modo demo local: no se realiza ningún cobro real.</p>
+            <button id="iap-confirm-btn" type="button" class="primary-btn" data-i18n="iap_confirm">
               CONFIRMAR COMPRA
             </button>
-            <button id="iap-cancel-btn" type="button" class="secondary-btn">
+            <button id="iap-cancel-btn" type="button" class="secondary-btn" data-i18n="cancel">
               Cancelar
             </button>
           </div>
@@ -684,32 +690,32 @@
           <div class="overlay-card admin-card">
             <div class="admin-header">
               <div class="admin-header-titles">
-                <div class="badge-tag admin-tag">🛠️ MODO ADMINISTRADOR</div>
-                <h2 class="admin-title">SELECTOR DE PRUEBAS</h2>
+                <div class="badge-tag admin-tag" data-i18n="admin_tag">🛠️ MODO ADMINISTRADOR</div>
+                <h2 class="admin-title" data-i18n="admin_title">SELECTOR DE PRUEBAS</h2>
               </div>
-              <button id="admin-close-btn" type="button" class="admin-close-btn" aria-label="Cerrar Modo Administrador">
+              <button id="admin-close-btn" type="button" class="admin-close-btn" aria-label="Cerrar Modo Administrador" data-i18n-aria="close">
                 ✕
               </button>
             </div>
 
             <div class="admin-form">
               <label class="admin-field">
-                <span>Planeta</span>
+                <span data-i18n="admin_planet">Planeta</span>
                 <select id="admin-planet"></select>
               </label>
 
               <label class="admin-field">
-                <span>Zona / Nivel</span>
+                <span data-i18n="admin_region">Zona / Nivel</span>
                 <select id="admin-region"></select>
               </label>
 
               <label class="admin-field">
-                <span>Distrito y Ciudad</span>
+                <span data-i18n="admin_city">Distrito y Ciudad</span>
                 <select id="admin-city"></select>
               </label>
 
               <label class="admin-field">
-                <span>Modo a probar</span>
+                <span data-i18n="admin_mode">Modo a probar</span>
                 <select id="admin-mode">
                   <option value="runner">🏃 Carrera completa (+ Jefe / Asedio)</option>
                   <option value="boss">🤖 Duelo directo contra Jefe</option>
@@ -754,7 +760,7 @@
 
               <label class="admin-toggle-row">
                 <input id="admin-autolevel" type="checkbox" checked />
-                <span>Nivelar mejoras automáticamente para esta fase</span>
+                <span data-i18n="admin_autolevel">Nivelar mejoras automáticamente para esta fase</span>
               </label>
 
               <div id="admin-level-preview" class="admin-preview-box">
@@ -762,26 +768,26 @@
               </div>
             </div>
 
-            <button id="admin-launch-btn" type="button" class="primary-btn admin-launch-btn">
+            <button id="admin-launch-btn" type="button" class="primary-btn admin-launch-btn" data-i18n="admin_launch">
               🚀 LANZAR PRUEBA
             </button>
 
             <div class="admin-quick-grid">
-              <button id="admin-unlock-all-btn" type="button" class="admin-quick-btn">
+              <button id="admin-unlock-all-btn" type="button" class="admin-quick-btn" data-i18n="admin_unlock_all">
                 🔓 Desbloquear todo
               </button>
               <button id="admin-coins-btn" type="button" class="admin-quick-btn">
                 💰 +10.000
               </button>
-              <button id="admin-sim-hour-btn" type="button" class="admin-quick-btn">
+              <button id="admin-sim-hour-btn" type="button" class="admin-quick-btn" data-i18n="admin_sim_hour">
                 ⏱️ +1h Bóveda
               </button>
-              <button id="admin-restore-btn" type="button" class="admin-quick-btn restore" disabled>
+              <button id="admin-restore-btn" type="button" class="admin-quick-btn restore" disabled data-i18n="admin_restore">
                 ↩️ Restaurar
               </button>
             </div>
 
-            <button id="admin-return-map-btn" type="button" class="secondary-btn hidden">
+            <button id="admin-return-map-btn" type="button" class="secondary-btn hidden" data-i18n="admin_return_map">
               🗺️ Volver al Mapa
             </button>
           </div>
@@ -791,10 +797,10 @@
           <div class="overlay-card passive-card">
             <div class="admin-header">
               <div class="admin-header-titles">
-                <div class="badge-tag passive-tag">🏦 TRIBUTO PLANETARIO</div>
+                <div class="badge-tag passive-tag" data-i18n="passive_tag">🏦 TRIBUTO PLANETARIO</div>
                 <h2 id="passive-planet-title" class="admin-title">VALKAR-IV</h2>
               </div>
-              <button id="passive-close-btn" type="button" class="admin-close-btn" aria-label="Cerrar bóveda">
+              <button id="passive-close-btn" type="button" class="admin-close-btn" aria-label="Cerrar bóveda" data-i18n-aria="close">
                 ✕
               </button>
             </div>
@@ -809,7 +815,7 @@
             </div>
 
             <div class="passive-amount-box">
-              <span class="passive-amount-caption">MONEDAS DISPONIBLES</span>
+              <span class="passive-amount-caption" data-i18n="passive_available">MONEDAS DISPONIBLES</span>
               <div class="passive-amount-row">
                 <svg class="coin-svg large" viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="12" cy="12" r="10" fill="#facc15" stroke="#b45309" stroke-width="2" />
@@ -837,7 +843,7 @@
             <p id="landing-subtitle" class="landing-subtitle">Desembarco en territorio hostil</p>
           </div>
           <div class="landing-bar landing-bar-bottom">
-            <span class="landing-skip-hint">Toca para saltar ›</span>
+            <span class="landing-skip-hint" data-i18n="landing_skip">Toca para saltar ›</span>
           </div>
         </div>
 
@@ -907,7 +913,7 @@
 
         <div id="tutorial-layer" class="tutorial-layer hidden" aria-live="polite">
           <div id="tut-runner-gesture" class="tut-runner-gesture hidden">
-            <div class="tut-gesture-label">GUÍA AL ESCUADRÓN · DESLIZA</div>
+            <div class="tut-gesture-label" data-i18n="tut_runner_label">GUÍA AL ESCUADRÓN · DESLIZA</div>
             <div class="tut-swipe-stage">
               <svg class="tut-rail-svg" viewBox="0 0 280 54" aria-hidden="true">
                 <defs>

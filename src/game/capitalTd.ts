@@ -3,6 +3,7 @@ import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './a
 import { type PlanetDef, type PlanetId } from './campaign';
 import { createContactShadow } from './meshes';
 import { SoundController } from './audio';
+import { t } from './i18n';
 import {
   getBiomeFloorTextures,
   getBunkerConcreteTextures,
@@ -1198,7 +1199,15 @@ export class CapitalTowerDefenseController {
       typeof startEntranceIdx === 'number' && startEntranceIdx >= 0 && startEntranceIdx < CITY_ENTRANCES.length
         ? startEntranceIdx
         : (planet.order - 1) % CITY_ENTRANCES.length;
-    this.entranceName = CITY_ENTRANCES[this.entranceIndex].name;
+    this.entranceName = t(
+      this.entranceIndex === 0
+        ? 'entrance_north'
+        : this.entranceIndex === 1
+          ? 'entrance_east'
+          : this.entranceIndex === 2
+            ? 'entrance_west'
+            : 'entrance_south'
+    );
 
     this.buildArena(planet, CITY_ENTRANCES[this.entranceIndex]);
     this.queueWave(1, CITY_ENTRANCES[this.entranceIndex]);
@@ -1212,7 +1221,9 @@ export class CapitalTowerDefenseController {
       this.sound.playWarTrumpet(true);
     }
 
-    this.callbacks.onToast(`🚪 ¡DEFIENDE ${this.entranceName.toUpperCase()} — ${planet.name.toUpperCase()}!`);
+    this.callbacks.onToast(
+      t('toast_td_defend', { entrance: this.entranceName.toUpperCase(), planet: planet.name.toUpperCase() })
+    );
     this.callbacks.onHudDirty();
   }
 
@@ -1556,7 +1567,7 @@ export class CapitalTowerDefenseController {
     if (!this.active || this.introActive || this.prepTimer <= 0) return;
     this.prepTimer = 0;
     this.scrap += 10;
-    this.callbacks.onToast('⚡ ¡OLEADA LANZADA! (+10 ⚙️)');
+    this.callbacks.onToast(t('toast_td_wave_go'));
     this.syncPadHighlights();
     this.callbacks.onHudDirty();
   }
@@ -1622,7 +1633,7 @@ export class CapitalTowerDefenseController {
           : this.selectedBuild;
       const cfg = TD_BUILD_CONFIGS[buildKind];
       if (this.scrap < cfg.cost) {
-        this.callbacks.onToast(`⚙️ Necesitas ${cfg.cost} de chatarra`);
+        this.callbacks.onToast(t('toast_td_need_scrap', { cost: cfg.cost }));
         return false;
       }
       this.scrap -= cfg.cost;
@@ -1640,7 +1651,7 @@ export class CapitalTowerDefenseController {
     if (st.kind === 'barricade' && st.hp < st.maxHp * 0.9) {
       const repCost = cfg.repairCost ?? 20;
       if (this.scrap < repCost) {
-        this.callbacks.onToast(`⚙️ Necesitas ${repCost} para reparar`);
+        this.callbacks.onToast(t('toast_td_need_repair', { cost: repCost }));
         return false;
       }
       this.scrap -= repCost;
@@ -1654,12 +1665,12 @@ export class CapitalTowerDefenseController {
     }
 
     if (st.level >= 3) {
-      this.callbacks.onToast(`⭐ ${cfg.label.toUpperCase()} AL MÁXIMO (NV.3)`);
+      this.callbacks.onToast(t('toast_td_max', { label: t(`td_${st.kind}`).toUpperCase() }));
       return false;
     }
     const upCost = cfg.upgradeCost * st.level;
     if (this.scrap < upCost) {
-      this.callbacks.onToast(`⚙️ Necesitas ${upCost} para mejorar`);
+      this.callbacks.onToast(t('toast_td_need_upgrade', { cost: upCost }));
       return false;
     }
     this.scrap -= upCost;
@@ -1680,7 +1691,7 @@ export class CapitalTowerDefenseController {
     }
     this.vfx.spawnBurst(pad.def.x, 1.1, pad.def.z, 0xfacc15, 14);
     this.sound.playTdBuild();
-    this.callbacks.onToast(`⬆️ ${cfg.label.toUpperCase()} NV.${st.level}`);
+    this.callbacks.onToast(t('toast_td_upgraded', { label: t(`td_${st.kind}`).toUpperCase(), lvl: st.level }));
     this.syncPadHighlights();
     this.callbacks.onHudDirty();
     return true;
@@ -1884,7 +1895,15 @@ export class CapitalTowerDefenseController {
     this.enemies = [];
     this.wave += 1;
     this.entranceIndex = (this.entranceIndex + 1) % CITY_ENTRANCES.length;
-    this.entranceName = CITY_ENTRANCES[this.entranceIndex].name;
+    this.entranceName = t(
+      this.entranceIndex === 0
+        ? 'entrance_north'
+        : this.entranceIndex === 1
+          ? 'entrance_east'
+          : this.entranceIndex === 2
+            ? 'entrance_west'
+            : 'entrance_south'
+    );
     const transitionRefund = Math.round(refunded * 0.85) + 35;
     this.scrap += transitionRefund;
     this.prepTimer = 5.5;
@@ -1893,7 +1912,7 @@ export class CapitalTowerDefenseController {
     this.buildArena(this.planet, CITY_ENTRANCES[this.entranceIndex]);
     this.queueWave(this.wave, CITY_ENTRANCES[this.entranceIndex]);
     this.callbacks.onToast(
-      `🚪 ¡NUEVO FRENTE: ${this.entranceName.toUpperCase()}! (+${transitionRefund} ⚙️)`
+      t('toast_td_new_front', { entrance: this.entranceName.toUpperCase(), refund: transitionRefund })
     );
     this.sound.playTdBuild();
     this.callbacks.onHudDirty();

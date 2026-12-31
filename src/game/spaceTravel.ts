@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type PlanetDef, type PlanetId } from './campaign';
 import { SoundController } from './audio';
+import { t } from './i18n';
 import { getPlanetSurfaceMaps } from './planetMap';
 import { VfxManager } from './vfx';
 
@@ -1518,7 +1519,7 @@ export class SpaceTravelController {
     this.buildScene(targetPlanet);
     this.sound.startSpaceEngine();
     this.sound.playSpaceLaunch();
-    this.callbacks.onToast(`🚀 RUMBO A ${targetPlanet.name.toUpperCase()} — ¡ESQUIVA ASTEROIDES!`);
+    this.callbacks.onToast(t('toast_space_heading', { planet: targetPlanet.name.toUpperCase() }));
   }
 
   private buildScene(targetPlanet: PlanetDef): void {
@@ -1867,7 +1868,7 @@ export class SpaceTravelController {
           this.spawnShockwave(this.shipX, SHIP_Y, SHIP_Z, 0xef4444);
           this.sound.playSpaceShieldHit();
           this.callbacks.onImpact?.();
-          this.callbacks.onToast(`💥 ¡IMPACTO DE ASTEROIDE! ESCUDO ${this.hull}/${this.maxHull}`);
+          this.callbacks.onToast(t('toast_asteroid_hit', { hull: this.hull, max: this.maxHull }));
           if (this.hull <= 0) {
             this.active = false;
             this.sound.stopSpaceEngine();

@@ -1,3 +1,5 @@
+import { getCurrentLang } from './i18n';
+
 export class VoiceController {
   private audio: HTMLAudioElement | null = null;
   private eqCtx: AudioContext | null = null;
@@ -6,6 +8,7 @@ export class VoiceController {
   private readonly isMuted: () => boolean;
   private onEndedCb: (() => void) | null = null;
   private activeClipId: string | null = null;
+  private fallbackTried = false;
   private pendingBlocked: { clipId: string; onEnded?: () => void } | null = null;
   private playing = false;
 
@@ -26,9 +29,10 @@ export class VoiceController {
       void this.eqCtx.resume().catch(() => {});
     }
     this.activeClipId = clipId;
+    this.fallbackTried = false;
     this.onEndedCb = onEnded ?? null;
     this.playing = true;
-    audio.src = `./voice/${clipId}.mp3`;
+    audio.src = `./voice/${getCurrentLang()}/${clipId}.mp3`;
     audio.currentTime = 0;
 
     const promise = audio.play();
@@ -89,6 +93,18 @@ export class VoiceController {
         if (cb) cb();
       });
       this.audio.addEventListener('error', () => {
+        if (this.activeClipId && !this.fallbackTried && getCurrentLang() !== 'en' && this.audio) {
+          this.fallbackTried = true;
+          this.audio.src = `./voice/en/${this.activeClipId}.mp3`;
+          void this.audio.play().catch(() => {
+            this.playing = false;
+            const cb = this.onEndedCb;
+            this.onEndedCb = null;
+            this.activeClipId = null;
+            if (cb) cb();
+          });
+          return;
+        }
         this.playing = false;
         const cb = this.onEndedCb;
         this.onEndedCb = null;

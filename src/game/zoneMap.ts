@@ -8,6 +8,7 @@ import {
   type RegionDef,
   type TerritoryDef
 } from './campaign';
+import { t } from './i18n';
 
 function hash2(x: number, y: number, seed: number): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
@@ -643,7 +644,7 @@ export class ZoneTacticalMapView {
             ctx.font = '900 8.5px "Segoe UI", system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.fillStyle = conquered ? '#7dd3fc' : '#fde047';
-            ctx.fillText('👑 CAPITAL', p.x, p.y + 15);
+            ctx.fillText(t('map_capital_badge'), p.x, p.y + 15);
           }
         } else {
           ctx.beginPath();
@@ -768,10 +769,10 @@ export class ZoneTacticalMapView {
     const isAttacked = this.underAttackZoneId === this.zone.id;
     const isDefended = this.defendedZones.includes(this.zone.id);
     const threatLabel = isAttacked
-      ? '⚠️ ¡CAPITAL BAJO ATAQUE!'
+      ? t('zone_banner_attack')
       : isDefended
-        ? `🛡️ NV.${this.zone.level} ${tier.stars} · ASEGURADA`
-        : `NV.${this.zone.level} ${tier.stars} · ${tier.label}`;
+        ? t('zone_banner_secured', { lvl: this.zone.level, stars: tier.stars })
+        : t('zone_banner_default', { lvl: this.zone.level, stars: tier.stars, label: t(`tier_${this.zone.level}`) });
     ctx.font = '700 9.5px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
     const tw = ctx.measureText(threatLabel).width;
     const bw = tw + 16;

@@ -13,6 +13,7 @@ import {
   type RegionDef
 } from './campaign';
 import { getGlowSpriteTexture } from './textures';
+import { t } from './i18n';
 
 function uvToUnitVec(u: number, v: number): THREE.Vector3 {
   const phi = u * Math.PI * 2;
@@ -1089,12 +1090,12 @@ export class PlanetGlobeView {
         : !unlocked
           ? region.level === 5
             ? `👑 🔒 FINAL · ${lowerProgress.done}/${lowerProgress.total}`
-            : `🔒 Nv.${region.level} ${tier.stars}`
+            : t('planet_node_locked', { lvl: region.level, stars: tier.stars })
           : region.level === 5
             ? `👑 FINAL · ${conqueredTerritories}/${total}`
             : region.isBaseOrigin
-              ? `BASE Nv.1 · ${conqueredTerritories}/${total}`
-              : `Nv.${region.level} ${tier.stars} · ${conqueredTerritories}/${total}`;
+              ? t('planet_node_base', { done: conqueredTerritories, total })
+              : t('planet_node_progress', { lvl: region.level, stars: tier.stars, done: conqueredTerritories, total });
     ctx.fillText(tag, canvas.width / 2, canvas.height / 2 + 1);
   }
 

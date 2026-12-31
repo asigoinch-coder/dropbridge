@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
-  --font-display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
-  --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Chakra Petch', 'Noto Sans', 'Segoe UI', 'PingFang SC', 'Hiragino Sans', 'Malgun Gothic', Tahoma, system-ui, sans-serif;
+  --font-ui: 'Inter', 'Noto Sans', 'Segoe UI', 'PingFang SC', 'Hiragino Sans', 'Malgun Gothic', 'Microsoft YaHei', Tahoma, system-ui, sans-serif;
   --accent: #38bdf8;
   --accent-deep: #0284c7;
   --accent-glow: rgba(56, 189, 248, 0.36);
@@ -4121,4 +4121,79 @@ body,
   border-color: rgba(248, 113, 113, 0.55);
   background: rgba(127, 29, 29, 0.72);
   color: #fee2e2;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Internationalization: Language Selector & RTL Support                     */
+/* ------------------------------------------------------------------------- */
+.settings-lang-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.settings-lang-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #93c5fd;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-lang-select {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+  cursor: pointer;
+}
+
+.settings-lang-select:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+}
+
+[dir='rtl'] .settings-popover {
+  right: auto;
+  left: 0;
+  text-align: right;
+}
+
+[dir='rtl'] .settings-item,
+[dir='rtl'] .comic-caption-text,
+[dir='rtl'] .tut-coach-card,
+[dir='rtl'] .tut-desc,
+[dir='rtl'] .admin-card,
+[dir='rtl'] .passive-card,
+[dir='rtl'] .shop-showcase-meta {
+  text-align: right;
+}
+
+[dir='rtl'] .map-top-row,
+[dir='rtl'] .region-title-row,
+[dir='rtl'] .shop-showcase-bottom,
+[dir='rtl'] .shop-video-banner,
+[dir='rtl'] .admin-header,
+[dir='rtl'] .admin-toggle-row {
+  flex-direction: row-reverse;
+}
+
+[dir='rtl'] .comic-caption-text,
+[dir='rtl'] .tut-title,
+[dir='rtl'] .tut-desc,
+[dir='rtl'] .overlay-title,
+[dir='rtl'] .primary-btn,
+[dir='rtl'] .secondary-btn {
+  letter-spacing: 0;
 }

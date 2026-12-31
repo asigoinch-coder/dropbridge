@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './assets';
 import { SoundController } from './audio';
 import type { PlanetId } from './campaign';
+import { t } from './i18n';
 import { createContactShadow } from './meshes';
 import type { BossArchetype } from './types';
 import { VfxManager } from './vfx';
@@ -63,25 +64,25 @@ export function getPlanetFinalBossConfig(planetId: PlanetId): {
       return {
         archetype: 'mortar',
         name: 'EMPERADOR VALKAR',
-        subtitle: 'SEÑOR DE LA ARENA · JEFE FINAL DE PLANETA'
+        subtitle: t('boss_sub_valkar_final')
       };
     case 'kryos':
       return {
         archetype: 'shielder',
         name: 'SOBERANO CRIOGÉNICO',
-        subtitle: 'TIRANO DEL GLACIAR · JEFE FINAL DE PLANETA'
+        subtitle: t('boss_sub_kryos_final')
       };
     case 'pyros':
       return {
         archetype: 'brawler',
         name: 'TITÁN INFERNAL',
-        subtitle: 'SEÑOR DEL MAGMA · JEFE FINAL DE PLANETA'
+        subtitle: t('boss_sub_pyros_final')
       };
     default:
       return {
         archetype: 'sweeper',
-        name: 'NÚCLEO CERO',
-        subtitle: 'MATRIZ SUPREMA · JEFE FINAL'
+        name: t('boss_name_nexo_final'),
+        subtitle: t('boss_sub_nexo_final')
       };
   }
 }
@@ -97,7 +98,7 @@ export function getBossArchetypeIntro(
     case 'mortar':
       return {
         name: `ARTILLERO ${suffix}`,
-        subtitle: `MISILES ORBITALES · ¡ESQUIVA LOS IMPACTOS!`
+        subtitle: t('boss_sub_mortar')
       };
     case 'brawler':
       return {
@@ -107,7 +108,7 @@ export function getBossArchetypeIntro(
     case 'shielder':
       return {
         name: `BALUARTE ${suffix}`,
-        subtitle: `ESCUDO AEGIS · ¡ROMPE LAS BARRERAS!`
+        subtitle: t('boss_sub_shielder')
       };
     case 'sweeper':
       return {
@@ -117,7 +118,7 @@ export function getBossArchetypeIntro(
     default:
       return {
         name: `CENTINELA ${suffix}`,
-        subtitle: `ASALTO PLASMA · ${cityName.toUpperCase()} NV.${zoneLevel}`
+        subtitle: t('boss_sub_default', { city: cityName.toUpperCase(), lvl: zoneLevel })
       };
   }
 }
@@ -1077,7 +1078,7 @@ export class BossEncounterController {
             s.mesh.visible = false;
             this.vfx.spawnBurst(s.worldX, 1.6, s.worldZ, this.palette.glow, 18);
             this.vfx.spawnImpactRing(s.worldX, 1.5, s.worldZ, this.palette.primary, 2.5);
-            this.callbacks.onToast('💥 ¡ESCUDO DESTRUIDO!');
+            this.callbacks.onToast(t('boss_toast_shield_broken'));
             this.sound.playBarrelBreak();
           }
           return 'absorb';
@@ -1106,9 +1107,9 @@ export class BossEncounterController {
             if (this.arms.every((a) => !a.alive)) {
               if (this.torsoArmorRing) this.torsoArmorRing.visible = false;
               this.staggerTimer = 0.75;
-              this.callbacks.onToast('⚡ ¡NÚCLEO EXPUESTO!');
+              this.callbacks.onToast(t('boss_toast_core_exposed'));
             } else {
-              this.callbacks.onToast('💥 ¡BRAZO DESTRUIDO!');
+              this.callbacks.onToast(t('boss_toast_arm_broken'));
             }
           }
           return 'hit';
@@ -1155,7 +1156,7 @@ export class BossEncounterController {
           s.mesh.visible = true;
           restored++;
         }
-        this.callbacks.onToast('🔄 ¡ESCUDOS RECARGADOS!');
+        this.callbacks.onToast(t('boss_toast_shields_recharge'));
         this.sound.playUpgrade();
       }
 
@@ -1234,7 +1235,7 @@ export class BossEncounterController {
       suffix = left > 0 ? ` · BRAZOS ${left}/${this.arms.length}` : ' · ¡EXPUESTO!';
     } else if (this.archetype === 'shielder') {
       const left = this.shields.filter((s) => s.alive).length;
-      suffix = ` · ESCUDOS ${left}/${this.shields.length}`;
+      suffix = t('boss_shields_hud', { left, total: this.shields.length });
     } else if (this.archetype === 'mortar') {
       suffix = ' · ARTILLERO';
     } else if (this.archetype === 'sweeper') {

@@ -94,7 +94,8 @@ import { PlanetLandingController } from './landingCinematic';
 import { SpaceTravelController } from './spaceTravel';
 import { VfxManager } from './vfx';
 import { VoiceController } from './voice';
-import { getComicPanelVoice, TUTORIAL_VOICE_LINES } from './voiceScript';
+import { getComicPanelVoice, getTutorialVoice } from './voiceScript';
+import { formatNum, t } from './i18n';
 
 const STORAGE_META_KEY = 'lastbridge_meta_v2';
 const STORAGE_CAMPAIGN_KEY = 'lastbridge_campaign_v3';
@@ -1564,7 +1565,7 @@ export class LastBridgeEngine {
         CAMPAIGN_PLANETS[targetPlanetIdx]?.id === 'nexo' &&
         isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
       ) {
-        this.showToast('💥 Nexo Zero ha sido destruido');
+        this.showToast(t('toast_nexo_destroyed'));
         return;
       }
       if (Math.abs(targetPlanetIdx - this.campaign.selectedPlanetIndex) > 1) {
@@ -1609,7 +1610,7 @@ export class LastBridgeEngine {
       CAMPAIGN_PLANETS[targetPlanetIdx].id === 'nexo' &&
       isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
     ) {
-      this.showToast('💥 Nexo Zero ha sido destruido');
+      this.showToast(t('toast_nexo_destroyed'));
       return;
     }
     this.sound.unlock();
@@ -1708,6 +1709,25 @@ export class LastBridgeEngine {
     return true;
   }
 
+  public refreshLocalization(): void {
+    this.voice.stop();
+    if (this.status === 'intro_comic') {
+      const clip = getComicPanelVoice(this.introComicMode, this.introComicPlanetId, this.introComicStep);
+      if (clip && !this.qaCampaign) {
+        this.comicVoiceActive = this.voice.play(clip.id, () => {
+          this.comicVoiceActive = false;
+          this.comicVoicePostDelay = 0.55;
+        });
+      }
+    } else if (this.activeTutorial) {
+      this.lastSpokenTutorial = this.activeTutorial;
+      if (!this.qaCampaign) {
+        this.voice.play(getTutorialVoice(this.activeTutorial).id);
+      }
+    }
+    this.emitHud();
+  }
+
   public grantAdUpgrade(key: UpgradeKey): void {
     this.sound.unlock();
     if (key === 'squad') this.meta.startSquadLevel += 1;
@@ -1715,8 +1735,8 @@ export class LastBridgeEngine {
     else this.meta.fireRateLevel += 1;
     this.saveMeta();
     this.sound.playUpgrade();
-    const label = key === 'squad' ? '+1 Marine' : key === 'damage' ? '+Daño' : '+Cadencia';
-    this.showToast(`📺 ¡MEJORA GRATIS! ${label}`);
+    const label = key === 'squad' ? t('upg_squad') : key === 'damage' ? t('upg_damage') : t('upg_fireRate');
+    this.showToast(t('toast_free_upgrade', { label }));
     if (this.activeTutorial === 'postgame_upgrades') {
       this.dismissTutorial('postgame_upgrades');
     }
@@ -1728,7 +1748,7 @@ export class LastBridgeEngine {
     const amount = overrideAmount && overrideAmount > 0 ? overrideAmount : getAdCoinsReward(this.meta);
     this.addCoins(amount);
     this.sound.playUpgrade();
-    this.showToast(`📺 +${amount.toLocaleString('es-ES')} MONEDAS GRATIS`);
+    this.showToast(t('toast_free_coins', { amount: formatNum(amount) }));
     if (this.activeTutorial === 'postgame_upgrades') {
       this.dismissTutorial('postgame_upgrades');
     }
@@ -1744,7 +1764,19 @@ export class LastBridgeEngine {
     this.saveMeta();
     this.sound.playUpgrade();
     const def = MARINE_SKINS.find((s) => s.id === skinId);
-    this.showToast(`🛡️ SKIN EQUIPADA: ${(def?.name ?? skinId).toUpperCase()}`);
+    const skinKey =
+      skinId === 'desert_commando'
+        ? 'dune'
+        : skinId === 'arctic_ghost'
+          ? 'glacial'
+          : skinId === 'crimson_ops'
+            ? 'crimson'
+            : skinId === 'cyber_ronin'
+              ? 'quantum'
+              : skinId === 'golden_commander'
+                ? 'golden'
+                : 'vanguard';
+    this.showToast(t('toast_skin_equipped', { name: (def ? t(`skin_${skinKey}_name`) : skinId).toUpperCase() }));
     this.emitHud();
     return true;
   }
@@ -1756,9 +1788,22 @@ export class LastBridgeEngine {
       return this.equipSkin(skinId);
     }
     this.sound.unlock();
+    const skinKey =
+      skinId === 'desert_commando'
+        ? 'dune'
+        : skinId === 'arctic_ghost'
+          ? 'glacial'
+          : skinId === 'crimson_ops'
+            ? 'crimson'
+            : skinId === 'cyber_ronin'
+              ? 'quantum'
+              : skinId === 'golden_commander'
+                ? 'golden'
+                : 'vanguard';
+    const skinName = t(`skin_${skinKey}_name`);
     if (this.meta.coins < def.priceCoins) {
       const missing = def.priceCoins - this.meta.coins;
-      this.showToast(`💰 Te faltan ${missing.toLocaleString('es-ES')} $ para ${def.name}`);
+      this.showToast(t('toast_skin_missing', { amount: formatNum(missing), name: skinName }));
       this.emitHud();
       return false;
     }
@@ -1768,7 +1813,7 @@ export class LastBridgeEngine {
     applyMarineSkin(skinId);
     this.saveMeta();
     this.sound.playVictory();
-    this.showToast(`✨ SKIN DESBLOQUEADA: ${def.name.toUpperCase()}`);
+    this.showToast(t('toast_skin_unlocked', { name: skinName.toUpperCase() }));
     this.emitHud();
     return true;
   }
@@ -1779,7 +1824,7 @@ export class LastBridgeEngine {
     this.sound.unlock();
     this.addCoins(pack.coins);
     this.sound.playVictory();
-    this.showToast(`💰 +${pack.coins.toLocaleString('es-ES')} $ AÑADIDAS`);
+    this.showToast(t('toast_coins_added', { amount: formatNum(pack.coins) }));
     this.emitHud();
     return pack.coins;
   }
@@ -1791,7 +1836,7 @@ export class LastBridgeEngine {
     const city = this.getCurrentCity();
     const canReplay = allowConquered || this.isPreviewMode() || this.qaCampaign;
     if (!canReplay && this.campaign.conqueredCities.includes(city.id)) {
-      this.showToast('✅ Esta zona ya está conquistada');
+      this.showToast(t('toast_zone_already_done'));
       this.emitHud();
       return;
     }
@@ -2255,9 +2300,9 @@ export class LastBridgeEngine {
     this.saveCampaign();
     if (updated && this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0) {
       this.passivePopupNonce += 1;
-      this.showToast('⏱️ +1h acumulada en bóvedas planetarias');
+      this.showToast(t('toast_sim_hour'));
     } else if (!updated) {
-      this.showToast('⚠️ Conquista al menos 1 zona para generar monedas');
+      this.showToast(t('toast_need_zone'));
     }
     this.emitHud();
   }
@@ -2367,7 +2412,7 @@ export class LastBridgeEngine {
       this.env.setMode('runner');
       this.status = 'menu';
       this.env.applyBiome(this.getCurrentPlanet().biome);
-      this.showToast('↩️ Partida original restaurada');
+      this.showToast(t('toast_restored'));
       this.sound.playUpgrade();
       this.emitHud();
       return true;
@@ -2413,7 +2458,7 @@ export class LastBridgeEngine {
     }
     this.env.applyBiome(this.getCurrentPlanet().biome);
     this.sound.playUpgrade();
-    this.showToast('🔓 Todos los planetas y zonas desbloqueados');
+    this.showToast(t('toast_unlocked_all'));
     this.emitHud();
   }
 
@@ -3174,7 +3219,7 @@ export class LastBridgeEngine {
       this.saveCampaign();
       this.returnToMap(false, false);
       this.galaxyRevealNonce += 1;
-      this.showToast('👑 ¡NEXO ZERO DESTRUIDO! GALAXIA LIBERADA');
+      this.showToast(t('toast_galaxy_freed'));
       this.sound.playVictory();
       this.emitHud();
       return;
@@ -4082,7 +4127,7 @@ export class LastBridgeEngine {
     this.transitionStage = 'exit_horizon';
     this.transitionTimer = 0;
     this.shakeTime = 0;
-    this.showToast('🏁 ¡PUENTE DESPEJADO! AVANZANDO AL BASTIÓN...');
+    this.showToast(t('toast_bridge_cleared'));
     this.emitHud();
   }
 
@@ -5216,10 +5261,10 @@ export class LastBridgeEngine {
           `👑 ¡${planetName} ES TUYO! ${CAMPAIGN_PLANETS[found.planetIdx + 1].name.toUpperCase()} DESBLOQUEADO`
         );
       } else {
-        this.showToast(`👑 ¡${planetName} ES TUYO! GALAXIA LIBERADA`);
+        this.showToast(t('toast_planet_freed', { planet: planetName }));
       }
     } else {
-      this.showToast('🛡️ ¡CONTRAATAQUE REPELIDO! REGIÓN ASEGURADA');
+      this.showToast(t('toast_defense_won'));
     }
     this.sound.playVictory();
     this.flushTelemetry('victory');
@@ -5296,7 +5341,7 @@ export class LastBridgeEngine {
     this.addCoins(city.isCitadel ? Math.round(baseCoins * 1.35) : baseCoins);
     if (triggeredCounterattack) {
       this.sound.playWarTrumpet(false);
-      this.showToast(`🎺 ¡EL ENEMIGO NOS ATACA EN ${zone.name.toUpperCase()}!`);
+      this.showToast(t('toast_enemy_attacks', { zone: zone.name.toUpperCase() }));
     } else {
       this.sound.playVictory();
     }
@@ -5367,7 +5412,7 @@ export class LastBridgeEngine {
         this.campaign.selectedTerritoryIndex = zone.territories.length - 1;
         this.campaign.selectedCityIndex = 2;
         this.saveCampaign();
-        this.showToast('💀 ¡ASALTO A LA CAPITAL FALLIDO! VUELVE A INTENTARLO');
+        this.showToast(t('toast_capital_failed'));
       }
       this.squadCount = 0;
       this.lastOutcomeKind = this.status === 'capital_td' ? 'defense_loss' : 'runner_loss';
@@ -5409,7 +5454,7 @@ export class LastBridgeEngine {
     if (salvageCoins > 0) {
       this.addCoins(salvageCoins);
       if (!this.toastText) {
-        this.showToast(`💰 +${salvageCoins} MONEDAS DE BOTÍN`);
+        this.showToast(t('toast_salvage', { amount: salvageCoins }));
       }
     }
     this.status = 'gameover';
@@ -5902,72 +5947,72 @@ export class LastBridgeEngine {
       if (this.activeLandingStage === 'capital') {
         return {
           stage: 'capital',
-          tag: '👑 ESPACIOPUERTO CAPITAL',
+          tag: t('landing_tag_capital'),
           title: planet.name.toUpperCase(),
-          subtitle: 'Aproximación a la capital'
+          subtitle: t('landing_sub_capital')
         };
       }
       if (this.activeLandingStage === 'camp') {
         return {
           stage: 'camp',
-          tag: '⛺ CAMPO MILITAR',
+          tag: t('landing_tag_camp'),
           title: planet.name.toUpperCase(),
-          subtitle: 'Descendiendo a base táctica'
+          subtitle: t('landing_sub_camp')
         };
       }
       return {
         stage: 'wilderness',
-        tag: '🚀 DESEMBARCO INICIAL',
+        tag: t('landing_tag_wilderness'),
         title: planet.name.toUpperCase(),
-        subtitle: 'Entrando en territorio hostil'
+        subtitle: t('landing_sub_wilderness')
       };
     }
     if (this.status === 'transition' && this.transitionStage === 'capital_breach' && !this.qaCampaign) {
       return {
         stage: 'capital_breach',
-        tag: '💥 BRECHA ABIERTA',
+        tag: t('cine_breach_tag'),
         title: city.name.toUpperCase(),
-        subtitle: `¡ASALTO AL NÚCLEO DE ${planet.name.toUpperCase()}!`
+        subtitle: t('cine_breach_sub', { planet: planet.name.toUpperCase() })
       };
     }
     if (this.status === 'transition' && this.transitionStage === 'boss_death' && !this.qaCampaign) {
       return {
         stage: 'boss_death',
-        tag: '👑 SOBERANO DERROTADO',
+        tag: t('cine_boss_dead_tag'),
         title: getPlanetFinalBossConfig(planet.id).name,
-        subtitle: `¡${planet.name.toUpperCase()} CAE — NÚCLEO DESTRUIDO!`
+        subtitle: t('cine_boss_dead_sub', { planet: planet.name.toUpperCase() })
       };
     }
     if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && !this.qaCampaign) {
       if (this.siegeTransitionIsCapital) {
         return {
           stage: 'siege_capital',
-          tag: '👑 ASALTO A LA CAPITAL',
+          tag: t('cine_cap_assault_tag'),
           title: city.name.toUpperCase(),
-          subtitle: `OBJETIVO DECISIVO · CONQUISTA ${planet.name.toUpperCase()}`
+          subtitle: t('cine_cap_assault_sub', { planet: planet.name.toUpperCase() })
         };
       }
       return {
         stage: 'siege_city',
-        tag: '⚔️ ASALTO A LA CIUDAD',
+        tag: t('cine_city_assault_tag'),
         title: city.name.toUpperCase(),
-        subtitle: 'Destruye la fortaleza enemiga y toma el sector'
+        subtitle: t('cine_city_assault_sub')
       };
     }
     if (this.status === 'defense' && this.defenseIntroTimer > 0) {
       return {
         stage: 'defense_alert',
-        tag: '🎺 ¡CONTRAATAQUE ENEMIGO!',
-        title: '¡EL ENEMIGO NOS ATACA!',
-        subtitle: `Defiende ${region.name.toUpperCase()} — ¡Resiste el asalto!`
+        tag: t('cine_defense_tag'),
+        title: t('cine_defense_title'),
+        subtitle: t('cine_defense_sub', { zone: region.name.toUpperCase() })
       };
     }
     if (this.status === 'capital_td' && this.capitalTd.introActive) {
       return {
         stage: 'capital_war',
-        tag: `👑 GUERRA FINAL POR ${planet.name.toUpperCase()}`,
-        title: '¡GUERRA POR LA CAPITAL!',
-        subtitle: 'El enemigo avanza desde el horizonte — ¡Defiende las puertas!'
+        tag: t('cine_war_tag', { planet: planet.name.toUpperCase() }),
+        title: t('cine_war_title'),
+        subtitle: t('cine_war_sub')
       };
     }
     return null;
@@ -6019,7 +6064,7 @@ export class LastBridgeEngine {
     if (this.status !== 'intro_comic' && this.activeTutorial !== this.lastSpokenTutorial) {
       this.lastSpokenTutorial = this.activeTutorial;
       if (this.activeTutorial && !this.qaCampaign) {
-        this.voice.play(TUTORIAL_VOICE_LINES[this.activeTutorial].id);
+        this.voice.play(getTutorialVoice(this.activeTutorial).id);
       } else {
         this.voice.stop();
       }
@@ -6073,7 +6118,7 @@ export class LastBridgeEngine {
       spaceCollectedCoins: this.spaceTravel.collectedCoins,
       lastOutcomeKind: this.lastOutcomeKind,
       squadCount: this.squadCount,
-      weaponLabel: WEAPON_CONFIGS[this.weapon].label,
+      weaponLabel: t(`wpn_${this.weapon}`),
       progress,
       bossHp: this.bossController.getHudState().hp,
       bossMaxHp: this.bossController.getHudState().maxHp,
