@@ -1,7 +1,10 @@
 package com.asigam30.dropbridge;
 
+import android.media.AudioAttributes;
+import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.util.Log;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -11,6 +14,9 @@ import java.util.Locale;
 
 @CapacitorPlugin(name = "NativeTts")
 public class NativeTtsPlugin extends Plugin implements TextToSpeech.OnInitListener {
+    private static final String TAG = "DropbridgeTTS";
+    private final Object lock = new Object();
+
     private TextToSpeech tts;
     private boolean ready = false;
     private boolean initializing = false;
@@ -27,33 +33,22 @@ public class NativeTtsPlugin extends Plugin implements TextToSpeech.OnInitListen
     }
 
     private void ensureInit() {
-        if (tts != null || initializing || getContext() == null) return;
-        initializing = true;
+        synchronized (lock) {
+            if (tts != null || initializing || getContext() == null || getActivity() == null) return;
+            initializing = true;
+        }
         getActivity().runOnUiThread(() -> {
             try {
-                tts = new TextToSpeech(getContext().getApplicationContext(), this);
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override
-                    public void onStart(String utteranceId) {}
-
-                    @Override
-                    public void onDone(String utteranceId) {
-                        emitDone(utteranceId);
-                    }
-
-                    @Override
-                    public void onError(String utteranceId) {
-                        emitDone(utteranceId);
-                    }
-
-                    @Override
-                    public void onError(String utteranceId, int errorCode) {
-                        emitDone(utteranceId);
-                    }
-                });
+                TextToSpeech instance = new TextToSpeech(getContext().getApplicationContext(), this);
+                synchronized (lock) {
+                    tts = instance;
+                }
             } catch (Exception e) {
-                initializing = false;
-                ready = false;
+                Log.w(TAG, "TTS init failed", e);
+                synchronized (lock) {
+                    initializing = false;
+                    ready = false;
+                }
             }
         });
     }
@@ -66,37 +61,107 @@ public class NativeTtsPlugin extends Plugin implements TextToSpeech.OnInitListen
 
     @Override
     public void onInit(int status) {
-        initializing = false;
-        ready = (status == TextToSpeech.SUCCESS);
-        if (ready && pendingText != null) {
-            String t = pendingText;
-            String l = pendingLang;
-            float r = pendingRate;
-            float p = pendingPitch;
-            String id = pendingId;
-            pendingText = null;
+        String t = null;
+        String l = null;
+        float r = 1.0f;
+        float p = 0.96f;
+        String id = null;
+
+        synchronized (lock) {
+            initializing = false;
+            ready = (status == TextToSpeech.SUCCESS);
+            if (!ready || tts == null) {
+                Log.w(TAG, "TTS onInit failed status=" + status);
+                return;
+            }
+            try {
+                tts.setAudioAttributes(
+                    new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                );
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String utteranceId) {}
+
+                    @Override
+                    public void onDone(String utteranceId) {
+                        emitDone(utteranceId);
+                    }
+
+                    @Override
+                    @SuppressWarnings("deprecation")
+                    public void onError(String utteranceId) {
+                        emitDone(utteranceId);
+                    }
+
+                    @Override
+                    public void onError(String utteranceId, int errorCode) {
+                        Log.w(TAG, "TTS error code=" + errorCode + " id=" + utteranceId);
+                        emitDone(utteranceId);
+                    }
+                });
+            } catch (Exception e) {
+                Log.w(TAG, "TTS config failed", e);
+            }
+
+            if (pendingText != null) {
+                t = pendingText;
+                l = pendingLang;
+                r = pendingRate;
+                p = pendingPitch;
+                id = pendingId;
+                pendingText = null;
+            }
+        }
+
+        if (t != null) {
             speakInternal(t, l, r, p, id);
         }
     }
 
-    private boolean speakInternal(String text, String lang, float rate, float pitch, String id) {
-        if (!ready || tts == null || text == null || text.isEmpty()) return false;
+    private void applyLanguage(TextToSpeech engine, String lang) {
         try {
             if (lang != null && !lang.isEmpty()) {
-                Locale locale = Locale.forLanguageTag(lang);
-                int avail = tts.isLanguageAvailable(locale);
+                Locale target = Locale.forLanguageTag(lang);
+                int avail = engine.isLanguageAvailable(target);
                 if (avail >= TextToSpeech.LANG_AVAILABLE) {
-                    tts.setLanguage(locale);
-                } else {
-                    String prefix = lang.split("[-_]")[0];
-                    tts.setLanguage(Locale.forLanguageTag(prefix));
+                    engine.setLanguage(target);
+                    return;
+                }
+                String prefix = lang.split("[-_]")[0];
+                Locale shortLocale = Locale.forLanguageTag(prefix);
+                if (engine.isLanguageAvailable(shortLocale) >= TextToSpeech.LANG_AVAILABLE) {
+                    engine.setLanguage(shortLocale);
+                    return;
                 }
             }
-            tts.setSpeechRate(Math.max(0.6f, Math.min(1.6f, rate)));
-            tts.setPitch(Math.max(0.6f, Math.min(1.4f, pitch)));
-            int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id == null ? "tts" : id);
+            Locale def = Locale.getDefault();
+            if (engine.isLanguageAvailable(def) >= TextToSpeech.LANG_AVAILABLE) {
+                engine.setLanguage(def);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "TTS setLanguage failed", e);
+        }
+    }
+
+    private boolean speakInternal(String text, String lang, float rate, float pitch, String id) {
+        TextToSpeech engine;
+        synchronized (lock) {
+            if (!ready || tts == null || text == null || text.isEmpty()) return false;
+            engine = tts;
+        }
+        try {
+            applyLanguage(engine, lang);
+            engine.setSpeechRate(Math.max(0.6f, Math.min(1.6f, rate)));
+            engine.setPitch(Math.max(0.6f, Math.min(1.4f, pitch)));
+            Bundle params = new Bundle();
+            params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
+            int res = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, id == null ? "tts" : id);
             return res == TextToSpeech.SUCCESS;
         } catch (Exception e) {
+            Log.w(TAG, "TTS speak failed", e);
             return false;
         }
     }
@@ -118,12 +183,19 @@ public class NativeTtsPlugin extends Plugin implements TextToSpeech.OnInitListen
 
         ensureInit();
         JSObject ret = new JSObject();
-        if (!ready) {
-            pendingText = text;
-            pendingLang = lang;
-            pendingRate = rate;
-            pendingPitch = pitch;
-            pendingId = id;
+        boolean isReady;
+        synchronized (lock) {
+            isReady = ready && tts != null;
+            if (!isReady) {
+                pendingText = text;
+                pendingLang = lang;
+                pendingRate = rate;
+                pendingPitch = pitch;
+                pendingId = id;
+            }
+        }
+
+        if (!isReady) {
             ret.put("started", true);
             ret.put("queued", true);
             call.resolve(ret);
@@ -137,10 +209,14 @@ public class NativeTtsPlugin extends Plugin implements TextToSpeech.OnInitListen
 
     @PluginMethod
     public void stop(PluginCall call) {
-        pendingText = null;
-        if (tts != null && ready) {
+        TextToSpeech engine;
+        synchronized (lock) {
+            pendingText = null;
+            engine = (ready && tts != null) ? tts : null;
+        }
+        if (engine != null) {
             try {
-                tts.stop();
+                engine.stop();
             } catch (Exception ignored) {}
         }
         call.resolve();
@@ -148,15 +224,19 @@ public class NativeTtsPlugin extends Plugin implements TextToSpeech.OnInitListen
 
     @Override
     protected void handleOnDestroy() {
-        pendingText = null;
-        if (tts != null) {
-            try {
-                tts.stop();
-                tts.shutdown();
-            } catch (Exception ignored) {}
+        TextToSpeech engine;
+        synchronized (lock) {
+            pendingText = null;
+            ready = false;
+            engine = tts;
             tts = null;
         }
-        ready = false;
+        if (engine != null) {
+            try {
+                engine.stop();
+                engine.shutdown();
+            } catch (Exception ignored) {}
+        }
         super.handleOnDestroy();
     }
 }
