@@ -191,7 +191,7 @@
               <span id="space-target-label">🚀 RUMBO A KRYOS-9</span>
             </div>
             <div class="hud-pill space-hull-pill">
-              <span>🛡️ ESCUDO</span>
+              <span data-i18n="hud_shield">🛡️ ESCUDO</span>
               <span id="space-hull-text">3/3</span>
             </div>
             <div class="hud-pill space-bonus-pill">
@@ -530,7 +530,7 @@
             <div id="victory-badge-tag" class="badge-tag victory-tag" data-i18n="victory_badge_default">¡CIUDAD CONQUISTADA!</div>
             <h2 class="overlay-title" data-i18n="victory_title">VICTORIA</h2>
             <p class="overlay-stats">
-              Vanguardia: <strong id="victory-squad">1</strong> · Puntos: <strong id="victory-score">0</strong>
+              <span data-i18n="victory_stat_squad">Vanguardia:</span> <strong id="victory-squad">1</strong> · <span data-i18n="victory_stat_score">Puntos:</span> <strong id="victory-score">0</strong>
             </p>
             <button id="next-level-btn" type="button" class="primary-btn" data-i18n="victory_next_btn">
               SIGUIENTE CIUDAD
@@ -593,7 +593,7 @@
             <div id="gameover-badge-tag" class="badge-tag danger-tag" data-i18n="gameover_badge">ESCUADRÓN CAÍDO</div>
             <h2 class="overlay-title" data-i18n="gameover_title">DERROTA</h2>
             <p class="overlay-stats">
-              Avance: <strong id="gameover-progress">0%</strong> · Puntos: <strong id="gameover-score">0</strong>
+              <span data-i18n="gameover_stat_progress">Avance:</span> <strong id="gameover-progress">0%</strong> · <span data-i18n="victory_stat_score">Puntos:</span> <strong id="gameover-score">0</strong>
             </p>
             <button id="retry-btn" type="button" class="primary-btn danger-btn" data-i18n="gameover_retry">
               REINTENTAR CIUDAD
@@ -717,44 +717,44 @@
               <label class="admin-field">
                 <span data-i18n="admin_mode">Modo a probar</span>
                 <select id="admin-mode">
-                  <option value="runner">🏃 Carrera completa (+ Jefe / Asedio)</option>
-                  <option value="boss">🤖 Duelo directo contra Jefe</option>
-                  <option value="siege">🏰 Asedio directo (Bastión / Ciudadela)</option>
-                  <option value="defense">🛡️ Defensa de Zona (Carretera)</option>
-                  <option value="capital_td">👑 Defensa Capital (Torres TD)</option>
-                  <option value="space_travel">🚀 Viaje Espacial (Minijuego Nave)</option>
-                  <option value="landing_wilderness">🎬 Cinemática: Llegada (Yermo)</option>
-                  <option value="landing_camp">🎬 Cinemática: Aterrizaje (Campo Militar)</option>
-                  <option value="landing_capital">🎬 Cinemática: Aterrizaje (Capital)</option>
-                  <option value="intro_comic">📖 Cómic Intro (8 viñetas)</option>
-                  <option value="sector_comic">📖 Cómic 1er Sector (4 viñetas)</option>
-                  <option value="capital_gauntlet">👑 Capital Completa (Carrera→Puerta→Jefe→TD)</option>
-                  <option value="planet_boss">👑 Jefe Final de Planeta (Intro Épica)</option>
-                  <option value="capital_alert_comic">📖 Cómic Alerta Capital (4 viñetas)</option>
-                  <option value="capital_victory_comic">📖 Cómic Liberación Planeta (6 viñetas)</option>
-                  <option value="finale_comic">📖 Cómic Final: Nexo Zero Destruido (8 viñetas)</option>
+                  <option value="runner" data-i18n="admin_mode_runner">🏃 Carrera completa (+ Jefe / Asedio)</option>
+                  <option value="boss" data-i18n="admin_mode_boss">🤖 Duelo directo contra Jefe</option>
+                  <option value="siege" data-i18n="admin_mode_siege">🏰 Asedio directo (Bastión / Ciudadela)</option>
+                  <option value="defense" data-i18n="admin_mode_defense">🛡️ Defensa de Zona (Carretera)</option>
+                  <option value="capital_td" data-i18n="admin_mode_capital_td">👑 Defensa Capital (Torres TD)</option>
+                  <option value="space_travel" data-i18n="admin_mode_space_travel">🚀 Viaje Espacial (Minijuego Nave)</option>
+                  <option value="landing_wilderness" data-i18n="admin_mode_landing_wilderness">🎬 Cinemática: Llegada (Yermo)</option>
+                  <option value="landing_camp" data-i18n="admin_mode_landing_camp">🎬 Cinemática: Aterrizaje (Campo Militar)</option>
+                  <option value="landing_capital" data-i18n="admin_mode_landing_capital">🎬 Cinemática: Aterrizaje (Capital)</option>
+                  <option value="intro_comic" data-i18n="admin_mode_intro_comic">📖 Cómic Intro (8 viñetas)</option>
+                  <option value="sector_comic" data-i18n="admin_mode_sector_comic">📖 Cómic 1er Sector (4 viñetas)</option>
+                  <option value="capital_gauntlet" data-i18n="admin_mode_capital_gauntlet">👑 Capital Completa (Carrera→Puerta→Jefe→TD)</option>
+                  <option value="planet_boss" data-i18n="admin_mode_planet_boss">👑 Jefe Final de Planeta (Intro Épica)</option>
+                  <option value="capital_alert_comic" data-i18n="admin_mode_capital_alert_comic">📖 Cómic Alerta Capital (4 viñetas)</option>
+                  <option value="capital_victory_comic" data-i18n="admin_mode_capital_victory_comic">📖 Cómic Liberación Planeta (6 viñetas)</option>
+                  <option value="finale_comic" data-i18n="admin_mode_finale_comic">📖 Cómic Final: Nexo Zero Destruido (8 viñetas)</option>
                 </select>
               </label>
 
               <label id="admin-td-entrance-row" class="admin-field hidden">
-                <span>Puerta de la Capital (TD)</span>
+                <span data-i18n="admin_td_entrance">Puerta de la Capital (TD)</span>
                 <select id="admin-td-entrance">
-                  <option value="0">Puerta Norte (Serpentina)</option>
-                  <option value="1">Puerta Este (Espiral)</option>
-                  <option value="2">Puerta Oeste (Doble Vía)</option>
-                  <option value="3">Puerta Sur (Laberinto)</option>
+                  <option value="0" data-i18n="entrance_north">Puerta Norte</option>
+                  <option value="1" data-i18n="entrance_east">Puerta Este</option>
+                  <option value="2" data-i18n="entrance_west">Puerta Oeste</option>
+                  <option value="3" data-i18n="entrance_south">Puerta Sur</option>
                 </select>
               </label>
 
               <label id="admin-boss-type-row" class="admin-field hidden">
-                <span>Arquetipo de Jefe</span>
+                <span data-i18n="admin_boss_type">Arquetipo de Jefe</span>
                 <select id="admin-boss-type">
-                  <option value="auto">🎲 Según campaña (automático)</option>
-                  <option value="striker">⚡ Centinela (Ráfagas Plasma)</option>
-                  <option value="mortar">🚀 Artillero (Misiles con Marcador)</option>
-                  <option value="brawler">👊 Demoledor (Puños + Brazos Rompibles)</option>
-                  <option value="shielder">🛡️ Baluarte (Escudos Rompibles)</option>
-                  <option value="sweeper">🔦 Rayo Prisma (Láser de Barrido)</option>
+                  <option value="auto" data-i18n="admin_boss_auto">🎲 Según campaña (automático)</option>
+                  <option value="striker" data-i18n="admin_boss_striker">⚡ Centinela (Ráfagas Plasma)</option>
+                  <option value="mortar" data-i18n="admin_boss_mortar">🚀 Artillero (Misiles con Marcador)</option>
+                  <option value="brawler" data-i18n="admin_boss_brawler">👊 Demoledor (Puños + Brazos Rompibles)</option>
+                  <option value="shielder" data-i18n="admin_boss_shielder">🛡️ Baluarte (Escudos Rompibles)</option>
+                  <option value="sweeper" data-i18n="admin_boss_sweeper">🔦 Rayo Prisma (Láser de Barrido)</option>
                 </select>
               </label>
 

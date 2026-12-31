@@ -63,19 +63,19 @@ export function getPlanetFinalBossConfig(planetId: PlanetId): {
     case 'valkar':
       return {
         archetype: 'mortar',
-        name: 'EMPERADOR VALKAR',
+        name: t('boss_name_valkar_final'),
         subtitle: t('boss_sub_valkar_final')
       };
     case 'kryos':
       return {
         archetype: 'shielder',
-        name: 'SOBERANO CRIOGÉNICO',
+        name: t('boss_name_kryos_final'),
         subtitle: t('boss_sub_kryos_final')
       };
     case 'pyros':
       return {
         archetype: 'brawler',
-        name: 'TITÁN INFERNAL',
+        name: t('boss_name_pyros_final'),
         subtitle: t('boss_sub_pyros_final')
       };
     default:
@@ -97,27 +97,27 @@ export function getBossArchetypeIntro(
   switch (archetype) {
     case 'mortar':
       return {
-        name: `ARTILLERO ${suffix}`,
+        name: `${t('boss_arch_mortar')} ${suffix}`,
         subtitle: t('boss_sub_mortar')
       };
     case 'brawler':
       return {
-        name: `DEMOLEDOR ${suffix}`,
-        subtitle: `PUÑOS RECTOS · ¡ROMPE SUS BRAZOS!`
+        name: `${t('boss_arch_brawler')} ${suffix}`,
+        subtitle: t('boss_sub_brawler')
       };
     case 'shielder':
       return {
-        name: `BALUARTE ${suffix}`,
+        name: `${t('boss_arch_shielder')} ${suffix}`,
         subtitle: t('boss_sub_shielder')
       };
     case 'sweeper':
       return {
-        name: `RAYO PRISMA ${suffix}`,
-        subtitle: `LÁSER DE BARRIDO · ¡BUSCA COBERTURA!`
+        name: `${t('boss_arch_sweeper')} ${suffix}`,
+        subtitle: t('boss_sub_sweeper')
       };
     default:
       return {
-        name: `CENTINELA ${suffix}`,
+        name: `${t('boss_arch_striker')} ${suffix}`,
         subtitle: t('boss_sub_default', { city: cityName.toUpperCase(), lvl: zoneLevel })
       };
   }
@@ -866,7 +866,7 @@ export class BossEncounterController {
         if (!arm.didHit && arm.punchZ >= 1.2) {
           arm.didHit = true;
           this.vfx.spawnImpactRing(arm.punchX, 1.0, 2.6, this.palette.hazard, 2.6);
-          this.callbacks.onHitLane(arm.punchX, 1.05, 1.4, 4.0, this.palette.hazard, '👊 ¡IMPACTO!');
+          this.callbacks.onHitLane(arm.punchX, 1.05, 1.4, 4.0, this.palette.hazard, t('boss_toast_punch'));
         }
         if (arm.stateTimer <= 0) {
           arm.state = 'recover';
@@ -978,7 +978,7 @@ export class BossEncounterController {
     const beamHitX = THREE.MathUtils.lerp(this.bossX, this.sweepCurrentX, beamT);
     if (this.sweepTickCd <= 0) {
       this.sweepTickCd = 0.2;
-      this.callbacks.onHitLane(beamHitX, 0.85, playerZ - 1.1, playerZ + 1.1, this.palette.primary, '⚡ ¡LÁSER!');
+      this.callbacks.onHitLane(beamHitX, 0.85, playerZ - 1.1, playerZ + 1.1, this.palette.primary, t('boss_toast_laser'));
     }
     this.vfx.spawnImpactRing(beamHitX, 0.45, playerZ, this.palette.glow, 1.3);
 
@@ -1017,14 +1017,14 @@ export class BossEncounterController {
     for (let i = this.mortars.length - 1; i >= 0; i--) {
       const m = this.mortars[i];
       m.elapsed += dt;
-      const t = m.elapsed / m.duration;
-      if (t < 0) {
+      const mt = m.elapsed / m.duration;
+      if (mt < 0) {
         m.rocket.visible = false;
         m.reticle.visible = true;
         continue;
       }
       m.rocket.visible = true;
-      const ct = Math.min(1, t);
+      const ct = Math.min(1, mt);
       const x = THREE.MathUtils.lerp(m.startX, m.targetX, ct);
       const z = THREE.MathUtils.lerp(m.startZ, m.targetZ, ct);
       // Controlled ballistic arc kept well below the camera lens so missiles never clip the foreground
@@ -1038,11 +1038,11 @@ export class BossEncounterController {
       m.fillDisc.scale.setScalar(0.08 + ct * 0.92);
       (m.beacon.material as THREE.MeshBasicMaterial).opacity = 0.1 + ct * 0.22;
 
-      if (t >= 1) {
+      if (mt >= 1) {
         this.vfx.spawnImpactRing(m.targetX, 0.45, m.targetZ, this.palette.hazard, 3.0);
         this.vfx.spawnBurst(m.targetX, 0.8, m.targetZ, this.palette.glow, 18);
         this.sound.playBarrelBreak();
-        const hits = this.callbacks.onHitArea(m.targetX, m.targetZ, 1.15, this.palette.hazard, '🚀 ¡IMPACTO!');
+        const hits = this.callbacks.onHitArea(m.targetX, m.targetZ, 1.15, this.palette.hazard, t('boss_toast_missile'));
         if (hits > 0) {
           this.callbacks.onTelemetryHit();
         }
@@ -1123,7 +1123,7 @@ export class BossEncounterController {
           this.sound.playBarrelHit();
           if (!this.deflectHintShown) {
             this.deflectHintShown = true;
-            this.callbacks.onToast('🛡️ ¡ROMPE LOS BRAZOS PRIMERO!');
+            this.callbacks.onToast(t('boss_toast_break_arms'));
           }
           return 'absorb';
         }
@@ -1232,14 +1232,14 @@ export class BossEncounterController {
     let suffix = '';
     if (this.archetype === 'brawler') {
       const left = this.arms.filter((a) => a.alive).length;
-      suffix = left > 0 ? ` · BRAZOS ${left}/${this.arms.length}` : ' · ¡EXPUESTO!';
+      suffix = left > 0 ? t('boss_arms_hud', { left, total: this.arms.length }) : t('boss_exposed_hud');
     } else if (this.archetype === 'shielder') {
       const left = this.shields.filter((s) => s.alive).length;
       suffix = t('boss_shields_hud', { left, total: this.shields.length });
     } else if (this.archetype === 'mortar') {
-      suffix = ' · ARTILLERO';
+      suffix = t('boss_mortar_hud');
     } else if (this.archetype === 'sweeper') {
-      suffix = ' · LÁSER';
+      suffix = t('boss_laser_hud');
     }
     return {
       hp: Math.max(0, Math.ceil(this.hp)),

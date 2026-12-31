@@ -95,7 +95,7 @@ import { SpaceTravelController } from './spaceTravel';
 import { VfxManager } from './vfx';
 import { VoiceController } from './voice';
 import { getComicPanelVoice, getTutorialVoice } from './voiceScript';
-import { formatNum, t } from './i18n';
+import { formatNum, localizeCityName, t } from './i18n';
 
 const STORAGE_META_KEY = 'lastbridge_meta_v2';
 const STORAGE_CAMPAIGN_KEY = 'lastbridge_campaign_v3';
@@ -1907,17 +1907,18 @@ export class LastBridgeEngine {
     }
     this.ensureValidSelection();
         this.status = 'menu';
-        this.toastText = '⚠️ ¡CAPITAL PERDIDA! ZONA BLOQUEADA';
+        this.toastText = t('toast_capital_lost');
         this.toastTimer = 2.4;
         this.emitHud();
         return;
       }
-      this.toastText = '⚠️ ¡CAPITAL ABANDONADA Y PERDIDA!';
+      this.toastText = t('toast_capital_abandoned');
       this.toastTimer = 2.4;
     } else {
+      const localCity = localizeCityName(city.name).toUpperCase();
       this.toastText = city.isCitadel
-        ? `👑 ¡CIUDADELA: ${city.name.toUpperCase()}!`
-        : `⚔️ CIUDAD: ${city.name.toUpperCase()}`;
+        ? t('toast_citadel_intro', { city: localCity })
+        : `⚔️ ${localCity}`;
       this.toastTimer = 2.0;
     }
     this.status = 'playing';
@@ -2139,7 +2140,7 @@ export class LastBridgeEngine {
     this.spawnSiegeEnemy('droid', -1.7, DEFENSE_SPAWN_Z);
     this.spawnSiegeEnemy(targetZone.level >= 3 ? 'mech' : 'droid', 1.7, DEFENSE_SPAWN_Z - 2.2);
 
-    this.toastText = `🎺 ¡EL ENEMIGO NOS ATACA EN ${targetZone.name.toUpperCase()}!`;
+    this.toastText = t('toast_enemy_attacks', { zone: targetZone.name.toUpperCase() });
     this.toastTimer = 2.4;
     this.defenseIntroTimer = this.qaCampaign ? 0 : 2.3;
     if (this.defenseIntroTimer > 0) {
@@ -2274,8 +2275,8 @@ export class LastBridgeEngine {
     this.sound.playUpgrade();
     this.showToast(
       multiplier === 3
-        ? `📺 ¡TRIBUTO ×3! +${total} $`
-        : `🏦 +${total} $ RECOGIDAS (${planet.name.toUpperCase()})`
+        ? t('toast_tribute_x3', { amount: total })
+        : `🏦 +${total} $ (${planet.name.toUpperCase()})`
     );
     this.emitHud();
     return total;
@@ -2965,7 +2966,7 @@ export class LastBridgeEngine {
     this.transitionTimer = 0;
     this.breachBurstStep = 0;
     this.status = 'transition';
-    this.toastText = '💥 ¡PUERTA DESTRUIDA! ¡ENTREN EN LA CIUDAD!';
+    this.toastText = t('toast_gate_broken');
     this.toastTimer = 2.6;
     this.emitHud();
   }
@@ -3229,8 +3230,8 @@ export class LastBridgeEngine {
       const nextIdx = CAMPAIGN_PLANETS.findIndex((p) => p.id === planet.id) + 1;
       const msg =
         nextIdx > 0 && nextIdx < CAMPAIGN_PLANETS.length
-          ? `👑 ¡${planet.name.toUpperCase()} ES TUYO! ${CAMPAIGN_PLANETS[nextIdx].name.toUpperCase()} DESBLOQUEADO`
-          : `👑 ¡${planet.name.toUpperCase()} ES TUYO!`;
+          ? t('toast_planet_unlocked', { planet: planet.name.toUpperCase(), next: CAMPAIGN_PLANETS[nextIdx].name.toUpperCase() })
+          : t('toast_planet_yours', { planet: planet.name.toUpperCase() });
       this.inCapitalGauntlet = false;
       this.capitalBossPhase = false;
       this.returnToMap(false, false);
@@ -3319,7 +3320,7 @@ export class LastBridgeEngine {
       if (origin === 'admin' || !firstCityConquered) {
         this.startCity(origin === 'admin');
         if (origin === 'travel' && bonusCoins > 0) {
-          this.showToast(`🚀 ¡DESEMBARCO EN ${planet.name.toUpperCase()}! (+${bonusCoins} $)`);
+          this.showToast(t('toast_space_win', { planet: planet.name.toUpperCase(), bonus: bonusCoins }));
         }
         return;
       }
@@ -3826,18 +3827,20 @@ export class LastBridgeEngine {
       if (nextTier > curTier) {
         this.weapon = reward.weapon;
         this.syncSquadWeapons();
-        this.showToast(`🔫 ${reward.label}`);
-        this.vfx.spawnPopup(x, 2.35, z, reward.label, '#38bdf8');
+        const wLabel = t(`wpn_${reward.weapon}`);
+        this.showToast(`🔫 ${wLabel}`);
+        this.vfx.spawnPopup(x, 2.35, z, wLabel, '#38bdf8');
       } else {
         this.squadCount = Math.min(250, this.squadCount + 3);
         this.bonusDamageMult += 0.2;
-        this.showToast('🔥 +3 MARINES · +20% DAÑO');
-        this.vfx.spawnPopup(x, 2.35, z, '+3 · +20% DAÑO', '#fde047');
+        this.showToast(t('toast_bonus_marines'));
+        this.vfx.spawnPopup(x, 2.35, z, t('toast_bonus_marines'), '#fde047');
       }
     } else {
       this.squadCount = Math.min(250, this.squadCount + reward.amount);
-      this.showToast(`👥 ${reward.label}`);
-      this.vfx.spawnPopup(x, 2.35, z, reward.label, '#60a5fa');
+      const mLabel = t('barrel_marines', { amount: reward.amount });
+      this.showToast(`👥 ${mLabel}`);
+      this.vfx.spawnPopup(x, 2.35, z, mLabel, '#60a5fa');
     }
     this.syncSquadFormation();
     this.sound.playUpgrade();
@@ -4646,8 +4649,8 @@ export class LastBridgeEngine {
       this.status = 'siege';
       this.showToast(
         city.isCitadel
-          ? `👑 ¡ASEDIO FINAL: ${city.name.toUpperCase()}!`
-          : `⚔️ ¡ASEDIO: ${city.name.toUpperCase()}!`
+          ? t('toast_siege_final', { city: localizeCityName(city.name).toUpperCase() })
+          : t('toast_siege_city', { city: localizeCityName(city.name).toUpperCase() })
       );
       this.sound.playUpgrade();
       this.triggerTutorial('siege_basics');
@@ -5258,7 +5261,10 @@ export class LastBridgeEngine {
       const planetName = CAMPAIGN_PLANETS[found.planetIdx].name.toUpperCase();
       if (found.planetIdx + 1 < CAMPAIGN_PLANETS.length) {
         this.showToast(
-          `👑 ¡${planetName} ES TUYO! ${CAMPAIGN_PLANETS[found.planetIdx + 1].name.toUpperCase()} DESBLOQUEADO`
+          t('toast_planet_unlocked', {
+            planet: planetName,
+            next: CAMPAIGN_PLANETS[found.planetIdx + 1].name.toUpperCase()
+          })
         );
       } else {
         this.showToast(t('toast_planet_freed', { planet: planetName }));
@@ -5794,7 +5800,7 @@ export class LastBridgeEngine {
           this.vfx.spawnImpactRing(tr.x, 0.35, tr.z, 0xf97316, 2.3);
           this.scene.remove(tr.visual.group);
           this.traps.splice(i, 1);
-          this.killSpecificSoldiers(victims.length > 0 ? victims : triggeredBy, 0xf97316, '💥 ¡MINA!');
+          this.killSpecificSoldiers(victims.length > 0 ? victims : triggeredBy, 0xf97316, t('toast_trap_mine'));
           this.recordTrapHit('mineCluster');
           continue;
         }
@@ -5812,7 +5818,7 @@ export class LastBridgeEngine {
         );
         if (victims.length > 0 && tr.hitCooldown <= 0) {
           tr.hitCooldown = 0.45;
-          const toast = tr.triggered ? undefined : '❄️ ¡TÉMPANO DE HIELO!';
+          const toast = tr.triggered ? undefined : t('toast_trap_ice');
           if (!tr.triggered) this.recordTrapHit('cryoField');
           tr.triggered = true;
           this.vfx.spawnBurst(tr.x, 0.55, tr.z, 0x38bdf8, 16);
@@ -5828,7 +5834,7 @@ export class LastBridgeEngine {
             (mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < hitRadius
           );
           if (victims.length > 0) {
-            const toast = tr.triggered ? undefined : '🌋 ¡GÉISER DE MAGMA!';
+            const toast = tr.triggered ? undefined : t('toast_trap_geyser');
             if (!tr.triggered) this.recordTrapHit('lavaVent');
             tr.triggered = true;
             tr.hitCooldown = 0.45;
@@ -5843,7 +5849,7 @@ export class LastBridgeEngine {
             (mx, mz) => Math.abs(mz - tr.z) < 0.86 && Math.abs(mx - tr.x) < hitHalfW
           );
           if (victims.length > 0) {
-            const toast = tr.triggered ? undefined : '🌋 ¡FOSA DE LAVA!';
+            const toast = tr.triggered ? undefined : t('toast_trap_lava');
             if (!tr.triggered) this.recordTrapHit('lavaPit');
             tr.triggered = true;
             tr.hitCooldown = 0.45;
@@ -5866,7 +5872,7 @@ export class LastBridgeEngine {
             return (Math.abs(proj) <= halfLen && perp <= 0.34) || Math.hypot(dx, dz) < 0.52;
           });
           if (victims.length > 0) {
-            const toast = tr.triggered ? undefined : '⚡ ¡LÁSER ROTATIVO!';
+            const toast = tr.triggered ? undefined : t('toast_trap_rotlaser');
             if (!tr.triggered) this.recordTrapHit('spinningLaser');
             tr.triggered = true;
             tr.hitCooldown = 0.45;
@@ -5884,7 +5890,7 @@ export class LastBridgeEngine {
             (mx, mz) => Math.abs(mz - tr.z) < 0.54 && Math.abs(mx - bladeX) < 0.92
           );
           if (victims.length > 0) {
-            const toast = tr.triggered ? undefined : '🪓 ¡HACHA GLACIAL!';
+            const toast = tr.triggered ? undefined : t('toast_trap_axe');
             if (!tr.triggered) this.recordTrapHit('swingingAxe');
             tr.triggered = true;
             tr.hitCooldown = 0.45;
@@ -5899,7 +5905,7 @@ export class LastBridgeEngine {
             (mx, mz) => Math.abs(mz - tr.z) < 0.44 && Math.abs(mx - tr.x) < hitHalfW
           );
           if (victims.length > 0) {
-            const toast = tr.triggered ? undefined : '⚡ ¡ARCO DE PLASMA!';
+            const toast = tr.triggered ? undefined : t('toast_trap_plasma');
             if (!tr.triggered) this.recordTrapHit('plasmaArc');
             tr.triggered = true;
             tr.hitCooldown = 0.45;
@@ -5913,7 +5919,7 @@ export class LastBridgeEngine {
             (mx, mz) => Math.abs(mz - tr.z) < 0.42 && Math.abs(mx - tr.x) < hitHalfW
           );
           if (victims.length > 0) {
-            const toast = tr.triggered ? undefined : '⚡ ¡LÁSER!';
+            const toast = tr.triggered ? undefined : t('toast_trap_laser');
             if (!tr.triggered) this.recordTrapHit('laserBar');
             tr.triggered = true;
             tr.hitCooldown = 0.45;
@@ -5923,7 +5929,7 @@ export class LastBridgeEngine {
       } else if (tr.hitCooldown <= 0) {
         const victims = this.findHitSoldiers((mx, mz) => Math.hypot(mx - tr.x, mz - tr.z) < 1.02);
         if (victims.length > 0) {
-          const toast = tr.triggered ? undefined : '⚙️ ¡SIERRA!';
+          const toast = tr.triggered ? undefined : t('toast_trap_saw');
           if (!tr.triggered) this.recordTrapHit('sawBlade');
           tr.triggered = true;
           tr.hitCooldown = 0.45;

@@ -1082,17 +1082,17 @@ export class PlanetGlobeView {
     ctx.textBaseline = 'middle';
     const shortName = region.name.split(' ')[0];
     const tag = underAttack
-      ? `⚠️ ¡ATAQUE! ${shortName}`
+      ? t('planet_node_attack', { name: shortName })
       : isDone
         ? defended && region.level === 5 && planetOwned
-          ? `👑 ${shortName} · TUYO`
+          ? t('planet_node_owned', { name: shortName })
           : `${defended ? '🛡️' : '✓'} ${shortName} ${tier.stars}`
         : !unlocked
           ? region.level === 5
-            ? `👑 🔒 FINAL · ${lowerProgress.done}/${lowerProgress.total}`
+            ? t('planet_node_final_lock', { done: lowerProgress.done, total: lowerProgress.total })
             : t('planet_node_locked', { lvl: region.level, stars: tier.stars })
           : region.level === 5
-            ? `👑 FINAL · ${conqueredTerritories}/${total}`
+            ? t('planet_node_final_open', { done: conqueredTerritories, total })
             : region.isBaseOrigin
               ? t('planet_node_base', { done: conqueredTerritories, total })
               : t('planet_node_progress', { lvl: region.level, stars: tier.stars, done: conqueredTerritories, total });
@@ -1182,6 +1182,10 @@ export class PlanetGlobeView {
         territoryPins
       });
     });
+  }
+
+  public invalidateLabels(): void {
+    this.lastTerritorySig = '';
   }
 
   public syncState(

@@ -516,7 +516,7 @@ export class ZoneTacticalMapView {
         ctx.fillStyle = '#e0f2fe';
         ctx.fill();
 
-        const baseLabel = this.zone!.isBaseOrigin ? 'BASE' : 'DESEMBARCO';
+        const baseLabel = this.zone!.isBaseOrigin ? t('zone_base_label') : t('tier_1');
         ctx.font = '700 9px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
         const baseHalfW = ctx.measureText(baseLabel).width * 0.5 + 6;
         const baseTextX = Math.max(baseHalfW, Math.min(w - baseHalfW, baseX));
@@ -639,7 +639,7 @@ export class ZoneTacticalMapView {
             ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.fillStyle = '#fde047';
-            ctx.fillText('⚠️ DEFENDER 👑', p.x, p.y + 18);
+            ctx.fillText(t('zone_defend_cap'), p.x, p.y + 18);
           } else {
             ctx.font = '900 8.5px "Segoe UI", system-ui, sans-serif';
             ctx.textAlign = 'center';
@@ -696,7 +696,7 @@ export class ZoneTacticalMapView {
             ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.fillStyle = '#fde047';
-            ctx.fillText('⚠️ DEFENDER', p.x, p.y + 18);
+            ctx.fillText(t('zone_defend_short'), p.x, p.y + 18);
           }
         }
       });

@@ -2089,7 +2089,7 @@ export class CapitalTowerDefenseController {
             this.vfx.spawnBurst(blockingPad.def.x, 0.9, blockingPad.def.z, 0x38bdf8, 16);
             blockingPad.built = null;
             this.syncPadHighlights();
-            this.callbacks.onToast('💥 ¡BARRICADA DESTRUIDA!');
+            this.callbacks.onToast(t('toast_td_barricade_broken'));
           }
         }
         continue;

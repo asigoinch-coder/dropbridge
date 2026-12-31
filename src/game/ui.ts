@@ -17,6 +17,7 @@ import { getComicPanelVoice, getTutorialVoice } from './voiceScript';
 import {
   formatNum,
   getCurrentLang,
+  localizeCityName,
   onLanguageChange,
   SUPPORTED_LANGUAGES,
   t,
@@ -437,10 +438,7 @@ export class GameUi {
           this.lastSnapshot.defendedZones
         );
       if (isDestroyed) {
-        this.showLockNotice(
-          this.galaxyLockNotice,
-          '💥 Nexo Zero ha sido destruido — la galaxia está a salvo'
-        );
+        this.showLockNotice(this.galaxyLockNotice, t('lock_nexo_destroyed'));
         return;
       }
       const unlocked =
@@ -454,14 +452,14 @@ export class GameUi {
       if (!unlocked) {
         this.showLockNotice(
           this.galaxyLockNotice,
-          `🔒 Conquista todas las regiones y el 👑 Bastión Final de ${CAMPAIGN_PLANETS[targetIdx - 1].name} para viajar`
+          t('lock_planet', { planet: CAMPAIGN_PLANETS[targetIdx - 1].name })
         );
         return;
       }
       const isFastTravel = Math.abs(targetIdx - this.lastSnapshot.planetIndex) > 1;
       if (isFastTravel) {
         this.showRewardedAd(
-          `Viaje rápido directo a ${targetPlanet.name} (sin escalas)`,
+          t('ad_fast_travel_desc', { planet: targetPlanet.name }),
           () => {
             this.mapLevel = 'globe';
             this.lastMapSignature = '';
@@ -570,7 +568,7 @@ export class GameUi {
         if (this.lastSnapshot.coins >= cost) {
           handlers.onBuyUpgrade(key);
         } else {
-          const name = key === 'squad' ? '+1 Marine' : key === 'damage' ? '+Daño' : '+Cadencia';
+          const name = key === 'squad' ? t('upg_squad') : key === 'damage' ? t('upg_damage') : t('upg_fireRate');
           const curLvl =
             key === 'squad'
               ? this.lastSnapshot.meta.startSquadLevel
@@ -578,7 +576,7 @@ export class GameUi {
                 ? this.lastSnapshot.meta.damageLevel
                 : this.lastSnapshot.meta.fireRateLevel;
           this.showRewardedAd(
-            `Mejora gratis: ${name} (Nv.${curLvl} → Nv.${curLvl + 1})`,
+            t('ad_free_upg_desc', { name, cur: curLvl, next: curLvl + 1 }),
             () => handlers.onGrantAdUpgrade(key)
           );
         }
@@ -591,7 +589,7 @@ export class GameUi {
         if (!this.lastSnapshot) return;
         const isShopAd = btn.hasAttribute('data-shop-ad-coins');
         const reward = isShopAd ? SHOP_AD_COINS_REWARD : getAdCoinsReward(this.lastSnapshot.meta);
-        this.showRewardedAd(`+${reward.toLocaleString('es-ES')} monedas gratis`, () =>
+        this.showRewardedAd(t('ad_free_coins_desc', { amount: formatNum(reward) }), () =>
           handlers.onGrantAdCoins(isShopAd ? SHOP_AD_COINS_REWARD : undefined)
         );
       });
@@ -669,7 +667,9 @@ export class GameUi {
     });
     onLanguageChange((lang) => {
       this.langSelect.value = lang;
+      this.globeView.invalidateLabels();
       this.populateLocalizedSelects();
+      this.updateAdminPreview();
       this.lastShopSig = '';
       this.lastMapSignature = '';
       this.shopVideoSub.textContent = t('shop_video_sub', { amount: formatNum(SHOP_AD_COINS_REWARD) });
@@ -780,7 +780,7 @@ export class GameUi {
       const pending = this.lastSnapshot?.passivePendingCoins ?? 0;
       if (pending <= 0) return;
       this.overlayPassive.classList.add('hidden');
-      this.showRewardedAd(`Tributo ×3: +${pending * 3} monedas`, () => {
+      this.showRewardedAd(t('ad_tribute_x3_desc', { amount: pending * 3 }), () => {
         this.handlers.onCollectPassiveCoins(3);
       });
     });
@@ -830,7 +830,7 @@ export class GameUi {
       const opt = document.createElement('option');
       opt.value = String(idx);
       const badge = r.level === 5 ? '👑 ' : r.isBaseOrigin ? '🛡️ ' : '';
-      opt.textContent = `${badge}Z${r.index + 1} · ${r.name} (Nv.${r.level})`;
+      opt.textContent = `${badge}Z${r.index + 1} · ${r.name} (${t('upg_lvl', { lvl: r.level })})`;
       this.adminRegionSelect.appendChild(opt);
     });
     this.adminRegionSelect.value = String(
@@ -856,7 +856,7 @@ export class GameUi {
         const opt = document.createElement('option');
         opt.value = val;
         const icon = isPlanetCapitalCity(zone, tIdx, c) ? '👑 ' : c.isCitadel ? '🏰 ' : '● ';
-        opt.textContent = `D${tIdx + 1} ${t.name} · ${icon}${c.name}`;
+        opt.textContent = `D${tIdx + 1} ${t.name} · ${icon}${localizeCityName(c.name)}`;
         this.adminCitySelect.appendChild(opt);
       });
     });
@@ -871,8 +871,8 @@ export class GameUi {
     if (!this.adminAutoLevelCheck.checked) {
       const m = this.lastSnapshot?.meta;
       this.adminLevelPreview.textContent = m
-        ? `Usando tu nivel actual: +1 Marine Nv.${m.startSquadLevel} · +Daño Nv.${m.damageLevel} · +Cadencia Nv.${m.fireRateLevel}`
-        : 'Usando tu nivel actual.';
+        ? t('admin_preview_cur', { sq: m.startSquadLevel, dmg: m.damageLevel, rof: m.fireRateLevel })
+        : '';
       return;
     }
 
@@ -888,7 +888,14 @@ export class GameUi {
     const startSq = getEffectiveStartSquad(rec);
     const dmgPct = Math.round(getEffectiveDamageMult(rec) * 100);
     const rofPct = Math.round(getEffectiveFireRateMult(rec) * 100);
-    this.adminLevelPreview.textContent = `Auto: +1 Marine Nv.${rec.startSquadLevel} (${startSq}👥) · Daño Nv.${rec.damageLevel} (${dmgPct}%) · Cadencia Nv.${rec.fireRateLevel} (${rofPct}%)`;
+    this.adminLevelPreview.textContent = t('admin_preview_auto', {
+      sq: rec.startSquadLevel,
+      sqCount: startSq,
+      dmg: rec.damageLevel,
+      dmgPct,
+      rof: rec.fireRateLevel,
+      rofPct
+    });
   }
 
   private populateLocalizedSelects(): void {
@@ -999,12 +1006,12 @@ export class GameUi {
         const prog = getLowerLevelZonesProgress(planet, this.lastSnapshot.conqueredCities);
         this.showLockNotice(
           this.mapLockNotice,
-          `👑 ${zone.name} (Bastión Final) bloqueado · Conquista antes las regiones Nv.1–Nv.4 (${prog.done}/${prog.total})`
+          t('lock_zone_final', { zone: zone.name, done: prog.done, total: prog.total })
         );
       } else {
         this.showLockNotice(
           this.mapLockNotice,
-          `🔒 ${zone.name} (Nv.${zone.level}) bloqueada · Conquista una zona contigua primero`
+          t('lock_zone_adj', { zone: zone.name, lvl: zone.level })
         );
       }
       return;
@@ -1037,8 +1044,8 @@ export class GameUi {
       this.showLockNotice(
         targetNotice,
         isFinalCapitalDist
-          ? `🔒 ${dist.name} bloqueado · Conquista los otros ${zone.territories.length - 1} distritos del Bastión Final primero`
-          : `🔒 ${dist.name} bloqueado · Conquista las 3 ciudades de un distrito contiguo primero`
+          ? t('lock_dist_final', { dist: dist.name, count: zone.territories.length - 1 })
+          : t('lock_dist_adj', { dist: dist.name })
       );
       return;
     }
@@ -1166,7 +1173,7 @@ export class GameUi {
   private renderShopCoinPacks(): void {
     this.shopCoinsGrid.innerHTML = '';
     for (const pack of SHOP_COIN_PACKS) {
-      const packName = t(pack.id);
+      const packName = t(`shop_${pack.id}`);
       const badgeLabel =
         pack.id === 'pack_medium'
           ? t('shop_badge_popular')
@@ -1524,7 +1531,7 @@ export class GameUi {
           ? t('city_sub_bastion')
           : t('city_sub_boss', { num: idx + 1 });
       const titleSpan = document.createElement('span');
-      titleSpan.textContent = `${icon} ${c.name}`;
+      titleSpan.textContent = `${icon} ${localizeCityName(c.name)}`;
       const subSpan = document.createElement('span');
       subSpan.className = 'city-sub';
       subSpan.textContent = subText;
@@ -1533,7 +1540,7 @@ export class GameUi {
       this.cityGridEl.appendChild(btn);
     });
 
-    this.mapCityName.textContent = `${snapshot.cityName}:`;
+    this.mapCityName.textContent = `${localizeCityName(snapshot.cityName)}:`;
     this.mapCityBrief.textContent = snapshot.cityBriefing;
   }
 
@@ -1968,8 +1975,8 @@ export class GameUi {
           ? t('start_defend_td', { zone: curZone.name.toUpperCase() })
           : t('start_defend', { zone: curZone.name.toUpperCase() })
         : curCityConquered
-          ? t('start_conquered', { city: snapshot.cityName.toUpperCase() })
-          : t('start_attack', { city: snapshot.cityName.toUpperCase() });
+          ? t('start_conquered', { city: localizeCityName(snapshot.cityName).toUpperCase() })
+          : t('start_attack', { city: localizeCityName(snapshot.cityName).toUpperCase() });
 
     this.hudRunnerSub.classList.toggle('hidden', inTactical || inBoss || inCapitalTd || inSpaceTravel);
     this.bossHud.classList.toggle('hidden', !inBoss);
@@ -2083,7 +2090,7 @@ export class GameUi {
         ? `+${adCoinsReward.toLocaleString('es-ES')} $ · Vídeo`
         : `+${adCoinsReward.toLocaleString('es-ES')} $ · Ver vídeo gratis`;
     }
-    this.shopVideoSub.textContent = `+${SHOP_AD_COINS_REWARD.toLocaleString('es-ES')} $ gratis · Sin límite diario`;
+    this.shopVideoSub.textContent = t('shop_video_sub', { amount: formatNum(SHOP_AD_COINS_REWARD) });
     this.renderShopSkins(snapshot.meta.ownedSkins, snapshot.meta.equippedSkin, snapshot.coins);
 
     const canAffordNewSkin = MARINE_SKINS.some(
@@ -2104,13 +2111,13 @@ export class GameUi {
 
       const lvlEl = btn.querySelector<HTMLElement>(`[data-upg-lvl="${key}"]`);
       const costEl = btn.querySelector<HTMLElement>(`[data-upg-cost="${key}"]`);
-      if (lvlEl) lvlEl.textContent = `Nv.${lvl}`;
+      if (lvlEl) lvlEl.textContent = t('upg_lvl', { lvl });
       if (costEl) costEl.textContent = canAfford ? String(cost) : `${cost} $ · 📺`;
       btn.classList.toggle('ad-upgrade', !canAfford);
       btn.disabled = false;
       btn.title = canAfford
-        ? `Mejorar por ${cost} monedas`
-        : `Sin monedas suficientes (${cost} necesarias) · Ver anuncio para subir a Nv.${lvl + 1} gratis`;
+        ? t('upg_tooltip_buy', { cost })
+        : t('upg_tooltip_ad', { cost, lvl: lvl + 1 });
     }
 
     if (snapshot.status === 'victory') {
@@ -2122,13 +2129,13 @@ export class GameUi {
       const zone = planet.regions[snapshot.regionIndex];
       const terr = zone.territories[snapshot.territoryIndex] ?? zone.territories[0];
       if (snapshot.lastOutcomeKind === 'space_win') {
-        this.nextLevelBtn.textContent = `🗺️ EXPLORAR ${snapshot.planetName.toUpperCase()}`;
+        this.nextLevelBtn.textContent = t('victory_explore', { planet: snapshot.planetName.toUpperCase() });
       } else if (snapshot.underAttackZoneId) {
         this.nextLevelBtn.textContent = snapshot.isPlanetCapital
-          ? '👑 ¡DEFENDER LA CAPITAL (TORRES)!'
-          : '🛡️ ¡DEFENDER LA CAPITAL!';
+          ? t('victory_defend_td')
+          : t('victory_defend');
       } else if (snapshot.cityIndex + 1 < terr.cities.length) {
-        this.nextLevelBtn.textContent = 'SIGUIENTE CIUDAD';
+        this.nextLevelBtn.textContent = t('victory_next_btn');
       } else if (
         zone.territories.some(
           (t, tIdx) =>
@@ -2136,7 +2143,7 @@ export class GameUi {
             !isTerritoryConquered(t, snapshot.conqueredCities)
         )
       ) {
-        this.nextLevelBtn.textContent = 'SIGUIENTE DISTRITO';
+        this.nextLevelBtn.textContent = t('victory_next_district');
       } else if (
         planet.regions.some(
           (z, zIdx) =>
@@ -2144,39 +2151,45 @@ export class GameUi {
             !isZoneConquered(z, snapshot.conqueredCities)
         )
       ) {
-        this.nextLevelBtn.textContent = 'SIGUIENTE ZONA';
+        this.nextLevelBtn.textContent = t('victory_next_zone');
       } else if (
         curPlanetOwned &&
         snapshot.planetIndex + 1 < CAMPAIGN_PLANETS.length &&
         isPlanetUnlocked(snapshot.planetIndex + 1, snapshot.conqueredCities, snapshot.defendedZones)
       ) {
-        this.nextLevelBtn.textContent = '🌌 VIAJAR AL SIGUIENTE PLANETA';
+        this.nextLevelBtn.textContent = t('victory_next_planet');
       } else {
         this.nextLevelBtn.classList.add('hidden');
       }
     } else if (snapshot.status === 'gameover') {
       this.gameoverBadgeTag.textContent =
         snapshot.lastOutcomeKind === 'space_loss'
-          ? '💥 ¡NAVE DAÑADA POR ASTEROIDES!'
+          ? t('gameover_badge_space')
           : snapshot.lastOutcomeKind === 'defense_loss'
-            ? '⚠️ ¡CAPITAL PERDIDA! RECUPÉRALA'
-            : 'ESCUADRÓN CAÍDO';
+            ? t('gameover_badge_defense')
+            : t('gameover_badge');
       this.retryBtn.textContent =
         snapshot.lastOutcomeKind === 'space_loss'
-          ? 'REINTENTAR VIAJE'
+          ? t('gameover_retry_space')
           : snapshot.lastOutcomeKind === 'defense_loss'
-            ? 'RECONQUISTAR CAPITAL'
-            : 'REINTENTAR CIUDAD';
+            ? t('gameover_retry_defense')
+            : t('gameover_retry');
       this.gameoverProgress.textContent =
         snapshot.lastOutcomeKind === 'space_loss'
-          ? `Viaje al ${Math.round(snapshot.progress * 100)}%`
+          ? t('gameover_prog_space', { pct: Math.round(snapshot.progress * 100) })
           : snapshot.lastOutcomeKind === 'defense_loss'
-            ? `Quedaban ${snapshot.regionLevel === 5 ? snapshot.tdEnemiesLeft : snapshot.defenseEnemiesLeft} enemigos`
-          : snapshot.bastionMaxHp > 0 && snapshot.bastionHp > 0
-            ? `Bastión al ${Math.round((snapshot.bastionHp / snapshot.bastionMaxHp) * 100)}%`
-            : snapshot.bossMaxHp > 0 && snapshot.bossHp > 0
-              ? `Jefe al ${Math.round((snapshot.bossHp / snapshot.bossMaxHp) * 100)}%`
-              : `${Math.round(snapshot.progress * 100)}%`;
+            ? t('gameover_prog_defense', {
+                left: snapshot.regionLevel === 5 ? snapshot.tdEnemiesLeft : snapshot.defenseEnemiesLeft
+              })
+            : snapshot.bastionMaxHp > 0 && snapshot.bastionHp > 0
+              ? t('gameover_prog_bastion', {
+                  pct: Math.round((snapshot.bastionHp / snapshot.bastionMaxHp) * 100)
+                })
+              : snapshot.bossMaxHp > 0 && snapshot.bossHp > 0
+                ? t('gameover_prog_boss', {
+                    pct: Math.round((snapshot.bossHp / snapshot.bossMaxHp) * 100)
+                  })
+                : `${Math.round(snapshot.progress * 100)}%`;
       this.gameoverScore.textContent = String(snapshot.score);
     }
   }
