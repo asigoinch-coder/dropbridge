@@ -1,4 +1,4 @@
-package com.asigoinch.dropbridge;
+package com.asigam30.dropbridge;
 
 import com.getcapacitor.BridgeActivity;
 

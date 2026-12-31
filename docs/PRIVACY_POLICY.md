@@ -2,14 +2,14 @@
 
 **Última actualización / Last updated:** 2026-12-31
 
-> **Nota gratuita antes de publicar en Google Play Console:** sustituye `[NOMBRE DEL DESARROLLADOR]` y `[CORREO DE CONTACTO]` por tus datos reales y publica este archivo en **GitHub Pages** (gratis, HTTPS automático) para obtener la URL pública que pide Google Play Console.
+> **URL pública HTTPS (GitHub Pages):** `https://asigoinch-coder.github.io/dropbridge/privacy.html`
 
 ---
 
 ## Español
 
 ### 1. Responsable
-**Dropbridge** es un juego desarrollado por **[NOMBRE DEL DESARROLLADOR]** (`[CORREO DE CONTACTO]`).
+**Dropbridge** es un juego desarrollado por **Asigam30** (España / Unión Europea) — `juegosasigam30@gmail.com`.
 
 ### 2. Datos que recopilamos
 **Dropbridge funciona 100 % offline** y **no recopila, vende ni comparte datos personales**:
@@ -28,14 +28,14 @@ El juego no recopila información personal de ningún usuario, incluidos menores
 Puedes borrar todos los datos guardados en cualquier momento desde **Ajustes → Reiniciar** dentro del juego, borrando el almacenamiento de la app en Android o desinstalando la aplicación.
 
 ### 6. Contacto
-Para cualquier consulta de privacidad (RGPD/CCPA): `[CORREO DE CONTACTO]`.
+Para cualquier consulta de privacidad (RGPD/CCPA): `juegosasigam30@gmail.com`.
 
 ---
 
 ## English
 
 ### 1. Data Controller
-**Dropbridge** is developed by **[DEVELOPER NAME]** (`[CONTACT EMAIL]`).
+**Dropbridge** is developed by **Asigam30** (Spain / European Union) — `juegosasigam30@gmail.com`.
 
 ### 2. Data We Collect
 **Dropbridge runs 100% offline** and **does not collect, sell, or share personal data**:
@@ -54,4 +54,4 @@ The game does not collect personal information from anyone, including children u
 Delete all saved data anytime via **Settings → Reset** inside the game, clearing Android app storage, or uninstalling the app.
 
 ### 6. Contact
-For privacy inquiries (GDPR/CCPA): `[CONTACT EMAIL]`.
+For privacy inquiries (GDPR/CCPA): `juegosasigam30@gmail.com`.

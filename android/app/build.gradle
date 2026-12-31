@@ -7,10 +7,10 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace "com.asigoinch.dropbridge"
+    namespace "com.asigam30.dropbridge"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.asigoinch.dropbridge"
+        applicationId "com.asigam30.dropbridge"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

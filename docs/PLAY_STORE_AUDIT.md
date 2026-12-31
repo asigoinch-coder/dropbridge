@@ -1,6 +1,8 @@
 # Auditoría Legal y de Ciberseguridad — Dropbridge (100 % Gratis / Google Play)
 
-**Proyecto:** Dropbridge (`v0.1.0`, `com.asigoinch.dropbridge`)  
+**Proyecto:** Dropbridge (`v0.1.0`, `com.asigam30.dropbridge`)  
+**Desarrollador / Soporte:** **Asigam30** (España / UE) — `juegosasigam30@gmail.com`  
+**Política de Privacidad pública:** `https://asigoinch-coder.github.io/dropbridge/privacy.html`  
 **Fecha de auditoría:** 2026-12-31
 
 Todo el trabajo técnico, legal, de privacidad, de optimización y de empaquetado Android (`.aab`) está **completado y verificado por \$0**.
@@ -60,10 +62,9 @@ Todo el trabajo técnico, legal, de privacidad, de optimización y de empaquetad
    cd android; .\gradlew.bat bundleRelease
    ```
    *(Salida: `android\app\build\outputs\bundle\release\app-release.aab`, ~15,84 MB.)*
-2. **Activar GitHub Pages (gratis, HTTPS):**
-   - Rellena `[NOMBRE DEL DESARROLLADOR]` y `[CORREO DE CONTACTO]` en `docs/privacy.html` y `docs/PRIVACY_POLICY.md`.
-   - En GitHub → *Settings → Pages → Source: Deploy from branch → `main` / `/docs`*.
-   - Tu URL para Play Console será `https://asigoinch-coder.github.io/dropbridge/privacy.html`.
+2. **Política de Privacidad pública YA publicada (HTTPS gratis):**
+   - Activa en `https://asigoinch-coder.github.io/dropbridge/privacy.html` (alojada junto al sitio de Mochi Plink en `asigoinch-coder/asigoinch-coder.github.io`).
+   - Desarrollador y contacto configurados: **Asigam30** (`juegosasigam30@gmail.com`).
 3. **Subir a Google Play Console** *(la cuenta de desarrollador tiene un pago único de \$25 de Google)*:
    - Sube `app-release.aab`, `docs/store/icon-512.png` (512×512) y `docs/store/feature-1024x500.png` (1024×500) + capturas de móvil en vertical.
 4. **Cuestionarios de Play Console:**
