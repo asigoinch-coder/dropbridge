@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <radialGradient id="bg" cx="56%" cy="46%" r="70%">
+      <stop offset="0%" stop-color="#3b1259" />
+      <stop offset="48%" stop-color="#150b29" />
+      <stop offset="100%" stop-color="#050712" />
+    </radialGradient>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="22%" stop-color="#fef08a" />
+      <stop offset="48%" stop-color="#f97316" />
+      <stop offset="76%" stop-color="#a855f7" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#581c87" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ringGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0" />
+      <stop offset="50%" stop-color="#e879f9" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#fb923c" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="shipBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="52%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#1d4ed8" />
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#bg)" />
+  <g fill="#f8fafc" opacity="0.85">
+    <circle cx="92" cy="78" r="2.2" /><circle cx="174" cy="148" r="1.4" /><circle cx="290" cy="64" r="2.6" />
+    <circle cx="420" cy="112" r="1.6" /><circle cx="1010" cy="96" r="2.1" /><circle cx="1140" cy="158" r="2.8" />
+    <circle cx="1210" cy="84" r="1.5" /><circle cx="1060" cy="540" r="2.1" /><circle cx="1188" cy="462" r="1.7" />
+    <circle cx="145" cy="590" r="2.3" /><circle cx="322" cy="642" r="1.5" /><circle cx="930" cy="640" r="2.2" />
+    <circle cx="62" cy="340" r="1.8" /><circle cx="1220" cy="312" r="2.4" /><circle cx="88" cy="212" r="1.2" />
+  </g>
+  <!-- Shockwave rings -->
+  <ellipse cx="735" cy="328" rx="450" ry="132" transform="rotate(-17 735 328)" fill="none" stroke="url(#ringGlow)" stroke-width="24" opacity="0.72" />
+  <ellipse cx="735" cy="328" rx="330" ry="96" transform="rotate(-17 735 328)" fill="none" stroke="#fde68a" stroke-width="6" opacity="0.82" />
+  <ellipse cx="735" cy="328" rx="560" ry="168" transform="rotate(-17 735 328)" fill="none" stroke="#c084fc" stroke-width="4" stroke-dasharray="70 36" opacity="0.65" />
+  <!-- Blinding planetary core explosion -->
+  <circle cx="735" cy="328" r="320" fill="url(#core)" />
+  <g stroke="#0f172a" stroke-width="4" stroke-linejoin="round">
+    <!-- Fractured planet shards flying outward -->
+    <polygon points="620,192 708,118 764,178 724,250 638,242" fill="#4c1d95" />
+    <polygon points="638,242 724,250 704,282 622,262" fill="#f97316" />
+    <polygon points="790,145 896,174 878,266 792,248" fill="#312e81" />
+    <polygon points="792,248 878,266 845,296 774,274" fill="#fb923c" />
+    <polygon points="846,356 972,338 994,432 886,448" fill="#3b0764" />
+    <polygon points="846,356 886,448 828,426 812,374" fill="#facc15" />
+    <polygon points="668,422 764,412 802,510 698,536 632,476" fill="#2e1065" />
+    <polygon points="668,422 764,412 738,386 664,398" fill="#e879f9" />
+    <polygon points="502,292 590,268 608,352 536,386 486,338" fill="#4338ca" />
+    <polygon points="590,268 608,352 630,336 618,274" fill="#fb923c" />
+    <polygon points="546,434 614,416 626,486 558,506" fill="#1e1b4b" />
+    <polygon points="942,208 1030,170 1054,242 978,268" fill="#3b0764" />
+    <polygon points="440,180 512,150 532,204 466,226" fill="#312e81" />
+  </g>
+  <!-- Flying ring fragments -->
+  <g stroke="#0f172a" stroke-width="3" fill="#c084fc">
+    <path d="M350,418 L430,398 L442,414 L362,434 Z" />
+    <path d="M1018,278 L1116,252 L1124,268 L1026,294 Z" />
+    <path d="M890,94 L946,72 L954,86 L898,108 Z" fill="#f97316" />
+  </g>
+  <!-- Bright central blast flares -->
+  <circle cx="735" cy="328" r="88" fill="#ffffff" />
+  <g stroke="#fde047" stroke-width="5" stroke-linecap="round" opacity="0.9">
+    <line x1="735" y1="328" x2="540" y2="120" />
+    <line x1="735" y1="328" x2="960" y2="112" />
+    <line x1="735" y1="328" x2="1080" y2="390" />
+    <line x1="735" y1="328" x2="510" y2="540" />
+    <line x1="735" y1="328" x2="420" y2="270" />
+  </g>
+  <!-- Vanguard fleet escaping toward bottom-left -->
+  <g>
+    <polygon points="274,474 520,394 532,412 292,494" fill="#38bdf8" opacity="0.55" />
+    <polygon points="154,548 410,458 424,474 176,568" fill="#7dd3fc" opacity="0.6" />
+    <polygon points="348,602 580,506 592,520 364,618" fill="#38bdf8" opacity="0.48" />
+    <!-- Lead ship -->
+    <g transform="translate(216,496) rotate(-18)" stroke="#0f172a" stroke-width="4" stroke-linejoin="round">
+      <polygon points="-76,0 -12,-18 28,-38 14,-8 58,-2 78,0 58,2 14,8 28,38 -12,18" fill="url(#shipBlue)" />
+      <polygon points="-38,0 -8,-9 20,-4 20,4 -8,9" fill="#0f172a" />
+      <ellipse cx="64" cy="0" rx="8" ry="12" fill="#e0f2fe" stroke="none" />
+    </g>
+    <!-- Upper wingman -->
+    <g transform="translate(318,430) rotate(-18) scale(0.72)" stroke="#0f172a" stroke-width="4.5" stroke-linejoin="round">
+      <polygon points="-76,0 -12,-18 28,-38 14,-8 58,-2 78,0 58,2 14,8 28,38 -12,18" fill="url(#shipBlue)" />
+      <polygon points="-38,0 -8,-9 20,-4 20,4 -8,9" fill="#0f172a" />
+      <ellipse cx="64" cy="0" rx="8" ry="12" fill="#e0f2fe" stroke="none" />
+    </g>
+    <!-- Lower wingman -->
+    <g transform="translate(378,564) rotate(-18) scale(0.68)" stroke="#0f172a" stroke-width="4.5" stroke-linejoin="round">
+      <polygon points="-76,0 -12,-18 28,-38 14,-8 58,-2 78,0 58,2 14,8 28,38 -12,18" fill="url(#shipBlue)" />
+      <polygon points="-38,0 -8,-9 20,-4 20,4 -8,9" fill="#0f172a" />
+      <ellipse cx="64" cy="0" rx="8" ry="12" fill="#e0f2fe" stroke="none" />
+    </g>
+  </g>
+</svg>

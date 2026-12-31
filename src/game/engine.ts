@@ -17,6 +17,7 @@ import {
   getPlanetPassiveHourlyRate,
   getZoneCapitalCity,
   isDistrictUnlocked,
+  isNexoDestroyed,
   isPlanetCapitalCity,
   isPlanetConquered,
   isPlanetUnlocked as isCampaignPlanetUnlocked,
@@ -422,12 +423,15 @@ export class LastBridgeEngine {
   private readonly planetLanding: PlanetLandingController;
   private introComicTimer = 0;
   private introComicDuration = 32.0;
-  private introComicMode: 'intro' | 'sector' | 'capital_alert' | 'capital_victory' = 'intro';
+  private introComicMode: 'intro' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale' = 'intro';
   private introComicPlanetId: PlanetId = 'valkar';
   private introComicPanelCount = 8;
-  private introComicOrigin: 'boot' | 'admin' | 'sector' | 'capital_alert' | 'capital_victory' = 'boot';
+  private introComicOrigin: 'boot' | 'admin' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale' = 'boot';
   private introComicCue = 0;
   private previewSectorComic: PlanetId | null = null;
+  private previewFinale = false;
+  private previewGalaxyFinale = false;
+  private galaxyRevealNonce = 0;
   private previewCapital: {
     planetId: Exclude<PlanetId, 'nexo'>;
     stage: 'breach' | 'boss' | 'death' | 'alert' | 'victory';
@@ -640,7 +644,10 @@ export class LastBridgeEngine {
     const params = new URLSearchParams(window.location.search);
     this.qaCampaign = this.isDevMode && params.get('qaCampaign') === '1';
     this.qaNoAds = this.isDevMode && params.get('qaNoAds') === '1';
-    this.previewGalaxy = params.get('previewGalaxy') === '1';
+    const rawGalaxy = params.get('previewGalaxy');
+    this.previewGalaxy = rawGalaxy === '1' || rawGalaxy === 'finale';
+    this.previewGalaxyFinale = rawGalaxy === 'finale';
+    this.previewFinale = params.get('previewFinale') === '1';
     this.previewCinematics = params.get('previewCinematics') === '1';
     const rawTd = params.get('previewTd');
     const tdPlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawTd);
@@ -728,6 +735,25 @@ export class LastBridgeEngine {
         this.meta.damageLevel = lvl;
         this.meta.fireRateLevel = lvl;
       }
+    }
+    if (this.previewGalaxyFinale) {
+      this.campaign.conqueredCities = CAMPAIGN_PLANETS.flatMap((p) =>
+        p.regions.flatMap((r) => r.territories.flatMap((t) => t.cities.map((c) => c.id)))
+      );
+      this.campaign.defendedZones = CAMPAIGN_PLANETS.flatMap((p) => p.regions.map((r) => r.id));
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+      this.galaxyRevealNonce = 1;
+    } else if (
+      this.campaign.selectedPlanetIndex === 3 &&
+      isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
+    ) {
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
     }
     this.ensureValidSelection();
     this.syncPassiveTimers();
@@ -902,6 +928,8 @@ export class LastBridgeEngine {
         this.launchCapitalPreview(this.previewCapital.planetId, this.previewCapital.stage);
       } else if (this.previewSectorComic) {
         this.startSectorComic(this.previewSectorComic, 'admin');
+      } else if (this.previewFinale) {
+        this.startFinaleComic('admin');
       } else if (this.previewTutorial) {
         this.launchTutorialPreview(this.previewTutorial);
       } else if (this.previewCinematics) {
@@ -1073,6 +1101,7 @@ export class LastBridgeEngine {
       this.previewTutorial !== null ||
       this.previewSectorComic !== null ||
       this.previewCapital !== null ||
+      this.previewFinale ||
       this.previewCinematics ||
       this.cinematicReelIndex !== null
     );
@@ -1082,6 +1111,7 @@ export class LastBridgeEngine {
     this.previewPlanet = null;
     this.previewPlanetIdx = -1;
     this.previewGalaxy = false;
+    this.previewGalaxyFinale = false;
     this.previewTd = null;
     this.previewTdEntrance = undefined;
     this.previewSpace = null;
@@ -1089,6 +1119,7 @@ export class LastBridgeEngine {
     this.previewTutorial = null;
     this.previewSectorComic = null;
     this.previewCapital = null;
+    this.previewFinale = false;
     this.previewCinematics = false;
     this.cinematicReelIndex = null;
     try {
@@ -1520,12 +1551,17 @@ export class LastBridgeEngine {
   public startSpaceTravel(targetPlanetIdx: number): void {
     if (!this.assetsReady) return;
     if (!this.isPlanetUnlocked(targetPlanetIdx)) return;
-    if (
-      !this.isPreviewMode() &&
-      !this.qaCampaign &&
-      Math.abs(targetPlanetIdx - this.campaign.selectedPlanetIndex) > 1
-    ) {
-      return;
+    if (!this.isPreviewMode() && !this.qaCampaign) {
+      if (
+        CAMPAIGN_PLANETS[targetPlanetIdx]?.id === 'nexo' &&
+        isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
+      ) {
+        this.showToast('💥 Nexo Zero ha sido destruido');
+        return;
+      }
+      if (Math.abs(targetPlanetIdx - this.campaign.selectedPlanetIndex) > 1) {
+        return;
+      }
     }
     const targetPlanet = CAMPAIGN_PLANETS[targetPlanetIdx];
     if (!targetPlanet) return;
@@ -1559,6 +1595,15 @@ export class LastBridgeEngine {
     if (!this.isPlanetUnlocked(targetPlanetIdx)) return;
     if (targetPlanetIdx === this.campaign.selectedPlanetIndex) return;
     if (!CAMPAIGN_PLANETS[targetPlanetIdx]) return;
+    if (
+      !this.isPreviewMode() &&
+      !this.qaCampaign &&
+      CAMPAIGN_PLANETS[targetPlanetIdx].id === 'nexo' &&
+      isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
+    ) {
+      this.showToast('💥 Nexo Zero ha sido destruido');
+      return;
+    }
     this.sound.unlock();
     if (
       this.activeTutorial === 'galaxy_travel' ||
@@ -1788,7 +1833,26 @@ export class LastBridgeEngine {
     if (this.campaign.underAttackZoneId) {
       this.loseCapitalOfAttackedZone();
       if (!isZoneUnlocked(planet, this.campaign.selectedRegionIndex, this.campaign.conqueredCities)) {
-        this.ensureValidSelection();
+        if (this.previewGalaxyFinale) {
+      this.campaign.conqueredCities = CAMPAIGN_PLANETS.flatMap((p) =>
+        p.regions.flatMap((r) => r.territories.flatMap((t) => t.cities.map((c) => c.id)))
+      );
+      this.campaign.defendedZones = CAMPAIGN_PLANETS.flatMap((p) => p.regions.map((r) => r.id));
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+      this.galaxyRevealNonce = 1;
+    } else if (
+      this.campaign.selectedPlanetIndex === 3 &&
+      isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
+    ) {
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+    }
+    this.ensureValidSelection();
         this.status = 'menu';
         this.toastText = '⚠️ ¡CAPITAL PERDIDA! ZONA BLOQUEADA';
         this.toastTimer = 2.4;
@@ -2112,7 +2176,11 @@ export class LastBridgeEngine {
   private syncPassiveTimers(now = Date.now()): boolean {
     let dirty = false;
     for (const p of CAMPAIGN_PLANETS) {
-      const rate = getPlanetPassiveHourlyRate(p, this.campaign.conqueredCities);
+      const rate = getPlanetPassiveHourlyRate(
+        p,
+        this.campaign.conqueredCities,
+        this.campaign.defendedZones
+      );
       const lastAt = this.campaign.planetLastCollectAt[p.id];
       if (rate > 0 && (!lastAt || !Number.isFinite(lastAt) || lastAt <= 0 || lastAt > now + 60_000)) {
         this.campaign.planetLastCollectAt[p.id] = now;
@@ -2129,7 +2197,11 @@ export class LastBridgeEngine {
   ): { hourlyRate: number; elapsedSec: number; pending: number } {
     const planet = CAMPAIGN_PLANETS[planetIdx];
     if (!planet) return { hourlyRate: 0, elapsedSec: 0, pending: 0 };
-    const hourlyRate = getPlanetPassiveHourlyRate(planet, this.campaign.conqueredCities);
+    const hourlyRate = getPlanetPassiveHourlyRate(
+      planet,
+      this.campaign.conqueredCities,
+      this.campaign.defendedZones
+    );
     if (hourlyRate <= 0) return { hourlyRate: 0, elapsedSec: 0, pending: 0 };
     const lastAt = this.campaign.planetLastCollectAt[planet.id] ?? now;
     const elapsedSec = Math.max(0, Math.min(PASSIVE_VAULT_MAX_SEC, (now - lastAt) / 1000));
@@ -2161,7 +2233,13 @@ export class LastBridgeEngine {
     const past = Date.now() - PASSIVE_VAULT_MAX_SEC * 1000;
     let updated = false;
     for (const p of CAMPAIGN_PLANETS) {
-      if (getPlanetPassiveHourlyRate(p, this.campaign.conqueredCities) > 0) {
+      if (
+        getPlanetPassiveHourlyRate(
+          p,
+          this.campaign.conqueredCities,
+          this.campaign.defendedZones
+        ) > 0
+      ) {
         this.campaign.planetLastCollectAt[p.id] = past;
         updated = true;
       }
@@ -2254,7 +2332,26 @@ export class LastBridgeEngine {
       }
       this.activeTutorial = null;
       localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
-      this.ensureValidSelection();
+      if (this.previewGalaxyFinale) {
+      this.campaign.conqueredCities = CAMPAIGN_PLANETS.flatMap((p) =>
+        p.regions.flatMap((r) => r.territories.flatMap((t) => t.cities.map((c) => c.id)))
+      );
+      this.campaign.defendedZones = CAMPAIGN_PLANETS.flatMap((p) => p.regions.map((r) => r.id));
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+      this.galaxyRevealNonce = 1;
+    } else if (
+      this.campaign.selectedPlanetIndex === 3 &&
+      isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
+    ) {
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+    }
+    this.ensureValidSelection();
       this.saveMeta();
       this.saveCampaign();
       this.adminPaused = false;
@@ -2477,6 +2574,11 @@ export class LastBridgeEngine {
       return;
     }
 
+    if (req.mode === 'finale_comic') {
+      this.startFinaleComic('admin');
+      return;
+    }
+
     if (req.mode === 'sector_comic') {
       this.startSectorComic(CAMPAIGN_PLANETS[pIdx].id, 'admin');
       return;
@@ -2601,6 +2703,24 @@ export class LastBridgeEngine {
     this.toastText = null;
     this.toastTimer = 0;
     this.cinematicVeilOpacity = 0;
+    this.emitHud();
+  }
+
+  public startFinaleComic(origin: 'finale' | 'admin'): void {
+    this.clearEntities();
+    this.squadGroup.visible = false;
+    this.status = 'intro_comic';
+    this.introComicMode = 'finale';
+    this.introComicPlanetId = 'nexo';
+    this.introComicPanelCount = 8;
+    this.introComicDuration = 36.0;
+    this.introComicOrigin = origin;
+    this.introComicTimer = 0;
+    this.introComicCue = 0;
+    this.toastText = null;
+    this.toastTimer = 0;
+    this.cinematicVeilOpacity = 0;
+    this.sound.playWarTrumpet(true);
     this.emitHud();
   }
 
@@ -2983,6 +3103,9 @@ export class LastBridgeEngine {
       case 'capital_victory_comic':
         this.startCapitalComic('pyros', 'capital_victory', 'admin');
         break;
+      case 'finale_comic':
+        this.startFinaleComic('admin');
+        break;
     }
     this.activeTutorial = null;
   }
@@ -2995,6 +3118,21 @@ export class LastBridgeEngine {
     }
     if (this.introComicOrigin === 'capital_alert') {
       this.startCapitalTdForGauntlet();
+      return;
+    }
+    if (this.introComicOrigin === 'finale') {
+      this.inCapitalGauntlet = false;
+      this.capitalBossPhase = false;
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+      this.saveCampaign();
+      this.returnToMap(false, false);
+      this.galaxyRevealNonce += 1;
+      this.showToast('👑 ¡NEXO ZERO DESTRUIDO! GALAXIA LIBERADA');
+      this.sound.playVictory();
+      this.emitHud();
       return;
     }
     if (this.introComicOrigin === 'capital_victory') {
@@ -4999,6 +5137,17 @@ export class LastBridgeEngine {
         this.startCapitalComic(planet.id, 'capital_victory', 'capital_victory');
         return;
       }
+      if (
+        planet.id === 'nexo' &&
+        isPlanetConquered(planet, this.campaign.conqueredCities, this.campaign.defendedZones) &&
+        !this.qaCampaign &&
+        !this.isPreviewMode()
+      ) {
+        this.sound.playVictory();
+        this.flushTelemetry('victory');
+        this.startFinaleComic('finale');
+        return;
+      }
     }
     const ownedPlanet =
       found &&
@@ -5907,7 +6056,8 @@ export class LastBridgeEngine {
       introComicPlanetId: this.introComicPlanetId,
       introComicPanelCount: this.introComicPanelCount,
       activeTutorial: this.activeTutorial,
-      cinematicReelIndex: this.cinematicReelIndex
+      cinematicReelIndex: this.cinematicReelIndex,
+      galaxyRevealNonce: this.galaxyRevealNonce
     });
   }
 

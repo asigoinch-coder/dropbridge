@@ -12,6 +12,7 @@ import {
   CAPITAL_VICTORY_PANELS,
   type CapitalComicPlanetId
 } from './capitalComicAssets';
+import { FINALE_COMIC_PANELS } from './finaleComicAssets';
 import {
   CAMPAIGN_PLANETS,
   getLowerLevelZonesProgress,
@@ -313,6 +314,7 @@ export class GameUi {
   private mapLevel: 'galaxy' | 'globe' | 'zone' = 'globe';
   private galaxyTargetPlanetIdx = 0;
   private appliedPreviewGalaxy = false;
+  private lastGalaxyRevealNonce = 0;
   private lastSnapshot: HudSnapshot | null = null;
   private flashTimeout = 0;
   private lockNoticeTimeout = 0;
@@ -411,6 +413,20 @@ export class GameUi {
       if (!this.lastSnapshot.assetsReady) return;
       if (targetIdx === this.lastSnapshot.planetIndex) {
         this.setMapLevel('globe');
+        return;
+      }
+      const isDestroyed =
+        targetPlanet.id === 'nexo' &&
+        isPlanetConquered(
+          targetPlanet,
+          this.lastSnapshot.conqueredCities,
+          this.lastSnapshot.defendedZones
+        );
+      if (isDestroyed) {
+        this.showLockNotice(
+          this.galaxyLockNotice,
+          '💥 Nexo Zero ha sido destruido — la galaxia está a salvo'
+        );
         return;
       }
       const unlocked =
@@ -1284,6 +1300,9 @@ export class GameUi {
     this.lastMapSignature = sig;
 
     const selectedTargetPlanet = CAMPAIGN_PLANETS[this.galaxyTargetPlanetIdx] ?? planet;
+    const isDestroyed =
+      selectedTargetPlanet.id === 'nexo' &&
+      isPlanetConquered(selectedTargetPlanet, snapshot.conqueredCities, snapshot.defendedZones);
     const targetUnlocked =
       snapshot.previewGalaxy ||
       isPlanetUnlocked(
@@ -1294,12 +1313,19 @@ export class GameUi {
       snapshot.previewPlanet === selectedTargetPlanet.id;
     const isCurrent = this.galaxyTargetPlanetIdx === snapshot.planetIndex;
     const isFastTravel =
-      targetUnlocked && Math.abs(this.galaxyTargetPlanetIdx - snapshot.planetIndex) > 1;
-    this.galaxyPlanetStatus.textContent = isFastTravel
-      ? `${selectedTargetPlanet.name} · Salto rápido (📺)`
-      : `${selectedTargetPlanet.name} · ${selectedTargetPlanet.subtitle}`;
+      !isDestroyed &&
+      targetUnlocked &&
+      Math.abs(this.galaxyTargetPlanetIdx - snapshot.planetIndex) > 1;
+    this.galaxyPlanetStatus.textContent = isDestroyed
+      ? 'Nexo Zero · 💥 Planeta destruido'
+      : isFastTravel
+        ? `${selectedTargetPlanet.name} · Salto rápido (📺)`
+        : `${selectedTargetPlanet.name} · ${selectedTargetPlanet.subtitle}`;
     this.galaxyTravelBtn.classList.toggle('fast-travel', isFastTravel);
-    if (!targetUnlocked) {
+    if (isDestroyed) {
+      this.galaxyTravelBtn.disabled = true;
+      this.galaxyTravelBtn.textContent = '💥 NEXO ZERO DESTRUIDO';
+    } else if (!targetUnlocked) {
       this.galaxyTravelBtn.disabled = true;
       this.galaxyTravelBtn.textContent = `🔒 ${selectedTargetPlanet.name.toUpperCase()} BLOQUEADO`;
     } else if (isCurrent) {
@@ -1631,7 +1657,12 @@ export class GameUi {
       this.syncPassiveModal(snapshot);
       this.overlayPassive.classList.remove('hidden');
     }
-    if (snapshot.previewGalaxy && !this.appliedPreviewGalaxy) {
+    if (snapshot.status === 'menu' && snapshot.galaxyRevealNonce > this.lastGalaxyRevealNonce) {
+      this.lastGalaxyRevealNonce = snapshot.galaxyRevealNonce;
+      this.appliedPreviewGalaxy = true;
+      this.galaxyTargetPlanetIdx = 3;
+      this.setMapLevel('galaxy');
+    } else if (snapshot.previewGalaxy && !this.appliedPreviewGalaxy) {
       this.appliedPreviewGalaxy = true;
       this.mapLevel = 'galaxy';
       this.galaxyTargetPlanetIdx = Math.min(CAMPAIGN_PLANETS.length - 1, snapshot.planetIndex + 1);
@@ -1681,13 +1712,15 @@ export class GameUi {
         const capPlanet: CapitalComicPlanetId =
           snapshot.introComicPlanetId === 'nexo' ? 'valkar' : snapshot.introComicPlanetId;
         const srcs =
-          snapshot.introComicMode === 'sector'
-            ? SECTOR_COMIC_PANELS[snapshot.introComicPlanetId]
-            : snapshot.introComicMode === 'capital_alert'
-              ? CAPITAL_ALERT_PANELS[capPlanet]
-              : snapshot.introComicMode === 'capital_victory'
-                ? CAPITAL_VICTORY_PANELS[capPlanet]
-                : this.comicIntroSrcs;
+          snapshot.introComicMode === 'finale'
+            ? FINALE_COMIC_PANELS
+            : snapshot.introComicMode === 'sector'
+              ? SECTOR_COMIC_PANELS[snapshot.introComicPlanetId]
+              : snapshot.introComicMode === 'capital_alert'
+                ? CAPITAL_ALERT_PANELS[capPlanet]
+                : snapshot.introComicMode === 'capital_victory'
+                  ? CAPITAL_VICTORY_PANELS[capPlanet]
+                  : this.comicIntroSrcs;
         for (const img of this.comicImgEls) {
           const idx = Number(img.dataset.comicImg);
           if (srcs[idx]) img.src = srcs[idx];

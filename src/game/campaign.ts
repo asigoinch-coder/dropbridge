@@ -287,8 +287,12 @@ const PASSIVE_ZONE_LEVEL_WEIGHT: Record<1 | 2 | 3 | 4 | 5, number> = {
 
 export function getPlanetPassiveHourlyRate(
   planet: PlanetDef,
-  conqueredCities: string[]
+  conqueredCities: string[],
+  defendedZones: string[] = []
 ): number {
+  if (planet.id === 'nexo' && isPlanetConquered(planet, conqueredCities, defendedZones)) {
+    return 0;
+  }
   const planetMult = 1 + (planet.order - 1) * 0.85;
   let total = 0;
   for (const zone of planet.regions) {
@@ -379,6 +383,14 @@ export function isPlanetUnlocked(
   const prevPlanet = CAMPAIGN_PLANETS[planetIdx - 1];
   if (!prevPlanet) return false;
   return isPlanetConquered(prevPlanet, conqueredCities, defendedZones);
+}
+
+export function isNexoDestroyed(
+  conqueredCities: string[],
+  defendedZones: string[] = []
+): boolean {
+  const nexo = CAMPAIGN_PLANETS[3];
+  return nexo ? isPlanetConquered(nexo, conqueredCities, defendedZones) : false;
 }
 
 /**
