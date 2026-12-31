@@ -55,9 +55,11 @@ export class SkinShowcase {
   private envRt: THREE.WebGLRenderTarget | null = null;
   private clock = 0;
   private resizeObserver: ResizeObserver | null = null;
+  private readonly isStudio: boolean;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, isStudio = false) {
     this.container = container;
+    this.isStudio = isStudio;
     this.scene.add(this.turntable);
     this.scene.add(this.pedestalGroup);
     this.buildStudio();
@@ -141,7 +143,9 @@ export class SkinShowcase {
         const isMobile =
           /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
           Boolean(window.matchMedia?.('(pointer: coarse)').matches);
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+        this.renderer.setPixelRatio(
+          this.isStudio ? 1 : Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2)
+        );
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.22;

@@ -639,7 +639,9 @@ export class LastBridgeEngine {
   private readonly isMobile =
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     Boolean(window.matchMedia?.('(pointer: coarse)').matches);
-  private readonly usePostProcessing = !this.isMobile;
+  private readonly isTrailerStudio =
+    import.meta.env.DEV && window.location.pathname.includes('trailer-studio');
+  private readonly usePostProcessing = !this.isMobile && !this.isTrailerStudio;
   private passivePopupNonce = 0;
   private passiveTickTimer = 0;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -793,11 +795,14 @@ export class LastBridgeEngine {
       canvas,
       antialias: true,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: this.isDevMode && window.location.pathname.includes('trailer-studio')
+      preserveDrawingBuffer: this.isTrailerStudio
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.35 : 2));
+    this.renderer.setPixelRatio(
+      this.isTrailerStudio ? 1 : Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.35 : 2)
+    );
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = this.isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type =
+      this.isMobile || this.isTrailerStudio ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.98;
 

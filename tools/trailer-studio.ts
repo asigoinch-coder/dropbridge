@@ -320,46 +320,58 @@ const SKIN_LABELS: Record<string, { esName: string; enName: string; esBonus: str
 // ---------------------------------------------------------------------------
 // Drawing Helpers
 // ---------------------------------------------------------------------------
-function drawBackdrop(seg: TrailerSeg, elapsed: number): void {
-  const g = stageCtx.createLinearGradient(0, 0, 0, H);
+const bgCache = new Map<TrailerSeg['kind'], HTMLCanvasElement>();
+
+function getCachedBackdrop(seg: TrailerSeg): HTMLCanvasElement {
+  const existing = bgCache.get(seg.kind);
+  if (existing) return existing;
+
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const cx = c.getContext('2d')!;
+  const g = cx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, seg.top);
   g.addColorStop(0.52, seg.mid);
   g.addColorStop(1, seg.bot);
-  stageCtx.fillStyle = g;
-  stageCtx.fillRect(0, 0, W, H);
+  cx.fillStyle = g;
+  cx.fillRect(0, 0, W, H);
 
-  const rg = stageCtx.createRadialGradient(W / 2, H * 0.54, 40, W / 2, H * 0.54, 720);
+  const rg = cx.createRadialGradient(W / 2, H * 0.54, 40, W / 2, H * 0.54, 720);
   rg.addColorStop(0, seg.glow);
   rg.addColorStop(1, 'rgba(0,0,0,0)');
-  stageCtx.fillStyle = rg;
-  stageCtx.fillRect(0, 0, W, H);
+  cx.fillStyle = rg;
+  cx.fillRect(0, 0, W, H);
 
-  // Subtle scrolling orbital grid + arcs
-  stageCtx.save();
-  stageCtx.strokeStyle = `${seg.accent}18`;
-  stageCtx.lineWidth = 2;
-  const shift = (elapsed * 42) % 96;
+  cx.strokeStyle = `${seg.accent}1a`;
+  cx.lineWidth = 2;
   for (let x = 96; x < W; x += 96) {
-    stageCtx.beginPath();
-    stageCtx.moveTo(x, 0);
-    stageCtx.lineTo(x, 540);
-    stageCtx.stroke();
+    cx.beginPath();
+    cx.moveTo(x, 0);
+    cx.lineTo(x, 540);
+    cx.stroke();
   }
-  for (let y = shift - 96; y < 540; y += 96) {
-    stageCtx.beginPath();
-    stageCtx.moveTo(0, y);
-    stageCtx.lineTo(W, y);
-    stageCtx.stroke();
+  for (let y = 96; y < 540; y += 96) {
+    cx.beginPath();
+    cx.moveTo(0, y);
+    cx.lineTo(W, y);
+    cx.stroke();
   }
-  stageCtx.strokeStyle = `${seg.accent}2e`;
-  stageCtx.lineWidth = 3;
-  stageCtx.beginPath();
-  stageCtx.ellipse(W / 2, 180, 740, 340, 0, 0, Math.PI * 2);
-  stageCtx.stroke();
-  stageCtx.beginPath();
-  stageCtx.ellipse(W / 2, 1860, 680, 300, 0, 0, Math.PI * 2);
-  stageCtx.stroke();
-  stageCtx.restore();
+  cx.strokeStyle = `${seg.accent}2e`;
+  cx.lineWidth = 3;
+  cx.beginPath();
+  cx.ellipse(W / 2, 180, 740, 340, 0, 0, Math.PI * 2);
+  cx.stroke();
+  cx.beginPath();
+  cx.ellipse(W / 2, 1860, 680, 300, 0, 0, Math.PI * 2);
+  cx.stroke();
+
+  bgCache.set(seg.kind, c);
+  return c;
+}
+
+function drawBackdrop(seg: TrailerSeg, _elapsed: number): void {
+  stageCtx.drawImage(getCachedBackdrop(seg), 0, 0);
 }
 
 function drawHeader(copy: SegCopy, accent: string, localT: number): void {
@@ -532,14 +544,20 @@ function drawPhoneFrame(
   stageCtx.translate(cx, cy);
   stageCtx.scale(zoom, zoom);
 
-  stageCtx.shadowColor = 'rgba(0,0,0,0.62)';
-  stageCtx.shadowBlur = 46;
-  stageCtx.shadowOffsetY = 18;
+  // Fast fake outer shadow layers (avoids expensive per-frame 46px shadowBlur readback)
+  stageCtx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+  stageCtx.beginPath();
+  stageCtx.roundRect(-fw / 2 - 14, -fh / 2 - 2, fw + 28, fh + 28, 58);
+  stageCtx.fill();
+  stageCtx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  stageCtx.beginPath();
+  stageCtx.roundRect(-fw / 2 - 6, -fh / 2 + 4, fw + 12, fh + 12, 50);
+  stageCtx.fill();
+
   stageCtx.fillStyle = '#050914';
   stageCtx.beginPath();
   stageCtx.roundRect(-fw / 2, -fh / 2, fw, fh, 46);
   stageCtx.fill();
-  stageCtx.shadowBlur = 0;
   stageCtx.strokeStyle = accent;
   stageCtx.lineWidth = 5;
   stageCtx.stroke();
@@ -609,6 +627,44 @@ void (async () => {
   drawFooter(SEGMENTS[0].es.foot, SEGMENTS[0].accent);
 })();
 
+function waitRafs(n: number): Promise<void> {
+  return new Promise((resolve) => {
+    let left = n;
+    const step = () => {
+      left -= 1;
+      if (left <= 0) resolve();
+      else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+let scenesWarmed = false;
+
+async function prewarmAllScenes(): Promise<void> {
+  if (scenesWarmed) return;
+  statusEl.textContent = '⚙️ Precalentando shaders 3D y skins para 60 FPS sin tirones...';
+  engine.resize();
+  const warmOrder: Array<'boss' | 'siege' | 'td' | 'space' | 'runner'> = ['boss', 'siege', 'td', 'space', 'runner'];
+  for (const m of warmOrder) {
+    engine.studioSwitchScene(m);
+    await waitRafs(3);
+  }
+  showcase.open(SHOWCASE_SKINS[0], SHOWCASE_SKINS[0].id);
+  await waitRafs(3);
+  for (const sk of SHOWCASE_SKINS) {
+    showcase.setSkin(sk);
+    await waitRafs(2);
+  }
+  showcase.close();
+  engine.studioSwitchScene('runner');
+  await new Promise((r) => setTimeout(r, 450));
+  for (const seg of SEGMENTS) {
+    getCachedBackdrop(seg);
+  }
+  scenesWarmed = true;
+}
+
 // ---------------------------------------------------------------------------
 // Main Trailer Runner & Recorder
 // ---------------------------------------------------------------------------
@@ -621,11 +677,10 @@ async function runTrailer(recordToDisk: boolean): Promise<void> {
   await setLanguage(lang);
   await document.fonts.ready;
 
-  // Pre-warm live runner scene at exact 1:1 aspect ratio so frame 00:00 is crisp & unstretched
-  showcase.close();
-  engine.resize();
+  // Pre-warm all 5 scenes, all 5 3D skins & cached backdrops before recording starts
+  await prewarmAllScenes();
   engine.studioSwitchScene('runner');
-  await new Promise((r) => setTimeout(r, 750));
+  await new Promise((r) => setTimeout(r, 550));
 
   const audio = createTrailerAudio(!recordToDisk);
   await audio.resume();
@@ -635,7 +690,7 @@ async function runTrailer(recordToDisk: boolean): Promise<void> {
   let ext: 'mp4' | 'webm' = 'mp4';
 
   if (recordToDisk) {
-    const vStream = stageCanvas.captureStream(60);
+    const vStream = stageCanvas.captureStream(30);
     const combined = new MediaStream([
       ...vStream.getVideoTracks(),
       ...audio.stream.getAudioTracks()
@@ -667,13 +722,16 @@ async function runTrailer(recordToDisk: boolean): Promise<void> {
   let flashAlpha = 0.28;
   let zoomPunch = 0.03;
   let outroChordPlayed = false;
+  let pausedTotalMs = 0;
+  let switching = false;
 
   const startMs = performance.now();
   let prevMs = startMs;
 
   await new Promise<void>((resolve) => {
     const frame = (nowMs: number) => {
-      const elapsed = (nowMs - startMs) / 1000;
+      if (switching) return;
+      const elapsed = (nowMs - startMs - pausedTotalMs) / 1000;
       const dt = Math.min(0.05, Math.max(0.008, (nowMs - prevMs) / 1000));
       prevMs = nowMs;
 
@@ -687,25 +745,44 @@ async function runTrailer(recordToDisk: boolean): Promise<void> {
       const localT = elapsed - seg.start;
       const copy = lang === 'es' ? seg.es : seg.en;
 
-      audio.tick(elapsed, seg.kind === 'outro');
-
       if (segIdx !== activeSegIdx) {
         activeSegIdx = segIdx;
         flashAlpha = segIdx === 0 ? 0.35 : 0.72;
         zoomPunch = 0.04;
         if (segIdx > 0 && seg.kind !== 'outro') audio.whoosh();
-        if (seg.kind === 'runner' || seg.kind === 'boss' || seg.kind === 'siege' || seg.kind === 'td' || seg.kind === 'space') {
-          showcase.close();
-          engine.studioSwitchScene(seg.kind);
-        } else if (seg.kind === 'skins') {
-          activeSkinIdx = 0;
-          showcase.open(SHOWCASE_SKINS[0], SHOWCASE_SKINS[0].id);
-        } else if (seg.kind === 'outro' && !outroChordPlayed) {
+
+        if (seg.kind === 'runner' || seg.kind === 'boss' || seg.kind === 'siege' || seg.kind === 'td' || seg.kind === 'space' || seg.kind === 'skins') {
+          switching = true;
+          const pauseStart = performance.now();
+          if (recorder && recorder.state === 'recording') {
+            try { recorder.pause(); } catch {}
+          }
+          if (seg.kind === 'skins') {
+            activeSkinIdx = 0;
+            showcase.open(SHOWCASE_SKINS[0], SHOWCASE_SKINS[0].id);
+          } else {
+            showcase.close();
+            engine.studioSwitchScene(seg.kind);
+          }
+          void waitRafs(2).then(() => {
+            pausedTotalMs += performance.now() - pauseStart;
+            prevMs = performance.now();
+            if (recorder && recorder.state === 'paused') {
+              try { recorder.resume(); } catch {}
+            }
+            switching = false;
+            requestAnimationFrame(frame);
+          });
+          return;
+        }
+        if (seg.kind === 'outro' && !outroChordPlayed) {
           outroChordPlayed = true;
           showcase.close();
           audio.outroChord();
         }
       }
+
+      audio.tick(elapsed, seg.kind === 'outro');
 
       flashAlpha = Math.max(0, flashAlpha - dt * 2.4);
       zoomPunch = Math.max(0, zoomPunch - dt * 0.14);
@@ -846,8 +923,10 @@ async function runTrailer(recordToDisk: boolean): Promise<void> {
         stageCtx.translate(W / 2, 650);
         stageCtx.scale(s, s);
         if (iconImg) {
-          stageCtx.shadowColor = 'rgba(56, 189, 248, 0.52)';
-          stageCtx.shadowBlur = 50;
+          stageCtx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+          stageCtx.beginPath();
+          stageCtx.roundRect(-224, -224, 448, 448, 102);
+          stageCtx.fill();
           stageCtx.beginPath();
           stageCtx.roundRect(-210, -210, 420, 420, 92);
           stageCtx.clip();
@@ -905,7 +984,7 @@ async function runTrailer(recordToDisk: boolean): Promise<void> {
       }
 
       if (recordToDisk) {
-        statusEl.textContent = `🎬 Grabando [${lang.toUpperCase()}] (60 FPS) — ${elapsed.toFixed(1)} / ${DURATION.toFixed(0)} s`;
+        statusEl.textContent = `🎬 Grabando [${lang.toUpperCase()}] (30 FPS) — ${elapsed.toFixed(1)} / ${DURATION.toFixed(0)} s`;
       }
       requestAnimationFrame(frame);
     };
