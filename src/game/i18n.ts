@@ -32,7 +32,7 @@ export interface LanguageInfo {
 export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
   { code: 'en', nativeName: 'English', flag: '🇺🇸', rtl: false, numberLocale: 'en-US' },
   { code: 'es', nativeName: 'Español (España)', flag: '🇪🇸', rtl: false, numberLocale: 'es-ES' },
-  { code: 'es-419', nativeName: 'Español (Latinoamérica)', flag: '🌎', rtl: false, numberLocale: 'es-MX' },
+  { code: 'es-419', nativeName: 'Español (Latinoamérica)', flag: '🇲🇽', rtl: false, numberLocale: 'es-MX' },
   { code: 'zh', nativeName: '中文 (简体)', flag: '🇨🇳', rtl: false, numberLocale: 'zh-CN' },
   { code: 'hi', nativeName: 'हिन्दी', flag: '🇮🇳', rtl: false, numberLocale: 'hi-IN' },
   { code: 'fr', nativeName: 'Français', flag: '🇫🇷', rtl: false, numberLocale: 'fr-FR' },
