@@ -6,7 +6,7 @@ import {
   type PlanetDef,
   type PlanetId
 } from './campaign';
-import { t } from './i18n';
+import { t, tPlace } from './i18n';
 
 interface StarSpec {
   nx: number;
@@ -1249,7 +1249,7 @@ export class GalaxyMapView {
       ctx.font = '700 11.5px "Chakra Petch", system-ui, sans-serif';
       ctx.fillStyle = unlocked ? '#f8fafc' : '#94a3b8';
       const titleMaxW = Math.max(48, pillX - (cardX + 10) - 6);
-      ctx.fillText(`0${n.idx + 1} · ${n.planet.name.toUpperCase()}`, cardX + 10, cardY + 15.5, titleMaxW);
+      ctx.fillText(`0${n.idx + 1} · ${tPlace(n.planet.name).toUpperCase()}`, cardX + 10, cardY + 15.5, titleMaxW);
 
       // Middle row: biome subtitle
       ctx.font = '500 9.5px "Inter", system-ui, sans-serif';

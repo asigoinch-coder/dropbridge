@@ -21,6 +21,7 @@ import {
   onLanguageChange,
   SUPPORTED_LANGUAGES,
   t,
+  tPlace,
   type LangCode
 } from './i18n';
 import {
@@ -452,14 +453,14 @@ export class GameUi {
       if (!unlocked) {
         this.showLockNotice(
           this.galaxyLockNotice,
-          t('lock_planet', { planet: CAMPAIGN_PLANETS[targetIdx - 1].name })
+          t('lock_planet', { planet: tPlace(CAMPAIGN_PLANETS[targetIdx - 1].name) })
         );
         return;
       }
       const isFastTravel = Math.abs(targetIdx - this.lastSnapshot.planetIndex) > 1;
       if (isFastTravel) {
         this.showRewardedAd(
-          t('ad_fast_travel_desc', { planet: targetPlanet.name }),
+          t('ad_fast_travel_desc', { planet: tPlace(targetPlanet.name) }),
           () => {
             this.mapLevel = 'globe';
             this.lastMapSignature = '';
@@ -830,7 +831,7 @@ export class GameUi {
       const opt = document.createElement('option');
       opt.value = String(idx);
       const badge = r.level === 5 ? '👑 ' : r.isBaseOrigin ? '🛡️ ' : '';
-      opt.textContent = `${badge}Z${r.index + 1} · ${r.name} (${t('upg_lvl', { lvl: r.level })})`;
+      opt.textContent = `${badge}Z${r.index + 1} · ${tPlace(r.name)} (${t('upg_lvl', { lvl: r.level })})`;
       this.adminRegionSelect.appendChild(opt);
     });
     this.adminRegionSelect.value = String(
@@ -856,7 +857,7 @@ export class GameUi {
         const opt = document.createElement('option');
         opt.value = val;
         const icon = isPlanetCapitalCity(zone, tIdx, c) ? '👑 ' : c.isCitadel ? '🏰 ' : '● ';
-        opt.textContent = `D${tIdx + 1} ${t.name} · ${icon}${localizeCityName(c.name)}`;
+        opt.textContent = `D${tIdx + 1} ${tPlace(t.name)} · ${icon}${localizeCityName(c.name)}`;
         this.adminCitySelect.appendChild(opt);
       });
     });
@@ -904,7 +905,7 @@ export class GameUi {
     CAMPAIGN_PLANETS.forEach((p, idx) => {
       const opt = document.createElement('option');
       opt.value = String(idx);
-      opt.textContent = `${p.order}. ${p.name} — ${t(`planet_${p.id}_sub`)}`;
+      opt.textContent = `${p.order}. ${tPlace(p.name)} — ${t(`planet_${p.id}_sub`)}`;
       this.adminPlanetSelect.appendChild(opt);
     });
     if (prevAdminPlanet) this.adminPlanetSelect.value = prevAdminPlanet;
@@ -1006,12 +1007,12 @@ export class GameUi {
         const prog = getLowerLevelZonesProgress(planet, this.lastSnapshot.conqueredCities);
         this.showLockNotice(
           this.mapLockNotice,
-          t('lock_zone_final', { zone: zone.name, done: prog.done, total: prog.total })
+          t('lock_zone_final', { zone: tPlace(zone.name), done: prog.done, total: prog.total })
         );
       } else {
         this.showLockNotice(
           this.mapLockNotice,
-          t('lock_zone_adj', { zone: zone.name, lvl: zone.level })
+          t('lock_zone_adj', { zone: tPlace(zone.name), lvl: zone.level })
         );
       }
       return;
@@ -1044,8 +1045,8 @@ export class GameUi {
       this.showLockNotice(
         targetNotice,
         isFinalCapitalDist
-          ? t('lock_dist_final', { dist: dist.name, count: zone.territories.length - 1 })
-          : t('lock_dist_adj', { dist: dist.name })
+          ? t('lock_dist_final', { dist: tPlace(dist.name), count: zone.territories.length - 1 })
+          : t('lock_dist_adj', { dist: tPlace(dist.name) })
       );
       return;
     }
@@ -1412,39 +1413,41 @@ export class GameUi {
       !isDestroyed &&
       targetUnlocked &&
       Math.abs(this.galaxyTargetPlanetIdx - snapshot.planetIndex) > 1;
+    const localTargetPlanet = tPlace(selectedTargetPlanet.name);
     this.galaxyPlanetStatus.textContent = isDestroyed
       ? t('galaxy_status_destroyed')
       : isFastTravel
-        ? t('galaxy_status_fast', { planet: selectedTargetPlanet.name })
-        : `${selectedTargetPlanet.name} · ${t(`planet_${selectedTargetPlanet.id}_sub`)}`;
+        ? t('galaxy_status_fast', { planet: localTargetPlanet })
+        : `${localTargetPlanet} · ${t(`planet_${selectedTargetPlanet.id}_sub`)}`;
     this.galaxyTravelBtn.classList.toggle('fast-travel', isFastTravel);
     if (isDestroyed) {
       this.galaxyTravelBtn.disabled = true;
       this.galaxyTravelBtn.textContent = t('galaxy_btn_destroyed');
     } else if (!targetUnlocked) {
       this.galaxyTravelBtn.disabled = true;
-      this.galaxyTravelBtn.textContent = t('galaxy_btn_locked', { planet: selectedTargetPlanet.name.toUpperCase() });
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_locked', { planet: localTargetPlanet.toUpperCase() });
     } else if (isCurrent) {
       this.galaxyTravelBtn.disabled = false;
-      this.galaxyTravelBtn.textContent = t('galaxy_btn_view', { planet: selectedTargetPlanet.name.toUpperCase() });
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_view', { planet: localTargetPlanet.toUpperCase() });
     } else if (isFastTravel) {
       this.galaxyTravelBtn.disabled = false;
-      this.galaxyTravelBtn.textContent = t('galaxy_btn_fast', { planet: selectedTargetPlanet.name.toUpperCase() });
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_fast', { planet: localTargetPlanet.toUpperCase() });
     } else {
       this.galaxyTravelBtn.disabled = false;
-      this.galaxyTravelBtn.textContent = t('galaxy_btn_travel', { planet: selectedTargetPlanet.name.toUpperCase() });
+      this.galaxyTravelBtn.textContent = t('galaxy_btn_travel', { planet: localTargetPlanet.toUpperCase() });
     }
 
     if (snapshot.underAttackZoneId && snapshot.underAttackZoneName) {
       this.defenseAlertBtn.classList.remove('hidden');
-      this.defenseAlertBtn.textContent = t('defense_alert_btn', { zone: snapshot.underAttackZoneName.toUpperCase() });
+      this.defenseAlertBtn.textContent = t('defense_alert_btn', { zone: tPlace(snapshot.underAttackZoneName).toUpperCase() });
     } else {
       this.defenseAlertBtn.classList.add('hidden');
     }
 
     const planetOwned = isPlanetConquered(planet, snapshot.conqueredCities, snapshot.defendedZones);
     const planetDoneZones = getPlanetConqueredZonesCount(planet, snapshot.conqueredCities);
-    this.mapPlanetHeading.textContent = planetOwned ? `👑 ${planet.name}` : planet.name;
+    const localPlanetName = tPlace(planet.name);
+    this.mapPlanetHeading.textContent = planetOwned ? `👑 ${localPlanetName}` : localPlanetName;
     this.mapPlanetProgress.textContent = `${planetDoneZones}/${planet.regions.length}`;
     this.mapPlanetProgress.classList.toggle('owned', planetOwned);
 
@@ -1475,17 +1478,18 @@ export class GameUi {
             total: region.territories.length
           });
 
-    this.mapRegionName.textContent = `Z${region.index + 1} · ${region.name}`;
+    const localRegionName = tPlace(region.name);
+    this.mapRegionName.textContent = `Z${region.index + 1} · ${localRegionName}`;
     this.mapRegionProgress.textContent = zoneBadgeText;
     this.mapRegionProgress.classList.toggle('liberated', zoneDone);
     this.mapRegionDesc.textContent = region.description;
     this.openZoneBtn.textContent = t('open_zone_btn', {
-      zone: region.name.toUpperCase(),
+      zone: localRegionName.toUpperCase(),
       lvl: region.level,
       count: region.territories.length
     });
 
-    this.zoneMapTitle.textContent = t('zone_map_title', { num: region.index + 1, zone: region.name, lvl: region.level });
+    this.zoneMapTitle.textContent = t('zone_map_title', { num: region.index + 1, zone: localRegionName, lvl: region.level });
     this.zoneMapCount.textContent = t('districts_count', { done: conqueredDists, total: region.territories.length });
     this.zoneMapCount.classList.toggle('liberated', zoneDone);
 
@@ -1498,18 +1502,19 @@ export class GameUi {
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.className = `territory-pill${tDone ? ' conquered' : !tUnlocked ? ' locked' : ''}${dIdx === snapshot.territoryIndex ? ' active' : ''}`;
+      const localPillName = tPlace(t.name);
       pill.textContent = tDone
-        ? `✓ ${t.name}`
+        ? `✓ ${localPillName}`
         : !tUnlocked
-          ? `🔒 ${t.name}`
-          : `${tCount}/3 ${t.name}`;
+          ? `🔒 ${localPillName}`
+          : `${tCount}/3 ${localPillName}`;
       pill.addEventListener('click', () => this.handleDistrictClick(dIdx, true));
       this.territoryTabsEl.appendChild(pill);
     });
 
     const terrDone = isTerritoryConquered(territory, snapshot.conqueredCities);
     const terrCitiesDone = getTerritoryConqueredCount(territory, snapshot.conqueredCities);
-    this.mapTerritoryName.textContent = t('district_label', { num: territory.index + 1, name: territory.name });
+    this.mapTerritoryName.textContent = t('district_label', { num: territory.index + 1, name: tPlace(territory.name) });
     this.mapTerritoryProgress.textContent = terrDone
       ? t('district_blue')
       : t('cities_count', { done: terrCitiesDone, total: territory.cities.length });
@@ -1551,7 +1556,7 @@ export class GameUi {
     const mins = Math.floor(snapshot.passiveElapsedSec / 60);
     const pending = snapshot.passivePendingCoins;
 
-    this.passivePlanetTitle.textContent = planet.name.toUpperCase();
+    this.passivePlanetTitle.textContent = tPlace(planet.name).toUpperCase();
     this.passiveRateDesc.textContent = t('passive_rate_desc', {
       done: doneZones,
       total: planet.regions.length,
@@ -1892,7 +1897,7 @@ export class GameUi {
 
     this.hudSector.textContent = inSpaceTravel
       ? t('hud_space')
-      : snapshot.planetName.split('-')[0].toUpperCase();
+      : tPlace(snapshot.planetName).split('-')[0].toUpperCase();
     this.hudLevel.textContent = inSpaceTravel
       ? t('hud_hyper')
       : inCapitalTd
@@ -1932,7 +1937,7 @@ export class GameUi {
       : false;
     this.victoryBadgeTag.textContent =
       snapshot.lastOutcomeKind === 'space_win'
-        ? t('victory_badge_space', { planet: snapshot.spaceTargetPlanetName.toUpperCase() })
+        ? t('victory_badge_space', { planet: tPlace(snapshot.spaceTargetPlanetName).toUpperCase() })
         : snapshot.lastOutcomeKind === 'defense_win'
           ? curPlanetOwned
             ? t('victory_badge_planet')
@@ -1972,8 +1977,8 @@ export class GameUi {
       ? t('start_loading')
       : viewingAttackedZone
         ? curZone.level === 5
-          ? t('start_defend_td', { zone: curZone.name.toUpperCase() })
-          : t('start_defend', { zone: curZone.name.toUpperCase() })
+          ? t('start_defend_td', { zone: tPlace(curZone.name).toUpperCase() })
+          : t('start_defend', { zone: tPlace(curZone.name).toUpperCase() })
         : curCityConquered
           ? t('start_conquered', { city: localizeCityName(snapshot.cityName).toUpperCase() })
           : t('start_attack', { city: localizeCityName(snapshot.cityName).toUpperCase() });
@@ -1986,7 +1991,7 @@ export class GameUi {
     this.spaceHud.classList.toggle('hidden', snapshot.status !== 'space_travel');
 
     if (inBoss) {
-      this.bossNameLabel.textContent = snapshot.bossHudLabel || t('hud_boss_prefix', { city: snapshot.cityName.toUpperCase() });
+      this.bossNameLabel.textContent = snapshot.bossHudLabel || t('hud_boss_prefix', { city: localizeCityName(snapshot.cityName).toUpperCase() });
       this.bossHpText.textContent = String(snapshot.bossHp);
       const bPct = `${Math.max(0, Math.min(100, (snapshot.bossHp / Math.max(1, snapshot.bossMaxHp)) * 100))}%`;
       this.bossHpFill.style.width = bPct;
@@ -2021,7 +2026,7 @@ export class GameUi {
     }
 
     if (snapshot.status === 'space_travel') {
-      this.spaceTargetLabel.textContent = t('hud_heading_to', { planet: snapshot.spaceTargetPlanetName.toUpperCase() });
+      this.spaceTargetLabel.textContent = t('hud_heading_to', { planet: tPlace(snapshot.spaceTargetPlanetName).toUpperCase() });
       this.spaceHullText.textContent = `${snapshot.spaceHull}/${snapshot.spaceMaxHull}`;
       this.spaceBonusCoins.textContent = `+${snapshot.spaceCollectedCoins}`;
     }
@@ -2129,7 +2134,7 @@ export class GameUi {
       const zone = planet.regions[snapshot.regionIndex];
       const terr = zone.territories[snapshot.territoryIndex] ?? zone.territories[0];
       if (snapshot.lastOutcomeKind === 'space_win') {
-        this.nextLevelBtn.textContent = t('victory_explore', { planet: snapshot.planetName.toUpperCase() });
+        this.nextLevelBtn.textContent = t('victory_explore', { planet: tPlace(snapshot.planetName).toUpperCase() });
       } else if (snapshot.underAttackZoneId) {
         this.nextLevelBtn.textContent = snapshot.isPlanetCapital
           ? t('victory_defend_td')

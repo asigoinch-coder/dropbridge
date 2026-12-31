@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type PlanetDef, type PlanetId } from './campaign';
 import { SoundController } from './audio';
-import { t } from './i18n';
+import { t, tPlace } from './i18n';
 import { getPlanetSurfaceMaps } from './planetMap';
 import { VfxManager } from './vfx';
 
@@ -1519,7 +1519,7 @@ export class SpaceTravelController {
     this.buildScene(targetPlanet);
     this.sound.startSpaceEngine();
     this.sound.playSpaceLaunch();
-    this.callbacks.onToast(t('toast_space_heading', { planet: targetPlanet.name.toUpperCase() }));
+    this.callbacks.onToast(t('toast_space_heading', { planet: tPlace(targetPlanet.name).toUpperCase() }));
   }
 
   private buildScene(targetPlanet: PlanetDef): void {

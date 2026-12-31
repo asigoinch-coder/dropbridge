@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './assets';
 import { SoundController } from './audio';
 import type { PlanetId } from './campaign';
-import { t } from './i18n';
+import { localizeCityName, t, tPlace } from './i18n';
 import { createContactShadow } from './meshes';
 import type { BossArchetype } from './types';
 import { VfxManager } from './vfx';
@@ -93,7 +93,7 @@ export function getBossArchetypeIntro(
   cityName: string,
   zoneLevel: number
 ): { name: string; subtitle: string } {
-  const suffix = BOSS_BIOME_PALETTE[planetId].titleSuffix;
+  const suffix = tPlace(BOSS_BIOME_PALETTE[planetId].titleSuffix);
   switch (archetype) {
     case 'mortar':
       return {
@@ -118,7 +118,7 @@ export function getBossArchetypeIntro(
     default:
       return {
         name: `${t('boss_arch_striker')} ${suffix}`,
-        subtitle: t('boss_sub_default', { city: cityName.toUpperCase(), lvl: zoneLevel })
+        subtitle: t('boss_sub_default', { city: localizeCityName(cityName).toUpperCase(), lvl: zoneLevel })
       };
   }
 }

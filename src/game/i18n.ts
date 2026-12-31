@@ -59,6 +59,7 @@ const STORAGE_LANG_KEY = 'lastbridge_lang';
 export interface LocaleBundle {
   ui: Record<string, string>;
   voice: Record<string, string>;
+  places?: Record<string, string>;
 }
 
 const ES_UI: Record<string, string> = {
@@ -649,7 +650,8 @@ async function loadBundle(lang: LangCode): Promise<LocaleBundle> {
     const data = (await res.json()) as Partial<LocaleBundle>;
     const bundle: LocaleBundle = {
       ui: data.ui ?? {},
-      voice: data.voice ?? {}
+      voice: data.voice ?? {},
+      places: data.places ?? {}
     };
     bundleCache.set(lang, bundle);
     return bundle;
@@ -719,17 +721,27 @@ export function formatNum(n: number): string {
   return n.toLocaleString(getCurrentLanguageInfo().numberLocale);
 }
 
-export function localizeCityName(rawName: string): string {
-  if (rawName.startsWith('Puesto ')) {
-    return `${t('city_prefix_outpost')} ${rawName.slice(7)}`;
-  }
-  if (rawName.startsWith('Viaducto ')) {
-    return `${t('city_prefix_viaduct')} ${rawName.slice(9)}`;
-  }
-  if (rawName.startsWith('Bastión ')) {
-    return `${t('city_prefix_bastion')} ${rawName.slice(8)}`;
+export function tPlace(rawName: string): string {
+  const bundle = bundleCache.get(currentLang);
+  const mapped = bundle?.places?.[rawName];
+  if (mapped) return mapped;
+  if (rawName.startsWith('Base ')) {
+    return `${t('zone_base_label')} ${tPlace(rawName.slice(5))}`;
   }
   return rawName;
+}
+
+export function localizeCityName(rawName: string): string {
+  if (rawName.startsWith('Puesto ')) {
+    return `${t('city_prefix_outpost')} ${tPlace(rawName.slice(7))}`;
+  }
+  if (rawName.startsWith('Viaducto ')) {
+    return `${t('city_prefix_viaduct')} ${tPlace(rawName.slice(9))}`;
+  }
+  if (rawName.startsWith('Bastión ')) {
+    return `${t('city_prefix_bastion')} ${tPlace(rawName.slice(8))}`;
+  }
+  return tPlace(rawName);
 }
 
 export function applyDomTranslations(root: ParentNode = document): void {

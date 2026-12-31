@@ -8,7 +8,7 @@ import {
   type RegionDef,
   type TerritoryDef
 } from './campaign';
-import { t } from './i18n';
+import { t, tPlace } from './i18n';
 
 function hash2(x: number, y: number, seed: number): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
@@ -705,11 +705,12 @@ export class ZoneTacticalMapView {
       const labelX = Math.max(66, Math.min(w - 66, terr.mapX * w));
       const labelY = Math.max(15, Math.min(h - 52, terr.mapY * h - (totalDistricts >= 6 ? 42 : 38)));
       const cCount = getTerritoryConqueredCount(terr, this.conqueredCities);
+      const localTerrName = tPlace(terr.name);
       const pillText = tDone
-        ? `${terr.name} · ✓`
+        ? `${localTerrName} · ✓`
         : !tUnlocked
-          ? `🔒 ${terr.name}`
-          : `${terr.name} · ${cCount}/3`;
+          ? `🔒 ${localTerrName}`
+          : `${localTerrName} · ${cCount}/3`;
       ctx.font = '700 10px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
       const textW = ctx.measureText(pillText).width;
       const boxW = textW + 18;

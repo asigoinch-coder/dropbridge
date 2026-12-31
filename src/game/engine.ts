@@ -95,7 +95,7 @@ import { SpaceTravelController } from './spaceTravel';
 import { VfxManager } from './vfx';
 import { VoiceController } from './voice';
 import { getComicPanelVoice, getTutorialVoice } from './voiceScript';
-import { formatNum, localizeCityName, t } from './i18n';
+import { formatNum, localizeCityName, t, tPlace } from './i18n';
 
 const STORAGE_META_KEY = 'lastbridge_meta_v2';
 const STORAGE_CAMPAIGN_KEY = 'lastbridge_campaign_v3';
@@ -2140,7 +2140,7 @@ export class LastBridgeEngine {
     this.spawnSiegeEnemy('droid', -1.7, DEFENSE_SPAWN_Z);
     this.spawnSiegeEnemy(targetZone.level >= 3 ? 'mech' : 'droid', 1.7, DEFENSE_SPAWN_Z - 2.2);
 
-    this.toastText = t('toast_enemy_attacks', { zone: targetZone.name.toUpperCase() });
+    this.toastText = t('toast_enemy_attacks', { zone: tPlace(targetZone.name).toUpperCase() });
     this.toastTimer = 2.4;
     this.defenseIntroTimer = this.qaCampaign ? 0 : 2.3;
     if (this.defenseIntroTimer > 0) {
@@ -2276,7 +2276,7 @@ export class LastBridgeEngine {
     this.showToast(
       multiplier === 3
         ? t('toast_tribute_x3', { amount: total })
-        : `🏦 +${total} $ (${planet.name.toUpperCase()})`
+        : `🏦 +${total} $ (${tPlace(planet.name).toUpperCase()})`
     );
     this.emitHud();
     return total;
@@ -3230,8 +3230,8 @@ export class LastBridgeEngine {
       const nextIdx = CAMPAIGN_PLANETS.findIndex((p) => p.id === planet.id) + 1;
       const msg =
         nextIdx > 0 && nextIdx < CAMPAIGN_PLANETS.length
-          ? t('toast_planet_unlocked', { planet: planet.name.toUpperCase(), next: CAMPAIGN_PLANETS[nextIdx].name.toUpperCase() })
-          : t('toast_planet_yours', { planet: planet.name.toUpperCase() });
+          ? t('toast_planet_unlocked', { planet: tPlace(planet.name).toUpperCase(), next: tPlace(CAMPAIGN_PLANETS[nextIdx].name).toUpperCase() })
+          : t('toast_planet_yours', { planet: tPlace(planet.name).toUpperCase() });
       this.inCapitalGauntlet = false;
       this.capitalBossPhase = false;
       this.returnToMap(false, false);
@@ -3320,7 +3320,7 @@ export class LastBridgeEngine {
       if (origin === 'admin' || !firstCityConquered) {
         this.startCity(origin === 'admin');
         if (origin === 'travel' && bonusCoins > 0) {
-          this.showToast(t('toast_space_win', { planet: planet.name.toUpperCase(), bonus: bonusCoins }));
+          this.showToast(t('toast_space_win', { planet: tPlace(planet.name).toUpperCase(), bonus: bonusCoins }));
         }
         return;
       }
@@ -5258,12 +5258,12 @@ export class LastBridgeEngine {
         this.campaign.defendedZones
       );
     if (found && ownedPlanet) {
-      const planetName = CAMPAIGN_PLANETS[found.planetIdx].name.toUpperCase();
+      const planetName = tPlace(CAMPAIGN_PLANETS[found.planetIdx].name).toUpperCase();
       if (found.planetIdx + 1 < CAMPAIGN_PLANETS.length) {
         this.showToast(
           t('toast_planet_unlocked', {
             planet: planetName,
-            next: CAMPAIGN_PLANETS[found.planetIdx + 1].name.toUpperCase()
+            next: tPlace(CAMPAIGN_PLANETS[found.planetIdx + 1].name).toUpperCase()
           })
         );
       } else {
@@ -5954,7 +5954,7 @@ export class LastBridgeEngine {
         return {
           stage: 'capital',
           tag: t('landing_tag_capital'),
-          title: planet.name.toUpperCase(),
+          title: tPlace(planet.name).toUpperCase(),
           subtitle: t('landing_sub_capital')
         };
       }
@@ -5962,14 +5962,14 @@ export class LastBridgeEngine {
         return {
           stage: 'camp',
           tag: t('landing_tag_camp'),
-          title: planet.name.toUpperCase(),
+          title: tPlace(planet.name).toUpperCase(),
           subtitle: t('landing_sub_camp')
         };
       }
       return {
         stage: 'wilderness',
         tag: t('landing_tag_wilderness'),
-        title: planet.name.toUpperCase(),
+        title: tPlace(planet.name).toUpperCase(),
         subtitle: t('landing_sub_wilderness')
       };
     }
@@ -5977,8 +5977,8 @@ export class LastBridgeEngine {
       return {
         stage: 'capital_breach',
         tag: t('cine_breach_tag'),
-        title: city.name.toUpperCase(),
-        subtitle: t('cine_breach_sub', { planet: planet.name.toUpperCase() })
+        title: localizeCityName(city.name).toUpperCase(),
+        subtitle: t('cine_breach_sub', { planet: tPlace(planet.name).toUpperCase() })
       };
     }
     if (this.status === 'transition' && this.transitionStage === 'boss_death' && !this.qaCampaign) {
@@ -5986,7 +5986,7 @@ export class LastBridgeEngine {
         stage: 'boss_death',
         tag: t('cine_boss_dead_tag'),
         title: getPlanetFinalBossConfig(planet.id).name,
-        subtitle: t('cine_boss_dead_sub', { planet: planet.name.toUpperCase() })
+        subtitle: t('cine_boss_dead_sub', { planet: tPlace(planet.name).toUpperCase() })
       };
     }
     if (this.status === 'transition' && this.transitionStage === 'to_siege_cam' && !this.qaCampaign) {
@@ -5994,14 +5994,14 @@ export class LastBridgeEngine {
         return {
           stage: 'siege_capital',
           tag: t('cine_cap_assault_tag'),
-          title: city.name.toUpperCase(),
-          subtitle: t('cine_cap_assault_sub', { planet: planet.name.toUpperCase() })
+          title: localizeCityName(city.name).toUpperCase(),
+          subtitle: t('cine_cap_assault_sub', { planet: tPlace(planet.name).toUpperCase() })
         };
       }
       return {
         stage: 'siege_city',
         tag: t('cine_city_assault_tag'),
-        title: city.name.toUpperCase(),
+        title: localizeCityName(city.name).toUpperCase(),
         subtitle: t('cine_city_assault_sub')
       };
     }
@@ -6010,13 +6010,13 @@ export class LastBridgeEngine {
         stage: 'defense_alert',
         tag: t('cine_defense_tag'),
         title: t('cine_defense_title'),
-        subtitle: t('cine_defense_sub', { zone: region.name.toUpperCase() })
+        subtitle: t('cine_defense_sub', { zone: tPlace(region.name).toUpperCase() })
       };
     }
     if (this.status === 'capital_td' && this.capitalTd.introActive) {
       return {
         stage: 'capital_war',
-        tag: t('cine_war_tag', { planet: planet.name.toUpperCase() }),
+        tag: t('cine_war_tag', { planet: tPlace(planet.name).toUpperCase() }),
         title: t('cine_war_title'),
         subtitle: t('cine_war_sub')
       };

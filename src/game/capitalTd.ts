@@ -3,7 +3,7 @@ import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './a
 import { type PlanetDef, type PlanetId } from './campaign';
 import { createContactShadow } from './meshes';
 import { SoundController } from './audio';
-import { t } from './i18n';
+import { t, tPlace } from './i18n';
 import {
   getBiomeFloorTextures,
   getBunkerConcreteTextures,
@@ -1222,7 +1222,7 @@ export class CapitalTowerDefenseController {
     }
 
     this.callbacks.onToast(
-      t('toast_td_defend', { entrance: this.entranceName.toUpperCase(), planet: planet.name.toUpperCase() })
+      t('toast_td_defend', { entrance: this.entranceName.toUpperCase(), planet: tPlace(planet.name).toUpperCase() })
     );
     this.callbacks.onHudDirty();
   }

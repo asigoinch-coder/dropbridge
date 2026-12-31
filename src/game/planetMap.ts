@@ -13,7 +13,7 @@ import {
   type RegionDef
 } from './campaign';
 import { getGlowSpriteTexture } from './textures';
-import { t } from './i18n';
+import { t, tPlace } from './i18n';
 
 function uvToUnitVec(u: number, v: number): THREE.Vector3 {
   const phi = u * Math.PI * 2;
@@ -1080,7 +1080,7 @@ export class PlanetGlobeView {
     ctx.fillStyle = unlocked || isDone || underAttack ? '#ffffff' : '#94a3b8';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const shortName = region.name.split(' ')[0];
+    const shortName = tPlace(region.name).split(' ')[0];
     const tag = underAttack
       ? t('planet_node_attack', { name: shortName })
       : isDone
