@@ -51,7 +51,6 @@ import {
   MARINE_SKINS,
   PASSIVE_VAULT_MAX_SEC,
   SHOP_AD_COINS_REWARD,
-  SHOP_COIN_PACKS,
   STORY_COMIC_CHAPTERS,
   TD_BUILD_CONFIGS,
   type HudSnapshot,
@@ -79,7 +78,6 @@ export interface UiHandlers {
   onGrantAdCoins: (amount?: number) => void;
   onEquipSkin: (skinId: MarineSkinId) => void;
   onPurchaseSkin: (skinId: MarineSkinId) => void;
-  onPurchaseCoinPack: (packId: string) => void;
   onSelectRegion: (regionIdx: number) => void;
   onSelectTerritory: (territoryIdx: number) => void;
   onSelectCity: (cityIdx: number) => void;
@@ -173,7 +171,6 @@ export class GameUi {
   private shopSheetBackdrop = document.getElementById('shop-sheet-backdrop')!;
   private shopSheetClose = document.getElementById('shop-sheet-close') as HTMLButtonElement;
   private shopSkinsGrid = document.getElementById('shop-skins-grid')!;
-  private shopCoinsGrid = document.getElementById('shop-coins-grid')!;
   private shopVideoSub = document.getElementById('shop-video-sub')!;
   private shopScrollEl = document.querySelector<HTMLElement>('.shop-scroll');
   private shopShowcaseEl = document.getElementById('shop-showcase')!;
@@ -197,13 +194,6 @@ export class GameUi {
   private comicsSheetClose = document.getElementById('comics-sheet-close') as HTMLButtonElement;
   private comicsProgressPill = document.getElementById('comics-progress-pill')!;
   private comicsGrid = document.getElementById('comics-grid')!;
-  private overlayIap = document.getElementById('overlay-iap')!;
-  private iapItemTitle = document.getElementById('iap-item-title')!;
-  private iapItemDesc = document.getElementById('iap-item-desc')!;
-  private iapItemPrice = document.getElementById('iap-item-price')!;
-  private iapConfirmBtn = document.getElementById('iap-confirm-btn') as HTMLButtonElement;
-  private iapCancelBtn = document.getElementById('iap-cancel-btn') as HTMLButtonElement;
-  private pendingIapConfirm: (() => void) | null = null;
   private shopSheetOpen = false;
   private shopCloseTimer = 0;
   private lastShopSig = '';
@@ -378,13 +368,6 @@ export class GameUi {
     this.shopSheetClose.addEventListener('click', () => this.setShopSheetOpen(false));
     this.comicsSheetBackdrop.addEventListener('click', () => this.setComicsSheetOpen(false));
     this.comicsSheetClose.addEventListener('click', () => this.setComicsSheetOpen(false));
-    this.iapCancelBtn.addEventListener('click', () => this.closeIapModal());
-    this.iapConfirmBtn.addEventListener('click', () => {
-      const fn = this.pendingIapConfirm;
-      this.closeIapModal();
-      if (fn) fn();
-    });
-    this.renderShopCoinPacks();
 
     this.mapSettingsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -564,7 +547,6 @@ export class GameUi {
       this.resetBtn.classList.remove('confirm');
       this.resetBtnLabel.textContent = t('settings_reset');
       this.closeRewardedAd();
-      this.closeIapModal();
       this.closeSettingsMenu();
       this.setShopSheetOpen(false, true);
       this.setComicsSheetOpen(false, true);
@@ -688,7 +670,6 @@ export class GameUi {
       this.lastComicsSig = '';
       this.lastMapSignature = '';
       this.shopVideoSub.textContent = t('shop_video_sub', { amount: formatNum(SHOP_AD_COINS_REWARD) });
-      this.renderShopCoinPacks();
       if (this.lastSnapshot) {
         this.render(this.lastSnapshot);
       }
@@ -992,50 +973,6 @@ export class GameUi {
     this.shopShowcaseCta.disabled = equipped;
   }
 
-  private openIapModal(title: string, desc: string, priceEur: string, onConfirm: () => void): void {
-    this.iapItemTitle.textContent = title;
-    this.iapItemDesc.textContent = desc;
-    this.iapItemPrice.textContent = priceEur;
-    this.pendingIapConfirm = onConfirm;
-    this.overlayIap.classList.remove('hidden');
-  }
-
-  private closeIapModal(): void {
-    this.pendingIapConfirm = null;
-    this.overlayIap.classList.add('hidden');
-  }
-
-  private renderShopCoinPacks(): void {
-    this.shopCoinsGrid.innerHTML = '';
-    for (const pack of SHOP_COIN_PACKS) {
-      const packName = t(`shop_${pack.id}`);
-      const badgeLabel =
-        pack.id === 'pack_medium'
-          ? t('shop_badge_popular')
-          : pack.id === 'pack_large'
-            ? t('shop_badge_best')
-            : '';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'coin-pack-card';
-      btn.innerHTML = `
-        ${badgeLabel ? `<span class="coin-pack-badge">${this.escapeHtml(badgeLabel)}</span>` : ''}
-        <span class="coin-pack-amount">+${this.escapeHtml(formatNum(pack.coins))} $</span>
-        <span class="coin-pack-name">${this.escapeHtml(packName)}</span>
-        <span class="coin-pack-price">${this.escapeHtml(pack.priceEur)}</span>
-      `;
-      btn.addEventListener('click', () => {
-        this.openIapModal(
-          `${packName} (+${formatNum(pack.coins)} $)`,
-          t('shop_pack_desc'),
-          pack.priceEur,
-          () => this.handlers.onPurchaseCoinPack(pack.id)
-        );
-      });
-      this.shopCoinsGrid.appendChild(btn);
-    }
-  }
-
   private renderShopSkins(ownedSkins: MarineSkinId[], equippedSkin: MarineSkinId, coins: number): void {
     const inspected = this.getInspectedSkin(ownedSkins, equippedSkin);
     const affordMask = MARINE_SKINS.map((s) => (coins >= s.priceCoins ? '1' : '0')).join('');
@@ -1134,7 +1071,6 @@ export class GameUi {
         });
       }
     } else {
-      this.closeIapModal();
       this.closeRewardedAd();
       this.skinShowcase.close(equipped);
       if (instant || this.shopSheet.classList.contains('hidden')) {
@@ -2057,9 +1993,10 @@ export class GameUi {
     }
     for (const btn of this.adCoinsButtons) {
       if (btn.classList.contains('shop-video-banner')) continue;
+      const amount = formatNum(adCoinsReward);
       btn.textContent = btn.classList.contains('compact')
-        ? `+${adCoinsReward.toLocaleString('es-ES')} $ · Vídeo`
-        : `+${adCoinsReward.toLocaleString('es-ES')} $ · Ver vídeo gratis`;
+        ? t('supply_btn_compact', { amount })
+        : t('supply_btn_full', { amount });
     }
     this.shopVideoSub.textContent = t('shop_video_sub', { amount: formatNum(SHOP_AD_COINS_REWARD) });
     this.renderShopSkins(snapshot.meta.ownedSkins, snapshot.meta.equippedSkin, snapshot.coins);
@@ -2083,7 +2020,7 @@ export class GameUi {
       const lvlEl = btn.querySelector<HTMLElement>(`[data-upg-lvl="${key}"]`);
       const costEl = btn.querySelector<HTMLElement>(`[data-upg-cost="${key}"]`);
       if (lvlEl) lvlEl.textContent = t('upg_lvl', { lvl });
-      if (costEl) costEl.textContent = canAfford ? String(cost) : `${cost} $ · 📺`;
+      if (costEl) costEl.textContent = canAfford ? String(cost) : `${cost} $ · ⚡`;
       btn.classList.toggle('ad-upgrade', !canAfford);
       btn.disabled = false;
       btn.title = canAfford

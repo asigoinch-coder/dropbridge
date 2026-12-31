@@ -65,7 +65,7 @@ export default defineConfig({
     host: process.env.DROPBRIDGE_HOST || '127.0.0.1',
     port: 5173,
     watch: {
-      ignored: ['**/public/voice/**', '**/public/sfx/**']
+      ignored: ['**/public/sfx/**']
     }
   },
   plugins: [
@@ -74,7 +74,7 @@ export default defineConfig({
       apply: 'build',
       transformIndexHtml(html) {
         const csp =
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
         return html.replace(
           '<meta name="referrer" content="no-referrer" />',
           `<meta name="referrer" content="no-referrer" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`

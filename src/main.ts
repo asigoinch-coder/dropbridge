@@ -1,3 +1,8 @@
+import '@fontsource/chakra-petch/600.css';
+import '@fontsource/chakra-petch/700.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/700.css';
+import '@fontsource/inter/800.css';
 import './style.css';
 import { LastBridgeEngine } from './game/engine';
 import { initI18n, setLanguage } from './game/i18n';
@@ -22,7 +27,6 @@ void initI18n().then(() => {
     onGrantAdCoins: (amount) => engine.grantAdCoins(amount),
     onEquipSkin: (skinId) => engine.equipSkin(skinId),
     onPurchaseSkin: (skinId) => engine.purchaseSkin(skinId),
-    onPurchaseCoinPack: (packId) => engine.purchaseCoinPack(packId),
     onSelectRegion: (idx) => engine.selectRegion(idx),
     onSelectTerritory: (idx) => engine.selectTerritory(idx),
     onSelectCity: (idx) => engine.selectCity(idx),

@@ -71,7 +71,6 @@ import {
   getUpgradeCost,
   MARINE_SKINS,
   PASSIVE_VAULT_MAX_SEC,
-  SHOP_COIN_PACKS,
   STORY_COMIC_CHAPTERS,
   WEAPON_CONFIGS,
   type BarrelReward,
@@ -1826,17 +1825,6 @@ export class LastBridgeEngine {
     this.showToast(t('toast_skin_unlocked', { name: skinName.toUpperCase() }));
     this.emitHud();
     return true;
-  }
-
-  public purchaseCoinPack(packId: string): number {
-    const pack = SHOP_COIN_PACKS.find((p) => p.id === packId);
-    if (!pack) return 0;
-    this.sound.unlock();
-    this.addCoins(pack.coins);
-    this.sound.playVictory();
-    this.showToast(t('toast_coins_added', { amount: formatNum(pack.coins) }));
-    this.emitHud();
-    return pack.coins;
   }
 
   public startCity(allowConquered = false, forceCapitalGauntlet = false): void {

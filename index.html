@@ -8,12 +8,6 @@
     />
     <meta name="referrer" content="no-referrer" />
     <title>Dropbridge</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;700;800&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body>
     <svg class="ui-svg-defs" width="0" height="0" aria-hidden="true">
@@ -471,7 +465,7 @@
             <div class="shop-sheet-panel">
               <div class="shop-sheet-head">
                 <div class="shop-head-left">
-                  <span class="badge-tag shop-tag" data-i18n="shop_title">TIENDA · SKINS Y MONEDAS</span>
+                  <span class="badge-tag shop-tag" data-i18n="shop_title">TIENDA · SKINS Y SUMINISTROS</span>
                   <span class="postgame-coins-pill">
                     <svg class="coin-svg small" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin" /></svg>
                     <span data-postgame-coins>0</span>
@@ -499,17 +493,14 @@
               </div>
 
               <div class="shop-scroll">
-                <h3 class="shop-section-title" data-i18n="shop_free_coins">MONEDAS GRATIS</h3>
+                <h3 class="shop-section-title" data-i18n="shop_free_coins">SUMINISTROS VANGUARD</h3>
                 <button type="button" class="shop-video-banner" data-ad-coins data-shop-ad-coins>
-                  <svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-video" /></svg>
+                  <svg class="ico lg" viewBox="0 0 24 24"><use href="#ico-vault" /></svg>
                   <span class="shop-video-copy">
-                    <strong data-i18n="shop_watch_video">VER VÍDEO BONIFICADO</strong>
-                    <span id="shop-video-sub">+10.000 $ gratis · Sin límite diario</span>
+                    <strong data-i18n="shop_watch_video">SOLICITAR SUMINISTROS</strong>
+                    <span id="shop-video-sub">+10.000 $ gratis · Suministro táctico</span>
                   </span>
                 </button>
-
-                <h3 class="shop-section-title" data-i18n="shop_coin_packs">PACKS DE MONEDAS</h3>
-                <div id="shop-coins-grid" class="shop-coins-grid"></div>
 
                 <h3 class="shop-section-title" data-i18n="shop_skins_title">SKINS HUMANAS DEL ESCUADRÓN</h3>
                 <div id="shop-skins-grid" class="shop-skins-grid"></div>
@@ -686,11 +677,11 @@
 
         <div id="overlay-ad" class="overlay ad-overlay hidden">
           <div class="overlay-card ad-card">
-            <div class="badge-tag ad-tag" data-i18n="ad_tag">📺 VIDEO BONIFICADO</div>
-            <h2 id="ad-title" class="overlay-title ad-title" data-i18n="ad_title">ANUNCIO EN REPRODUCCIÓN</h2>
+            <div class="badge-tag ad-tag" data-i18n="ad_tag">📦 SUMINISTRO VANGUARD</div>
+            <h2 id="ad-title" class="overlay-title ad-title" data-i18n="ad_title">TRANSMITIENDO SUMINISTROS</h2>
             <div class="ad-screen">
               <div class="ad-pulse-ring"></div>
-              <span class="ad-screen-icon">🎬</span>
+              <span class="ad-screen-icon">📦</span>
               <p id="ad-reward-desc" class="ad-reward-desc">Recompensa: +120 monedas</p>
             </div>
             <div class="ad-progress-track">
@@ -698,22 +689,6 @@
             </div>
             <p id="ad-countdown" class="ad-countdown">Recompensa en 5s...</p>
             <button id="ad-cancel-btn" type="button" class="secondary-btn" data-i18n="ad_cancel">
-              Cancelar sin recompensa
-            </button>
-          </div>
-        </div>
-
-        <div id="overlay-iap" class="overlay iap-overlay hidden" role="dialog" aria-modal="true" aria-label="Confirmar compra">
-          <div class="overlay-card iap-card">
-            <div class="badge-tag iap-tag" data-i18n="iap_tag">🛒 TIENDA OFICIAL · PAGO SIMULADO</div>
-            <h2 id="iap-item-title" class="overlay-title iap-title">Comando Duna</h2>
-            <p id="iap-item-desc" class="iap-desc">Skin humana para todo el escuadrón</p>
-            <div id="iap-item-price" class="iap-price-pill">1,99 €</div>
-            <p class="iap-disclaimer" data-i18n="iap_disclaimer">Modo demo local: no se realiza ningún cobro real.</p>
-            <button id="iap-confirm-btn" type="button" class="primary-btn" data-i18n="iap_confirm">
-              CONFIRMAR COMPRA
-            </button>
-            <button id="iap-cancel-btn" type="button" class="secondary-btn" data-i18n="cancel">
               Cancelar
             </button>
           </div>
@@ -774,7 +749,7 @@
             </div>
 
             <button id="passive-collect-x3-btn" type="button" class="primary-btn passive-x3-btn">
-              📺 VER VÍDEO ×3 (+0 $)
+              ⚡ BONO TÁCTICO ×3 (+0 $)
             </button>
             <button id="passive-collect-btn" type="button" class="secondary-btn">
               💰 RECOGER (+0 $)

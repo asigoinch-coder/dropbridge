@@ -352,20 +352,6 @@ export const MARINE_SKINS: MarineSkinDef[] = [
 
 export const SHOP_AD_COINS_REWARD = 10_000;
 
-export interface ShopCoinPackDef {
-  id: string;
-  name: string;
-  coins: number;
-  priceEur: string;
-  badge?: string;
-}
-
-export const SHOP_COIN_PACKS: ShopCoinPackDef[] = [
-  { id: 'pack_small', name: 'Pack Raro', coins: 100_000, priceEur: '1,99 €' },
-  { id: 'pack_medium', name: 'Cofre Épico', coins: 250_000, priceEur: '3,99 €', badge: 'POPULAR' },
-  { id: 'pack_large', name: 'Bóveda Legendaria', coins: 500_000, priceEur: '6,99 €', badge: 'MEJOR VALOR' }
-];
-
 export interface MetaUpgrades {
   coins: number;
   startSquadLevel: number;
