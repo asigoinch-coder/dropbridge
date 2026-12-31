@@ -659,7 +659,7 @@ export class GameUi {
     for (const info of SUPPORTED_LANGUAGES) {
       const opt = document.createElement('option');
       opt.value = info.code;
-      opt.textContent = `${info.flag} ${info.nativeName}`;
+      opt.textContent = `${info.flag} · ${info.nativeName}`;
       this.langSelect.appendChild(opt);
     }
     this.langSelect.value = getCurrentLang();

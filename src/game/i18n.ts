@@ -30,27 +30,27 @@ export interface LanguageInfo {
 }
 
 export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
-  { code: 'en', nativeName: 'English', flag: '🇺🇸', rtl: false, numberLocale: 'en-US' },
-  { code: 'es', nativeName: 'Español (España)', flag: '🇪🇸', rtl: false, numberLocale: 'es-ES' },
-  { code: 'es-419', nativeName: 'Español (Latinoamérica)', flag: '🇲🇽', rtl: false, numberLocale: 'es-MX' },
-  { code: 'zh', nativeName: '中文 (简体)', flag: '🇨🇳', rtl: false, numberLocale: 'zh-CN' },
-  { code: 'hi', nativeName: 'हिन्दी', flag: '🇮🇳', rtl: false, numberLocale: 'hi-IN' },
-  { code: 'fr', nativeName: 'Français', flag: '🇫🇷', rtl: false, numberLocale: 'fr-FR' },
-  { code: 'ar', nativeName: 'العربية', flag: '🇸🇦', rtl: true, numberLocale: 'ar-SA' },
-  { code: 'bn', nativeName: 'বাংলা', flag: '🇧🇩', rtl: false, numberLocale: 'bn-BD' },
-  { code: 'pt', nativeName: 'Português', flag: '🇧🇷', rtl: false, numberLocale: 'pt-BR' },
-  { code: 'ru', nativeName: 'Русский', flag: '🇷🇺', rtl: false, numberLocale: 'ru-RU' },
-  { code: 'ur', nativeName: 'اردو', flag: '🇵🇰', rtl: true, numberLocale: 'ur-PK' },
-  { code: 'id', nativeName: 'Bahasa Indonesia', flag: '🇮🇩', rtl: false, numberLocale: 'id-ID' },
-  { code: 'de', nativeName: 'Deutsch', flag: '🇩🇪', rtl: false, numberLocale: 'de-DE' },
-  { code: 'ja', nativeName: '日本語', flag: '🇯🇵', rtl: false, numberLocale: 'ja-JP' },
-  { code: 'tr', nativeName: 'Türkçe', flag: '🇹🇷', rtl: false, numberLocale: 'tr-TR' },
-  { code: 'ko', nativeName: '한국어', flag: '🇰🇷', rtl: false, numberLocale: 'ko-KR' },
-  { code: 'vi', nativeName: 'Tiếng Việt', flag: '🇻🇳', rtl: false, numberLocale: 'vi-VN' },
-  { code: 'it', nativeName: 'Italiano', flag: '🇮🇹', rtl: false, numberLocale: 'it-IT' },
-  { code: 'th', nativeName: 'ไทย', flag: '🇹🇭', rtl: false, numberLocale: 'th-TH' },
-  { code: 'pl', nativeName: 'Polski', flag: '🇵🇱', rtl: false, numberLocale: 'pl-PL' },
-  { code: 'fa', nativeName: 'فارسی', flag: '🇮🇷', rtl: true, numberLocale: 'fa-IR' }
+  { code: 'en', nativeName: 'English', flag: 'EN', rtl: false, numberLocale: 'en-US' },
+  { code: 'es', nativeName: 'Español (España)', flag: 'ES', rtl: false, numberLocale: 'es-ES' },
+  { code: 'es-419', nativeName: 'Español (Latinoamérica)', flag: 'LA', rtl: false, numberLocale: 'es-MX' },
+  { code: 'zh', nativeName: '中文 (简体)', flag: 'ZH', rtl: false, numberLocale: 'zh-CN' },
+  { code: 'hi', nativeName: 'हिन्दी', flag: 'HI', rtl: false, numberLocale: 'hi-IN' },
+  { code: 'fr', nativeName: 'Français', flag: 'FR', rtl: false, numberLocale: 'fr-FR' },
+  { code: 'ar', nativeName: 'العربية', flag: 'AR', rtl: true, numberLocale: 'ar-SA' },
+  { code: 'bn', nativeName: 'বাংলা', flag: 'BN', rtl: false, numberLocale: 'bn-BD' },
+  { code: 'pt', nativeName: 'Português', flag: 'PT', rtl: false, numberLocale: 'pt-BR' },
+  { code: 'ru', nativeName: 'Русский', flag: 'RU', rtl: false, numberLocale: 'ru-RU' },
+  { code: 'ur', nativeName: 'اردو', flag: 'UR', rtl: true, numberLocale: 'ur-PK' },
+  { code: 'id', nativeName: 'Bahasa Indonesia', flag: 'ID', rtl: false, numberLocale: 'id-ID' },
+  { code: 'de', nativeName: 'Deutsch', flag: 'DE', rtl: false, numberLocale: 'de-DE' },
+  { code: 'ja', nativeName: '日本語', flag: 'JA', rtl: false, numberLocale: 'ja-JP' },
+  { code: 'tr', nativeName: 'Türkçe', flag: 'TR', rtl: false, numberLocale: 'tr-TR' },
+  { code: 'ko', nativeName: '한국어', flag: 'KO', rtl: false, numberLocale: 'ko-KR' },
+  { code: 'vi', nativeName: 'Tiếng Việt', flag: 'VI', rtl: false, numberLocale: 'vi-VN' },
+  { code: 'it', nativeName: 'Italiano', flag: 'IT', rtl: false, numberLocale: 'it-IT' },
+  { code: 'th', nativeName: 'ไทย', flag: 'TH', rtl: false, numberLocale: 'th-TH' },
+  { code: 'pl', nativeName: 'Polski', flag: 'PL', rtl: false, numberLocale: 'pl-PL' },
+  { code: 'fa', nativeName: 'فارسی', flag: 'FA', rtl: true, numberLocale: 'fa-IR' }
 ];
 
 const LANG_MAP = new Map<LangCode, LanguageInfo>(SUPPORTED_LANGUAGES.map((l) => [l.code, l]));
