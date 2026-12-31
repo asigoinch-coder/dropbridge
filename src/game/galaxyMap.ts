@@ -291,11 +291,240 @@ function buildPlanetSprite(planet: PlanetDef): HTMLCanvasElement {
   return can;
 }
 
+// Pre-rendered 256×256 ray-shaded 3D shattered planet sprite matching intact planet realism
+function buildDestroyedNexoSprite(): HTMLCanvasElement {
+  const size = 256;
+  const half = size * 0.5;
+  const rad = size * 0.30; // Leaves generous room for outward-blown chunks without clipping
+  const can = document.createElement('canvas');
+  can.width = size;
+  can.height = size;
+  const ctx = can.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  const seed = 4 * 1013 + 29;
+  const lx = -0.58;
+  const ly = -0.44;
+  const lz = 0.68;
+  const lLen = Math.hypot(lx, ly, lz);
+  const sLx = lx / lLen;
+  const sLy = ly / lLen;
+  const sLz = lz / lLen;
+  const hx = sLx;
+  const hy = sLy;
+  const hz = sLz + 1;
+  const hLen = Math.hypot(hx, hy, hz);
+  const sHx = hx / hLen;
+  const sHy = hy / hLen;
+  const sHz = hz / hLen;
+
+  // Five crustal chunks arranged like a cracked-open 3D sphere, each blown radially outward
+  const chunks = [
+    { cx: -0.52, cy: -0.46, cz: 0.72, ox: -0.18, oy: -0.16, rot: -0.09 },
+    { cx: 0.56, cy: -0.34, cz: 0.75, ox: 0.24, oy: -0.12, rot: 0.08 },
+    { cx: -0.58, cy: 0.42, cz: 0.69, ox: -0.22, oy: 0.14, rot: 0.07 },
+    { cx: 0.46, cy: 0.52, cz: 0.72, ox: 0.17, oy: 0.20, rot: -0.10 },
+    { cx: 0.02, cy: -0.78, cz: 0.62, ox: 0.03, oy: -0.28, rot: 0.04 }
+  ];
+
+  const writePixel = (px: number, py: number, r: number, g: number, b: number, a: number) => {
+    const o = (py * size + px) * 4;
+    const srcA = Math.max(0, Math.min(1, a));
+    const dstA = data[o + 3] / 255;
+    const outA = srcA + dstA * (1 - srcA);
+    if (outA <= 0) return;
+    data[o] = Math.min(255, (r * srcA + data[o] * dstA * (1 - srcA)) / outA);
+    data[o + 1] = Math.min(255, (g * srcA + data[o + 1] * dstA * (1 - srcA)) / outA);
+    data[o + 2] = Math.min(255, (b * srcA + data[o + 2] * dstA * (1 - srcA)) / outA);
+    data[o + 3] = Math.round(outA * 255);
+  };
+
+  // Pass 1: Glowing molten exposed planetary core at center
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      const gx = (px + 0.5 - half) / rad;
+      const gy = (py + 0.5 - half) / rad;
+      const dist = Math.hypot(gx, gy);
+      if (dist > 1.55) continue;
+
+      const coreN = fbm3(gx * 2.8, gy * 2.8, 0.4, seed + 701, 3);
+      const t = Math.max(0, 1 - dist / 1.48);
+      const glow = Math.pow(t, 2.2) * (0.78 + coreN * 0.42);
+      const whiteHot = Math.pow(Math.max(0, 1 - dist / 0.44), 2.8);
+
+      let col = mixRgb([76, 18, 92], [234, 88, 12], Math.min(1, glow * 1.45));
+      col = mixRgb(col, [255, 224, 128], Math.min(1, Math.pow(t, 3.0) * 1.25));
+      col = mixRgb(col, [255, 250, 236], whiteHot);
+
+      const alpha = Math.min(0.95, glow * 0.92 + whiteHot * 0.65);
+      if (alpha > 0.01) writePixel(px, py, col[0], col[1], col[2], alpha);
+    }
+  }
+
+  // Pass 2: Shaded 3D curved crustal chunks pulled apart from the exploding center
+  for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+    const ch = chunks[cIdx];
+    const cosR = Math.cos(-ch.rot);
+    const sinR = Math.sin(-ch.rot);
+
+    for (let py = 0; py < size; py++) {
+      for (let px = 0; px < size; px++) {
+        const wx = (px + 0.5 - half) / rad;
+        const wy = (py + 0.5 - half) / rad;
+
+        // Undo chunk displacement + slight spin to sample pre-explosion sphere
+        const tx = wx - ch.ox;
+        const ty = wy - ch.oy;
+        const dx = tx * cosR - ty * sinR;
+        const dy = tx * sinR + ty * cosR;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 1.03) continue;
+
+        const dz = Math.sqrt(Math.max(0, 1 - d2));
+        const ux = dx * 0.94 - dz * 0.34;
+        const uy = -dy;
+        const uz = dx * 0.34 + dz * 0.94;
+
+        // Jagged fBm-warped Voronoi fracture boundary on the unit sphere
+        const warp = (fbm3(ux * 3.8, uy * 3.8, uz * 3.8, seed + 419, 3) - 0.5) * 0.24;
+        const warp2 = (fbm3(ux * 8.2, uy * 8.2, uz * 8.2, seed + 613, 2) - 0.5) * 0.08;
+        const pLen = Math.hypot(dx, dy, dz);
+        const sx = dx / pLen;
+        const sy = dy / pLen;
+        const sz = dz / pLen;
+
+        // Dot product to own chunk seed vs nearest neighbor chunk seed
+        const dOwn = sx * ch.cx + sy * ch.cy + sz * ch.cz;
+        let maxOther = -2;
+        for (let k = 0; k < chunks.length; k++) {
+          if (k === cIdx) continue;
+          const o = chunks[k];
+          const dot = sx * o.cx + sy * o.cy + sz * o.cz;
+          if (dot > maxOther) maxOther = dot;
+        }
+
+        // Carve an irregular central blast hole around (0, 0) + plate gaps
+        const gapFromNeighbor = dOwn - maxOther + warp + warp2;
+        const blastHole = Math.hypot(sx, sy) - 0.34 + warp * 0.65;
+        const margin = Math.min(gapFromNeighbor - 0.075, blastHole);
+        if (margin <= -0.02) continue;
+
+        const outerEdge = d2 <= 0.96 ? 1 : Math.max(0, 1 - (Math.sqrt(d2) - 0.96) / 0.055);
+        const innerEdge = Math.max(0, Math.min(1, (margin + 0.02) / 0.032));
+        const edgeAlpha = outerEdge * innerEdge;
+        if (edgeAlpha <= 0.01) continue;
+
+        const elev = fbm3(ux * 2.3, uy * 2.3, uz * 2.3, seed, 4);
+        const detail = fbm3(ux * 6.5, uy * 6.5, uz * 6.5, seed + 503, 3);
+        const ridge = 1 - Math.abs(fbm3(ux * 4.0, uy * 4.0, uz * 4.0, seed + 809, 3) * 2 - 1);
+
+        // Nexo Zero gunmetal plating + muted dying violet/cyan circuit lines
+        const gx = Math.abs((((ux * 22) % 1) + 1) % 1 - 0.5);
+        const gz = Math.abs((((uz * 22) % 1) + 1) % 1 - 0.5);
+        const grid = gx < 0.038 || gz < 0.038;
+        const hub = gx < 0.09 && gz < 0.09 && detail > 0.56;
+        const aliveFactor = Math.max(0, Math.min(1, (margin - 0.08) * 3.0));
+
+        let rgb = mixRgb([12, 16, 30], [54, 66, 102], elev * 0.72 + ridge * 0.28);
+        let emRgb: [number, number, number] = [0, 0, 0];
+        if ((elev > 0.48 && detail > 0.48 && grid) || hub) {
+          rgb = mixRgb(rgb, [104, 150, 210], aliveFactor * 0.65);
+          emRgb = detail > 0.6 || hub
+            ? [168 * aliveFactor * 0.65, 85 * aliveFactor * 0.65, 247 * aliveFactor * 0.65]
+            : [48 * aliveFactor * 0.55, 180 * aliveFactor * 0.55, 235 * aliveFactor * 0.55];
+        }
+
+        // Scorched charcoal near fracture + glowing molten amber/white torn seam
+        const scorch = Math.max(0, Math.min(1, 1 - margin / 0.24));
+        rgb = mixRgb(rgb, [24, 14, 18], scorch * 0.72);
+
+        const crackGlow = Math.pow(Math.max(0, 1 - margin / 0.13), 2.1);
+        const whiteSeam = Math.pow(Math.max(0, 1 - margin / 0.032), 2.0);
+        const seamEm = mixRgb(
+          mixRgb([180, 42, 10], [251, 146, 60], crackGlow),
+          [255, 244, 188],
+          whiteSeam
+        );
+
+        // Directional sunlit 3D shading + specular metallic gleam
+        const bEps = fbm3((ux + 0.03) * 2.3, uy * 2.3, uz * 2.3, seed, 2) - elev;
+        const nLen = Math.hypot(dx + bEps * 0.7, dy, dz);
+        const snx = (dx + bEps * 0.7) / nLen;
+        const sny = dy / nLen;
+        const snz = dz / nLen;
+
+        const ndl = snx * sLx + sny * sLy + snz * sLz;
+        const diff = Math.max(0, ndl);
+        const lit = 0.16 + diff * 0.92;
+        const spec = diff > 0 ? Math.pow(Math.max(0, snx * sHx + sny * sHy + snz * sHz), 18) * 0.28 : 0;
+
+        // Warm core bounce light on inner broken faces pointing back toward (0,0)
+        const cLen = Math.max(0.01, Math.hypot(wx, wy));
+        const toCore = Math.max(0, -(snx * wx + sny * wy) / cLen);
+        const bounce = toCore * Math.max(0, 1 - cLen / 1.15) * 0.52;
+
+        // Subtle violet/orange atmospheric rim along outer silhouette
+        const fresnel = Math.pow(1 - Math.max(0, dz), 3.0);
+        const rimR = fresnel * (crackGlow > 0.15 ? 249 : 168) * 0.55;
+        const rimG = fresnel * (crackGlow > 0.15 ? 115 : 85) * 0.45;
+        const rimB = fresnel * (crackGlow > 0.15 ? 22 : 247) * 0.55;
+
+        const r = rgb[0] * lit + emRgb[0] + seamEm[0] * crackGlow * 1.18 + bounce * 251 + spec * 255 + rimR;
+        const g = rgb[1] * lit + emRgb[1] + seamEm[1] * crackGlow * 1.12 + bounce * 130 + spec * 255 + rimG;
+        const b = rgb[2] * lit + emRgb[2] + seamEm[2] * crackGlow * 0.95 + bounce * 42 + spec * 255 + rimB;
+
+        writePixel(px, py, r, g, b, edgeAlpha);
+      }
+    }
+  }
+
+  // Pass 3: 18 tiny 3D-shaded rocklets & molten slag flecks scattered naturally outward
+  let rs = 9187;
+  const rand = () => {
+    rs = (Math.imul(1664525, rs) + 1013904223) >>> 0;
+    return rs / 4294967296;
+  };
+  for (let i = 0; i < 18; i++) {
+    const ang = rand() * Math.PI * 2;
+    const dist = rad * (0.35 + rand() * 1.05);
+    const rx = half + Math.cos(ang) * dist;
+    const ry = half + Math.sin(ang) * dist;
+    const rr = 1.6 + rand() * 3.8;
+    const isHot = i % 3 === 0;
+    const minX = Math.max(0, Math.floor(rx - rr - 1));
+    const maxX = Math.min(size - 1, Math.ceil(rx + rr + 1));
+    const minY = Math.max(0, Math.floor(ry - rr - 1));
+    const maxY = Math.min(size - 1, Math.ceil(ry + rr + 1));
+    for (let py = minY; py <= maxY; py++) {
+      for (let px = minX; px <= maxX; px++) {
+        const dx = (px + 0.5 - rx) / rr;
+        const dy = (py + 0.5 - ry) / rr;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 1) continue;
+        const dz = Math.sqrt(Math.max(0, 1 - d2));
+        const ndl = Math.max(0, dx * sLx + dy * sLy + dz * sLz);
+        const a = Math.max(0, Math.min(1, (1 - Math.sqrt(d2)) * 3.2));
+        if (isHot) {
+          writePixel(px, py, 255, 168 + ndl * 72, 64 + ndl * 80, a);
+        } else {
+          const lit = 0.22 + ndl * 0.88;
+          writePixel(px, py, 56 * lit + 28 * (1 - ndl), 62 * lit + 14 * (1 - ndl), 92 * lit + 18 * (1 - ndl), a);
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return can;
+}
+
 export class GalaxyMapView {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly stars: StarSpec[] = [];
   private readonly planetSprites = new Map<PlanetId, HTMLCanvasElement>();
+  private destroyedNexoSprite: HTMLCanvasElement | null = null;
   private bgCache: HTMLCanvasElement | null = null;
   private bgCacheW = 0;
   private bgCacheH = 0;
@@ -528,84 +757,92 @@ export class GalaxyMapView {
     ctx.restore();
   }
 
-  private drawDestroyedNexo(x: number, y: number, r: number): void {
-    const ctx = this.ctx;
-    const pulse = 0.72 + 0.28 * Math.sin(this.clock * 2.2);
+  private getDestroyedNexoSprite(): HTMLCanvasElement {
+    if (!this.destroyedNexoSprite) {
+      this.destroyedNexoSprite = buildDestroyedNexoSprite();
+    }
+    return this.destroyedNexoSprite;
+  }
 
+  private drawDestroyedNexoRingHalf(x: number, y: number, r: number, front: boolean): void {
+    const ctx = this.ctx;
     ctx.save();
     ctx.translate(x, y);
+    ctx.rotate(-0.34);
+    ctx.lineCap = 'round';
+    const segs: Array<[number, number]> = front
+      ? [
+          [0.14, 1.05],
+          [1.62, 2.86]
+        ]
+      : [
+          [Math.PI + 0.18, Math.PI + 1.28],
+          [Math.PI + 1.88, Math.PI * 2 - 0.22]
+        ];
+    for (const [s, e] of segs) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.56, r * 0.42, 0, s, e);
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.48)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
 
-    // Dying amber-violet debris haze
-    const haze = ctx.createRadialGradient(0, 0, r * 0.12, 0, 0, r * 1.85);
-    haze.addColorStop(0, `rgba(249, 115, 22, ${(0.38 * pulse).toFixed(2)})`);
-    haze.addColorStop(0.45, `rgba(126, 34, 206, ${(0.28 * pulse).toFixed(2)})`);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.38, r * 0.36, 0, s + 0.06, e - 0.05);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawDestroyedNexo(x: number, y: number, r: number): void {
+    const ctx = this.ctx;
+    const pulse = 0.78 + 0.22 * Math.sin(this.clock * 2.1);
+
+    ctx.save();
+    // Soft dying amber-violet nebula haze
+    const haze = ctx.createRadialGradient(x, y, r * 0.1, x, y, r * 1.9);
+    haze.addColorStop(0, `rgba(249, 115, 22, ${(0.34 * pulse).toFixed(2)})`);
+    haze.addColorStop(0.45, `rgba(126, 34, 206, ${(0.22 * pulse).toFixed(2)})`);
     haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = haze;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.85, 0, Math.PI * 2);
+    ctx.arc(x, y, r * 1.9, 0, Math.PI * 2);
     ctx.fill();
 
-    // Two fractured broken ring arcs
+    // Back half of shattered orbital ring
+    this.drawDestroyedNexoRingHalf(x, y, r, false);
+
+    // Pre-rendered 256×256 ray-shaded 3D shattered planet core & crustal chunks
+    const spr = this.getDestroyedNexoSprite();
+    const drawSize = r * 3.1;
     ctx.save();
-    ctx.rotate(-0.34);
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.45)';
-    ctx.lineWidth = 2.6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.56, r * 0.42, 0, 0.25, 1.85);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.56, r * 0.42, 0, 3.45, 5.25);
-    ctx.stroke();
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(this.clock * 0.18) * 0.03);
+    ctx.drawImage(spr, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
     ctx.restore();
 
-    // Eight drifting jagged planetary shards with glowing magma/violet seams
-    const shards = [
-      { ang: -2.4, dist: 0.48, s: 0.34, rot: 0.4, c: '#4c1d95', e: '#f97316' },
-      { ang: -1.1, dist: 0.54, s: 0.38, rot: -0.6, c: '#312e81', e: '#fb923c' },
-      { ang: -0.15, dist: 0.58, s: 0.32, rot: 0.8, c: '#3b0764', e: '#e879f9' },
-      { ang: 0.82, dist: 0.46, s: 0.36, rot: -0.25, c: '#2e1065', e: '#f97316' },
-      { ang: 1.85, dist: 0.56, s: 0.30, rot: 0.55, c: '#4338ca', e: '#fbbf24' },
-      { ang: 2.75, dist: 0.44, s: 0.33, rot: -0.9, c: '#1e1b4b', e: '#c084fc' },
-      { ang: -0.65, dist: 0.92, s: 0.18, rot: 1.1, c: '#581c87', e: '#fb923c' },
-      { ang: 2.22, dist: 0.96, s: 0.20, rot: -1.2, c: '#312e81', e: '#facc15' }
-    ];
-    for (let i = 0; i < shards.length; i++) {
-      const sh = shards[i];
-      const drift = Math.sin(this.clock * 0.7 + i * 1.4) * 2.4;
-      const sx = Math.cos(sh.ang) * (r * sh.dist + drift);
-      const sy = Math.sin(sh.ang) * (r * sh.dist + drift * 0.7);
-      const sz = r * sh.s;
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.rotate(sh.rot + Math.sin(this.clock * 0.35 + i) * 0.08);
-      ctx.beginPath();
-      ctx.moveTo(-sz * 0.9, -sz * 0.3);
-      ctx.lineTo(-sz * 0.1, -sz * 0.85);
-      ctx.lineTo(sz * 0.95, -sz * 0.2);
-      ctx.lineTo(sz * 0.5, sz * 0.75);
-      ctx.lineTo(-sz * 0.55, sz * 0.6);
-      ctx.closePath();
-      ctx.fillStyle = sh.c;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = sh.e;
-      ctx.stroke();
-      ctx.restore();
-    }
+    // Front half of shattered orbital ring
+    this.drawDestroyedNexoRingHalf(x, y, r, true);
 
-    // Drifting glowing embers
-    for (let i = 0; i < 6; i++) {
-      const ea = this.clock * (0.28 + i * 0.06) + i * 1.05;
-      const er = r * (0.28 + ((i * 19) % 70) / 100);
-      const ex = Math.cos(ea) * er;
-      const ey = Math.sin(ea) * er * 0.78;
-      ctx.fillStyle = i % 2 === 0 ? '#fb923c' : '#e879f9';
+    // Subtle drifting pinpoint embers radiating from the exposed core
+    for (let i = 0; i < 9; i++) {
+      const ang = i * 0.7 + Math.sin(this.clock * 0.35 + i) * 0.18;
+      const cycle = (this.clock * (0.22 + (i % 3) * 0.08) + i * 0.17) % 1;
+      const er = r * (0.18 + cycle * 1.25);
+      const ex = x + Math.cos(ang) * er;
+      const ey = y + Math.sin(ang) * er * 0.88;
+      const alpha = (1 - cycle) * 0.85;
+      ctx.fillStyle =
+        i % 3 === 0
+          ? `rgba(254, 240, 138, ${alpha.toFixed(2)})`
+          : i % 3 === 1
+            ? `rgba(251, 146, 60, ${alpha.toFixed(2)})`
+            : `rgba(232, 121, 249, ${alpha.toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(ex, ey, 1.8 + (i % 2), 0, Math.PI * 2);
+      ctx.arc(ex, ey, 1.1 + (1 - cycle) * 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
-
     ctx.restore();
   }
 
@@ -907,10 +1144,11 @@ export class GalaxyMapView {
       if (isSelected) {
         ctx.save();
         ctx.translate(n.x, n.y);
-        ctx.rotate(this.clock * 0.48);
-        const rr = (n.r + 11) * pulse;
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 2.2;
+        ctx.rotate(this.clock * (destroyed ? 0.16 : 0.48));
+        const rr = (n.r + (destroyed ? 15 : 11)) * pulse;
+        ctx.strokeStyle = destroyed ? 'rgba(251, 146, 60, 0.72)' : '#facc15';
+        ctx.lineWidth = destroyed ? 1.4 : 2.2;
+        if (destroyed) ctx.setLineDash([6, 8]);
         for (let q = 0; q < 4; q++) {
           const base = q * (Math.PI / 2);
           ctx.beginPath();
