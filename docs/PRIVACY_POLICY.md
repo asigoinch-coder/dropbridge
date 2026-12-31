@@ -19,7 +19,7 @@
 - **Almacenamiento local únicamente (`localStorage`):** el juego guarda en tu propio dispositivo el progreso de campaña, monedas y mejoras virtuales, skins desbloqueadas, idioma seleccionado, audio y preferencia de vibración.
 
 ### 3. Narración por voz
-La narración opcional utiliza el motor de **síntesis de voz nativo integrado en tu dispositivo** (Web Speech API) sin enviar texto ni audio a servidores de Dropbridge.
+La narración opcional utiliza el motor de **síntesis de voz nativo integrado en tu dispositivo** (Android TextToSpeech / Web Speech API) sin enviar texto ni audio a servidores de Dropbridge.
 
 ### 4. Privacidad de menores
 El juego no recopila información personal de ningún usuario, incluidos menores de 13 años.
@@ -45,7 +45,7 @@ Para cualquier consulta de privacidad (RGPD/CCPA): `juegosasigam30@gmail.com`.
 - **Local storage only (`localStorage`):** campaign progress, virtual coins and upgrades, unlocked skins, language, audio mute, and vibration preference are stored strictly on your device.
 
 ### 3. Voice Narration
-Optional narration uses your **device's built-in speech synthesis engine** (Web Speech API) without transmitting data to Dropbridge servers.
+Optional narration uses your **device's built-in speech synthesis engine** (Android TextToSpeech / Web Speech API) without transmitting data to Dropbridge servers.
 
 ### 4. Children's Privacy
 The game does not collect personal information from anyone, including children under 13.

@@ -193,6 +193,7 @@ const ES_UI: Record<string, string> = {
 
   // Weapons
   wpn_rifle: 'RIFLE DE PULSO',
+  wpn_twin: 'RIFLE GEMELO',
   wpn_dual: 'DOBLE PULSO',
   wpn_shotgun: 'ESCOPETA IÓNICA',
   wpn_moto: 'MOTO INTERCEPTORA',
@@ -256,9 +257,6 @@ const ES_UI: Record<string, string> = {
   skin_golden_name: 'Comandante Dorado',
   skin_golden_tag: 'Capa imperial carmesí y oro real',
   skin_golden_bonus: '+50% Daño en TODOS los mapas',
-  iap_tag: '🛒 TIENDA OFICIAL · PAGO SIMULADO',
-  iap_disclaimer: 'Modo demo local: no se realiza ningún cobro real.',
-  iap_confirm: 'CONFIRMAR COMPRA',
 
   // Victory / Game Over / Ad / Passive Vault
   victory_title: 'VICTORIA',

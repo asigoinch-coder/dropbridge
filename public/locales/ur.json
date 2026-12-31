@@ -151,9 +151,6 @@
     "skin_golden_name": "سنہری کمانڈر",
     "skin_golden_tag": "شاہی قرمزی چوغہ اور خالص سونا",
     "skin_golden_bonus": "تمام نقشوں پر +50% نقصان",
-    "iap_tag": "🛒 آفیشل دکان · نقلی ادائیگی",
-    "iap_disclaimer": "مقامی ڈیمو موڈ: کوئی حقیقی رقم نہیں کاٹی جائے گی۔",
-    "iap_confirm": "خریداری کی تصدیق",
     "victory_title": "فتح",
     "victory_stats": "ہر اول: {squad} · پوائنٹس: {score}",
     "victory_next_btn": "اگلا شہر",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge مکمل آف لائن ہے: پیش رفت، زبان، آواز اور وائبریشن صرف آپ کے ڈیوائس (localStorage) میں محفوظ رہتی ہے۔ کوئی اشتہار، حقیقی خریداری، ٹریکنگ SDK یا بیرونی سرور نہیں۔",
     "legal_licenses_body": "3D انجن: Three.js (MIT)۔ 3D ماڈلز: Quaternius (CC0 1.0)۔ آوازیں: Mixkit (مفت لائسنس)۔ مقامی فونٹس: Chakra Petch اور Inter (SIL OFL 1.1)۔ آواز: ڈیوائس کی مقامی اسپیچ سنتھیسز۔",
     "supply_btn_compact": "+{amount} $ · سپلائی",
-    "supply_btn_full": "+{amount} $ · سپلائی طلب کریں"
+    "supply_btn_full": "+{amount} $ · سپلائی طلب کریں",
+    "wpn_twin": "جڑواں رائفل"
   },
   "voice": {
     "intro_p1": "نسلوں تک، والکار فور امن، زندگی اور امید کی دنیا تھی۔",

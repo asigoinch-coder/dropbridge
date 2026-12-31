@@ -151,9 +151,6 @@
     "skin_golden_name": "ゴールデン・コマンダー",
     "skin_golden_tag": "紅蓮の帝国マント＆王家の黄金",
     "skin_golden_bonus": "全マップで攻撃力 +50%",
-    "iap_tag": "🛒 公式ショップ · シミュレーション決済",
-    "iap_disclaimer": "ローカルデモモード：実際の請求は発生しません。",
-    "iap_confirm": "購入を確定",
     "victory_title": "勝利",
     "victory_stats": "前衛：{squad} · スコア：{score}",
     "victory_next_btn": "次の都市へ",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridgeは100%オフラインです。進行状況・言語・音・振動は端末内（localStorage）のみに保存されます。広告・課金・追跡SDK・外部サーバー送信はありません。",
     "legal_licenses_body": "3Dエンジン: Three.js (MIT)。3Dモデル: Quaternius (CC0 1.0)。効果音: Mixkit (フリーライセンス)。ローカルフォント: Chakra Petch / Inter (SIL OFL 1.1)。音声: 端末内蔵の音声合成。",
     "supply_btn_compact": "+{amount} $ · 補給",
-    "supply_btn_full": "+{amount} $ · 補給要請"
+    "supply_btn_full": "+{amount} $ · 補給要請",
+    "wpn_twin": "ツインライフル"
   },
   "voice": {
     "intro_p1": "幾世代にもわたり、ヴァルカー・フォーは平和と生命、そして希望に満ちた星だった。",

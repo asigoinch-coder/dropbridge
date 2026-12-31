@@ -151,9 +151,6 @@
     "skin_golden_name": "Komandan Emas",
     "skin_golden_tag": "Jubah kekaisaran merah dan emas murni",
     "skin_golden_bonus": "+50% Damage di SEMUA peta",
-    "iap_tag": "🛒 TOKO RESMI · PEMBAYARAN SIMULASI",
-    "iap_disclaimer": "Mode demo lokal: tidak ada biaya nyata yang ditagihkan.",
-    "iap_confirm": "KONFIRMASI PEMBELIAN",
     "victory_title": "MENANG",
     "victory_stats": "Garda Depan: {squad} · Skor: {score}",
     "victory_next_btn": "KOTA BERIKUTNYA",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge 100% offline: progres, bahasa, suara, dan getaran hanya disimpan di perangkat Anda (localStorage). Tanpa iklan, pembelian uang asli, SDK pelacak, maupun server eksternal.",
     "legal_licenses_body": "Mesin 3D: Three.js (MIT). Model 3D: Quaternius (CC0 1.0). SFX: Mixkit (lisensi gratis). Font lokal: Chakra Petch & Inter (SIL OFL 1.1). Narasi: sintesis suara bawaan perangkat.",
     "supply_btn_compact": "+{amount} $ · Suplai",
-    "supply_btn_full": "+{amount} $ · Minta suplai"
+    "supply_btn_full": "+{amount} $ · Minta suplai",
+    "wpn_twin": "SENAPAN KEMBAR"
   },
   "voice": {
     "intro_p1": "Selama bergenerasi, Valkar-IV adalah dunia yang damai, penuh kehidupan dan harapan.",

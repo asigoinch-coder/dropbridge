@@ -151,9 +151,6 @@
     "skin_golden_name": "Altın Komutan",
     "skin_golden_tag": "Kızıl imparatorluk pelerini ve kraliyet altını",
     "skin_golden_bonus": "TÜM haritalarda +%50 Hasar",
-    "iap_tag": "🛒 RESMİ MAĞAZA · SİMÜLE ÖDEME",
-    "iap_disclaimer": "Yerel demo modu: gerçek bir ücret tahsil edilmez.",
-    "iap_confirm": "SATIN ALMAYI ONAYLA",
     "victory_title": "ZAFER",
     "victory_stats": "Öncü Tim: {squad} · Puan: {score}",
     "victory_next_btn": "SONRAKİ ŞEHİR",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge %100 çevrimdışıdır: ilerleme, dil, ses ve titreşim yalnızca cihazınızda (localStorage) saklanır. Reklam, gerçek satın alma, izleme SDK’sı veya harici sunucu yoktur.",
     "legal_licenses_body": "3D Motor: Three.js (MIT). 3D Modeller: Quaternius (CC0 1.0). Sesler: Mixkit (ücretsiz lisans). Yerel fontlar: Chakra Petch ve Inter (SIL OFL 1.1). Seslendirme: cihazın yerel konuşma sentezi.",
     "supply_btn_compact": "+{amount} $ · İkmal",
-    "supply_btn_full": "+{amount} $ · İkmal iste"
+    "supply_btn_full": "+{amount} $ · İkmal iste",
+    "wpn_twin": "İKİZ TÜFEK"
   },
   "voice": {
     "intro_p1": "Nesiller boyunca Valkar-IV barış, yaşam ve umut dolu bir dünyaydı.",

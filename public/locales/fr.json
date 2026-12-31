@@ -151,9 +151,6 @@
     "skin_golden_name": "Commandant Doré",
     "skin_golden_tag": "Cape impériale pourpre et or royal",
     "skin_golden_bonus": "+50% Dégâts sur TOUTES les cartes",
-    "iap_tag": "🛒 BOUTIQUE OFFICIELLE · PAIEMENT SIMULÉ",
-    "iap_disclaimer": "Mode démo local : aucun paiement réel n'est effectué.",
-    "iap_confirm": "CONFIRMER L'ACHAT",
     "victory_title": "VICTOIRE",
     "victory_stats": "Avant-garde : {squad} · Score : {score}",
     "victory_next_btn": "VILLE SUIVANTE",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge est 100 % hors ligne : progression, langue, son et vibration sont enregistrés uniquement en local (localStorage). Aucune pub, aucun achat réel, aucun SDK de suivi ni serveur externe.",
     "legal_licenses_body": "Moteur 3D : Three.js (MIT). Modèles 3D : Quaternius (CC0 1.0). Sons : Mixkit (licence libre). Polices locales : Chakra Petch et Inter (SIL OFL 1.1). Narration : synthèse vocale native de l’appareil.",
     "supply_btn_compact": "+{amount} $ · Largage",
-    "supply_btn_full": "+{amount} $ · Demander largage"
+    "supply_btn_full": "+{amount} $ · Demander largage",
+    "wpn_twin": "FUSIL JUMEAU"
   },
   "voice": {
     "intro_p1": "Pendant des générations, Valkar-IV fut un monde de paix, de vie et d'espoir.",

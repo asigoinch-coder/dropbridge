@@ -151,9 +151,6 @@
     "skin_golden_name": "القائد الذهبي",
     "skin_golden_tag": "عباءة إمبراطورية قرمزية وذهب ملكي",
     "skin_golden_bonus": "+50% ضرر في جميع الخرائط",
-    "iap_tag": "🛒 المتجر الرسمي · دفع تجريبي",
-    "iap_disclaimer": "وضع تجريبي محلي: لن يتم خصم أي مبلغ حقيقي.",
-    "iap_confirm": "تأكيد الشراء",
     "victory_title": "نصر",
     "victory_stats": "الطليعة: {squad} · النقاط: {score}",
     "victory_next_btn": "المدينة التالية",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge يعمل دون إنترنت 100%: تُحفظ البيانات محليًا على جهازك فقط (localStorage). بدون إعلانات أو مشتريات حقيقية أو أدوات تتبع أو خوادم خارجية.",
     "legal_licenses_body": "محرك 3D: Three.js (MIT). نماذج 3D: Quaternius (CC0 1.0). مؤثرات: Mixkit (ترخيص مجاني). خطوط محلية: Chakra Petch وInter (SIL OFL 1.1). السرد: النطق الأصلي للجهاز.",
     "supply_btn_compact": "+{amount} $ · إمداد",
-    "supply_btn_full": "+{amount} $ · طلب إمداد"
+    "supply_btn_full": "+{amount} $ · طلب إمداد",
+    "wpn_twin": "بندقية مزدوجة"
   },
   "voice": {
     "intro_p1": "لأجيالٍ طويلة، كان كوكب فالكار أربعة عالماً للسلام والحياة والأمل.",

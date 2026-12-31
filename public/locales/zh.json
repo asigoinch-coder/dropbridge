@@ -151,9 +151,6 @@
     "skin_golden_name": "黄金指挥官",
     "skin_golden_tag": "猩红帝国披风与皇家纯金",
     "skin_golden_bonus": "全地图 +50% 伤害",
-    "iap_tag": "🛒 官方商店 · 模拟支付",
-    "iap_disclaimer": "本地演示模式：不会产生真实扣费。",
-    "iap_confirm": "确认购买",
     "victory_title": "胜利",
     "victory_stats": "先锋：{squad} · 得分：{score}",
     "victory_next_btn": "下一座城市",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge 100% 离线运行：进度、语言、音效和震动仅保存在您的设备本地（localStorage）。无广告、无真实付费、无追踪 SDK，不向外部服务器发送数据。",
     "legal_licenses_body": "3D 引擎：Three.js（MIT）。3D 模型：Quaternius（CC0 1.0）。音效：Mixkit（免费许可）。本地字体：Chakra Petch 与 Inter（SIL OFL 1.1）。旁白：设备原生语音合成。",
     "supply_btn_compact": "+{amount} $ · 补给",
-    "supply_btn_full": "+{amount} $ · 申请补给"
+    "supply_btn_full": "+{amount} $ · 申请补给",
+    "wpn_twin": "双联步枪"
   },
   "voice": {
     "intro_p1": "世世代代以来，瓦尔卡四号星曾是一片和平、充满生机与希望的家园。",

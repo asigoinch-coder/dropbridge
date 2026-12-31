@@ -151,9 +151,6 @@
     "skin_golden_name": "Comandante Dourado",
     "skin_golden_tag": "Capa imperial carmesim e ouro real",
     "skin_golden_bonus": "+50% Dano em TODOS os mapas",
-    "iap_tag": "🛒 LOJA OFICIAL · PAGAMENTO SIMULADO",
-    "iap_disclaimer": "Modo demo local: nenhuma cobrança real é feita.",
-    "iap_confirm": "CONFIRMAR COMPRA",
     "victory_title": "VITÓRIA",
     "victory_stats": "Vanguarda: {squad} · Pontos: {score}",
     "victory_next_btn": "PRÓXIMA CIDADE",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge é 100% offline: progresso, idioma, som e vibração ficam apenas no seu dispositivo (localStorage). Sem anúncios, sem compras reais, sem SDKs de rastreamento e sem servidores externos.",
     "legal_licenses_body": "Motor 3D: Three.js (MIT). Modelos 3D: Quaternius (CC0 1.0). Sons: Mixkit (licença gratuita). Fontes locais: Chakra Petch e Inter (SIL OFL 1.1). Narração: síntese de voz nativa do dispositivo.",
     "supply_btn_compact": "+{amount} $ · Suprimento",
-    "supply_btn_full": "+{amount} $ · Pedir suprimento"
+    "supply_btn_full": "+{amount} $ · Pedir suprimento",
+    "wpn_twin": "RIFLE GÊMEO"
   },
   "voice": {
     "intro_p1": "Por gerações, Valkar-IV foi um mundo de paz, vida e esperança.",

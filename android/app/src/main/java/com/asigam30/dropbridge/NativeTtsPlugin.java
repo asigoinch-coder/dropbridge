@@ -180,6 +180,9 @@ public class NativeTtsPlugin extends Plugin implements TextToSpeech.OnInitListen
             call.resolve(ret);
             return;
         }
+        if (text.length() > 1000) {
+            text = text.substring(0, 1000);
+        }
 
         ensureInit();
         JSObject ret = new JSObject();

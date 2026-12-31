@@ -151,9 +151,6 @@
     "skin_golden_name": "황금 사령관",
     "skin_golden_tag": "진홍빛 제국 망토와 왕실 순금",
     "skin_golden_bonus": "모든 맵에서 공격력 +50%",
-    "iap_tag": "🛒 공식 상점 · 모의 결제",
-    "iap_disclaimer": "로컬 데모 모드: 실제 결제가 이루어지지 않습니다.",
-    "iap_confirm": "구매 확정",
     "victory_title": "승리",
     "victory_stats": "선봉대: {squad} · 점수: {score}",
     "victory_next_btn": "다음 도시",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge는 100% 오프라인입니다: 진행 상황, 언어, 사운드, 진동은 기기 내(localStorage)에만 저장됩니다. 광고, 유료 결제, 추적 SDK 및 외부 서버 전송이 없습니다.",
     "legal_licenses_body": "3D 엔진: Three.js (MIT). 3D 모델: Quaternius (CC0 1.0). 효과음: Mixkit (무료 라이선스). 로컬 글꼴: Chakra Petch 및 Inter (SIL OFL 1.1). 내레이션: 기기 내장 음성 합성.",
     "supply_btn_compact": "+{amount} $ · 보급",
-    "supply_btn_full": "+{amount} $ · 보급 요청"
+    "supply_btn_full": "+{amount} $ · 보급 요청",
+    "wpn_twin": "트윈 라이플"
   },
   "voice": {
     "intro_p1": "수 세대에 걸쳐, 발카르 포는 평화와 생명, 그리고 희망의 세계였습니다.",

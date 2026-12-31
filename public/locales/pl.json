@@ -151,9 +151,6 @@
     "skin_golden_name": "Złoty Dowódca",
     "skin_golden_tag": "Karmazynowa peleryna imperium i królewskie złoto",
     "skin_golden_bonus": "+50% Obrażeń na WSZYSTKICH mapach",
-    "iap_tag": "🛒 OFICJALNY SKLEP · SYMULOWANA PŁATNOŚĆ",
-    "iap_disclaimer": "Lokalny tryb demo: nie pobiera prawdziwych opłat.",
-    "iap_confirm": "POTWIERDŹ ZAKUP",
     "victory_title": "ZWYCIĘSTWO",
     "victory_stats": "Awangarda: {squad} · Punkty: {score}",
     "victory_next_btn": "NASTĘPNE MIASTO",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge działa w 100% offline: postęp, język, dźwięk i wibracje są zapisywane wyłącznie lokalnie (localStorage). Brak reklam, prawdziwych płatności, trackerów i serwerów zewnętrznych.",
     "legal_licenses_body": "Silnik 3D: Three.js (MIT). Modele 3D: Quaternius (CC0 1.0). Dźwięki: Mixkit (darmowa licencja). Lokalne czcionki: Chakra Petch i Inter (SIL OFL 1.1). Narracja: wbudowany syntezator mowy urządzenia.",
     "supply_btn_compact": "+{amount} $ · Zrzut",
-    "supply_btn_full": "+{amount} $ · Poproś o zrzut"
+    "supply_btn_full": "+{amount} $ · Poproś o zrzut",
+    "wpn_twin": "KARABIN PODWÓJNY"
   },
   "voice": {
     "intro_p1": "Przez pokolenia Valkar-IV był światem pokoju, życia i nadziei.",

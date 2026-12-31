@@ -34,13 +34,13 @@ public class NativeHapticsPlugin extends Plugin {
                 return;
             }
 
-            int len = timingsArr.length();
+            int len = Math.min(timingsArr.length(), 32);
             long[] timings = new long[len];
             int[] amps = new int[len];
             JSArray ampsArr = call.getArray("amplitudes");
 
             for (int i = 0; i < len; i++) {
-                long t = Math.max(0L, timingsArr.optLong(i, 0L));
+                long t = Math.max(0L, Math.min(2000L, timingsArr.optLong(i, 0L)));
                 timings[i] = t;
                 if (ampsArr != null && i < ampsArr.length()) {
                     amps[i] = Math.max(0, Math.min(255, ampsArr.optInt(i, 0)));

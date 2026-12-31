@@ -151,9 +151,6 @@
     "skin_golden_name": "Golden Commander",
     "skin_golden_tag": "Crimson imperial cape and royal gold",
     "skin_golden_bonus": "+50% Damage on ALL maps",
-    "iap_tag": "🛒 OFFICIAL SHOP · SIMULATED PAYMENT",
-    "iap_disclaimer": "Local demo mode: no real charge is made.",
-    "iap_confirm": "CONFIRM PURCHASE",
     "victory_title": "VICTORY",
     "victory_stats": "Vanguard: {squad} · Score: {score}",
     "victory_next_btn": "NEXT CITY",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge is 100% offline: progress, language, sound, and vibration are stored locally on your device only (localStorage). No ads, no real-money purchases, no tracking SDKs, and no external servers.",
     "legal_licenses_body": "3D Engine: Three.js (MIT). 3D Models: Quaternius (CC0 1.0). Sound effects: Mixkit (free license). Local fonts: Chakra Petch & Inter (SIL OFL 1.1). Narration: native device speech synthesis.",
     "supply_btn_compact": "+{amount} $ · Supply",
-    "supply_btn_full": "+{amount} $ · Request supply"
+    "supply_btn_full": "+{amount} $ · Request supply",
+    "wpn_twin": "TWIN RIFLE"
   },
   "voice": {
     "intro_p1": "For generations, Valkar-IV was a world of peace, life, and hope.",

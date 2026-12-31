@@ -151,9 +151,6 @@
     "skin_golden_name": "Goldener Kommandant",
     "skin_golden_tag": "Karmesin-Imperiumsumhang & Königsgold",
     "skin_golden_bonus": "+50% Schaden auf ALLEN Karten",
-    "iap_tag": "🛒 OFFIZIELLER SHOP · SIMULIERTE ZAHLUNG",
-    "iap_disclaimer": "Lokaler Demomodus: Es erfolgt keine echte Abbuchung.",
-    "iap_confirm": "KAUF BESTÄTIGEN",
     "victory_title": "SIEG",
     "victory_stats": "Vorhut: {squad} · Punkte: {score}",
     "victory_next_btn": "NÄCHSTE STADT",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge ist 100 % offline: Fortschritt, Sprache, Ton und Vibration werden nur lokal gespeichert (localStorage). Keine Werbung, keine Echtgeldkäufe, keine Tracking-SDKs, keine externen Server.",
     "legal_licenses_body": "3D-Engine: Three.js (MIT). 3D-Modelle: Quaternius (CC0 1.0). Sounds: Mixkit (freie Lizenz). Lokale Schriftarten: Chakra Petch & Inter (SIL OFL 1.1). Sprache: native Gerätestimme.",
     "supply_btn_compact": "+{amount} $ · Nachschub",
-    "supply_btn_full": "+{amount} $ · Nachschub holen"
+    "supply_btn_full": "+{amount} $ · Nachschub holen",
+    "wpn_twin": "ZWILLINGSGEWEHR"
   },
   "voice": {
     "intro_p1": "Generationen lang war Valkar-IV eine Welt des Friedens, des Lebens und der Hoffnung.",

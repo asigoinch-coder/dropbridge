@@ -151,9 +151,6 @@
     "skin_golden_name": "স্বর্ণ কমান্ডার",
     "skin_golden_tag": "রাজকীয় রক্তিম আলখাল্লা ও খাঁটি সোনা",
     "skin_golden_bonus": "সব মানচিত্রে +50% ক্ষতি",
-    "iap_tag": "🛒 অফিসিয়াল দোকান · পরীক্ষামূলক পেমেন্ট",
-    "iap_disclaimer": "স্থানীয় ডেমো মোড: কোনো আসল টাকা কাটা হবে না।",
-    "iap_confirm": "ক্রয় নিশ্চিত করুন",
     "victory_title": "বিজয়",
     "victory_stats": "অগ্রভাগ: {squad} · স্কোর: {score}",
     "victory_next_btn": "পরবর্তী শহর",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge সম্পূর্ণ অফলাইন: অগ্রগতি, ভাষা, শব্দ ও ভাইব্রেশন কেবল আপনার ডিভাইসে (localStorage) সংরক্ষিত হয়। কোনো বিজ্ঞাপন, আসল পেমেন্ট, ট্র্যাকিং SDK বা বাহ্যিক সার্ভার নেই।",
     "legal_licenses_body": "3D ইঞ্জিন: Three.js (MIT)। 3D মডেল: Quaternius (CC0 1.0)। সাউন্ড: Mixkit (ফ্রি লাইসেন্স)। স্থানীয় ফন্ট: Chakra Petch ও Inter (SIL OFL 1.1)। ভয়েস: ডিভাইসের নিজস্ব স্পিচ সিন্থেসিস।",
     "supply_btn_compact": "+{amount} $ · সাপ্লাই",
-    "supply_btn_full": "+{amount} $ · সাপ্লাই নিন"
+    "supply_btn_full": "+{amount} $ · সাপ্লাই নিন",
+    "wpn_twin": "টুইন রাইফেল"
   },
   "voice": {
     "intro_p1": "প্রজন্মের পর প্রজন্ম ধরে, ভ্যালকার-ফোর ছিল শান্তি, জীবন আর আশার এক পৃথিবী।",

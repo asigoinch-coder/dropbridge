@@ -151,9 +151,6 @@
     "skin_golden_name": "ผู้บัญชาการทองคำ",
     "skin_golden_tag": "ผ้าคลุมจักรพรรดิสีชาดและทองคำแท้",
     "skin_golden_bonus": "ดาเมจ +50% ในทุกแผนที่",
-    "iap_tag": "🛒 ร้านค้าทางการ · ชำระเงินจำลอง",
-    "iap_disclaimer": "โหมดเดโมในเครื่อง: ไม่มีการเรียกเก็บเงินจริง",
-    "iap_confirm": "ยืนยันการซื้อ",
     "victory_title": "ชัยชนะ",
     "victory_stats": "แนวหน้า: {squad} · คะแนน: {score}",
     "victory_next_btn": "เมืองถัดไป",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge ทำงานออฟไลน์ 100%: ข้อมูลความคืบหน้า ภาษา เสียง และการสั่นเก็บในเครื่องเท่านั้น (localStorage) ไม่มีโฆษณา ไม่มีการซื้อจริง ไม่มี SDK ติดตาม และไม่ส่งข้อมูลออกนอกเครื่อง",
     "legal_licenses_body": "เอนจิน 3D: Three.js (MIT) โมเดล 3D: Quaternius (CC0 1.0) เสียง: Mixkit (ไลเซนส์ฟรี) ฟอนต์ในเครื่อง: Chakra Petch และ Inter (SIL OFL 1.1) เสียงบรรยาย: ระบบสังเคราะห์เสียงในเครื่อง",
     "supply_btn_compact": "+{amount} $ · เสบียง",
-    "supply_btn_full": "+{amount} $ · ขอเสบียง"
+    "supply_btn_full": "+{amount} $ · ขอเสบียง",
+    "wpn_twin": "ไรเฟิลคู่"
   },
   "voice": {
     "intro_p1": "หลายชั่วอายุคนมาแล้ว วัลคาร์-โฟร์ คือโลกแห่งสันติสุข ชีวิต และความหวัง",

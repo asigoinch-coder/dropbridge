@@ -151,9 +151,6 @@
     "skin_golden_name": "Comandante Dorato",
     "skin_golden_tag": "Mantello imperiale cremisi e oro reale",
     "skin_golden_bonus": "+50% Danno su TUTTE le mappe",
-    "iap_tag": "🛒 NEGOZIO UFFICIALE · PAGAMENTO SIMULATO",
-    "iap_disclaimer": "Modalità demo locale: non viene effettuato alcun addebito reale.",
-    "iap_confirm": "CONFERMA ACQUISTO",
     "victory_title": "VITTORIA",
     "victory_stats": "Avanguardia: {squad} · Punti: {score}",
     "victory_next_btn": "CITTÀ SUCCESSIVA",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge è 100% offline: progressi, lingua, audio e vibrazione restano solo sul dispositivo (localStorage). Nessuna pubblicità, nessun acquisto reale, nessun SDK di tracciamento né server esterni.",
     "legal_licenses_body": "Motore 3D: Three.js (MIT). Modelli 3D: Quaternius (CC0 1.0). Suoni: Mixkit (licenza gratuita). Font locali: Chakra Petch e Inter (SIL OFL 1.1). Voce: sintesi vocale nativa del dispositivo.",
     "supply_btn_compact": "+{amount} $ · Rifornimento",
-    "supply_btn_full": "+{amount} $ · Chiedi rifornimento"
+    "supply_btn_full": "+{amount} $ · Chiedi rifornimento",
+    "wpn_twin": "FUCILE GEMELLO"
   },
   "voice": {
     "intro_p1": "Per generazioni, Valkar-IV fu un mondo di pace, vita e speranza.",

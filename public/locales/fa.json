@@ -151,9 +151,6 @@
     "skin_golden_name": "فرمانده طلایی",
     "skin_golden_tag": "ردای امپراتوری سرخ و طلای ناب",
     "skin_golden_bonus": "+50% آسیب در همه نقشه‌ها",
-    "iap_tag": "🛒 فروشگاه رسمی · پرداخت آزمایشی",
-    "iap_disclaimer": "حالت آزمایشی محلی: هیچ مبلغ واقعی کسر نمی‌شود.",
-    "iap_confirm": "تأیید خرید",
     "victory_title": "پیروزی",
     "victory_stats": "پیشتاز: {squad} · امتیاز: {score}",
     "victory_next_btn": "شهر بعدی",
@@ -449,7 +446,8 @@
     "legal_privacy_body": "Dropbridge صددرصد آفلاین است: پیشرفت، زبان، صدا و لرزش فقط روی دستگاه شما (localStorage) ذخیره می‌شود. بدون تبلیغات، خرید واقعی، SDK ردیابی یا سرور خارجی.",
     "legal_licenses_body": "موتور سه‌بعدی: Three.js (MIT). مدل‌های سه‌بعدی: Quaternius (CC0 1.0). صداها: Mixkit (مجوز رایگان). فونت‌های محلی: Chakra Petch و Inter (SIL OFL 1.1). گویندگی: تبدیل متن به گفتار بومی دستگاه.",
     "supply_btn_compact": "+{amount} $ · تدارکات",
-    "supply_btn_full": "+{amount} $ · درخواست تدارکات"
+    "supply_btn_full": "+{amount} $ · درخواست تدارکات",
+    "wpn_twin": "تفنگ دوقلو"
   },
   "voice": {
     "intro_p1": "نسل‌ها، والکار چهار دنیایی سرشار از صلح، زندگی و امید بود.",
