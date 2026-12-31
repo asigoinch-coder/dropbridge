@@ -1,5 +1,6 @@
 export type LangCode =
   | 'es'
+  | 'es-419'
   | 'en'
   | 'zh'
   | 'hi'
@@ -30,7 +31,8 @@ export interface LanguageInfo {
 
 export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
   { code: 'en', nativeName: 'English', flag: '🇺🇸', rtl: false, numberLocale: 'en-US' },
-  { code: 'es', nativeName: 'Español', flag: '🇪🇸', rtl: false, numberLocale: 'es-ES' },
+  { code: 'es', nativeName: 'Español (España)', flag: '🇪🇸', rtl: false, numberLocale: 'es-ES' },
+  { code: 'es-419', nativeName: 'Español (Latinoamérica)', flag: '🌎', rtl: false, numberLocale: 'es-MX' },
   { code: 'zh', nativeName: '中文 (简体)', flag: '🇨🇳', rtl: false, numberLocale: 'zh-CN' },
   { code: 'hi', nativeName: 'हिन्दी', flag: '🇮🇳', rtl: false, numberLocale: 'hi-IN' },
   { code: 'fr', nativeName: 'Français', flag: '🇫🇷', rtl: false, numberLocale: 'fr-FR' },
@@ -596,7 +598,10 @@ const ES_VOICE: Record<string, string> = {
 
 export const ES_LOCALE_BUNDLE: LocaleBundle = { ui: ES_UI, voice: ES_VOICE };
 
-const bundleCache = new Map<LangCode, LocaleBundle>([['es', ES_LOCALE_BUNDLE]]);
+const bundleCache = new Map<LangCode, LocaleBundle>([
+  ['es', ES_LOCALE_BUNDLE],
+  ['es-419', ES_LOCALE_BUNDLE]
+]);
 const listeners = new Set<(lang: LangCode) => void>();
 let currentLang: LangCode = 'es';
 let initialized = false;
@@ -608,8 +613,14 @@ function isValidLang(raw: string | null | undefined): raw is LangCode {
 
 function detectInitialLang(): LangCode {
   try {
-    const param = new URLSearchParams(window.location.search).get('lang')?.toLowerCase().slice(0, 2);
-    if (isValidLang(param)) return param;
+    const rawParam = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
+    if (rawParam) {
+      if (rawParam === 'es-419') return 'es-419';
+      if (isValidLang(rawParam)) return rawParam;
+      const prefix = rawParam.slice(0, 2);
+      if (prefix === 'es' && rawParam.length > 2 && rawParam !== 'es-es') return 'es-419';
+      if (isValidLang(prefix)) return prefix;
+    }
   } catch {}
   try {
     const saved = localStorage.getItem(STORAGE_LANG_KEY);
@@ -618,7 +629,11 @@ function detectInitialLang(): LangCode {
   try {
     const candidates = navigator.languages?.length ? navigator.languages : [navigator.language];
     for (const c of candidates) {
-      const prefix = c?.toLowerCase().slice(0, 2);
+      const low = c?.toLowerCase();
+      if (!low) continue;
+      if (low === 'es' || low === 'es-es') return 'es';
+      if (low.startsWith('es-')) return 'es-419';
+      const prefix = low.slice(0, 2);
       if (isValidLang(prefix)) return prefix;
     }
   } catch {}
