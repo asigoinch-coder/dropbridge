@@ -39,6 +39,7 @@ void initI18n().then(() => {
     onCollectPassiveCoins: (multiplier) => engine.collectCurrentPlanetPassive(multiplier),
     onSkipLanding: () => engine.skipPlanetLanding(),
     onAdvanceComic: () => engine.advanceComicPanel(),
+    onReplayComic: (comicId) => engine.replayStoryComic(comicId),
     onDismissTutorial: (step) => engine.dismissTutorial(step),
     onStartCinematicReel: (index) => engine.startCinematicReel(index ?? 0),
     onStepCinematicReel: (delta) => engine.stepCinematicReel(delta),

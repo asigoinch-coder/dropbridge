@@ -71,6 +71,7 @@ import {
   MARINE_SKINS,
   PASSIVE_VAULT_MAX_SEC,
   SHOP_COIN_PACKS,
+  STORY_COMIC_CHAPTERS,
   WEAPON_CONFIGS,
   type AdminLaunchRequest,
   type BarrelReward,
@@ -84,6 +85,7 @@ import {
   type LevelDefinition,
   type MarineSkinId,
   type MetaUpgrades,
+  type StoryComicId,
   type TdBuildKind,
   type TrapKind,
   type TutorialStep,
@@ -231,6 +233,7 @@ interface CampaignSave {
   seenIntroComic?: boolean;
   seenIntroLanding?: boolean;
   seenSectorComics?: PlanetId[];
+  unlockedComics?: StoryComicId[];
   visitedPlanets?: PlanetId[];
   seenBossIntros?: BossArchetype[];
   seenTutorials?: TutorialStep[];
@@ -350,6 +353,11 @@ function loadCampaign(): CampaignSave {
         seenSectorComics: Array.isArray(parsed.seenSectorComics)
           ? parsed.seenSectorComics.filter((x): x is PlanetId => typeof x === 'string')
           : [],
+        unlockedComics: Array.isArray(parsed.unlockedComics)
+          ? parsed.unlockedComics.filter((x): x is StoryComicId =>
+              STORY_COMIC_CHAPTERS.some((c) => c.id === x)
+            )
+          : [],
         visitedPlanets: Array.isArray(parsed.visitedPlanets)
           ? parsed.visitedPlanets.filter((x): x is PlanetId => typeof x === 'string')
           : CAMPAIGN_PLANETS.filter((p) =>
@@ -389,7 +397,8 @@ function loadCampaign(): CampaignSave {
     visitedPlanets: [],
     seenBossIntros: [],
     seenTutorials: [],
-    seenSectorComics: []
+    seenSectorComics: [],
+    unlockedComics: []
   };
 }
 
@@ -433,7 +442,7 @@ export class LastBridgeEngine {
   private introComicMode: 'intro' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale' = 'intro';
   private introComicPlanetId: PlanetId = 'valkar';
   private introComicPanelCount = 8;
-  private introComicOrigin: 'boot' | 'admin' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale' = 'boot';
+  private introComicOrigin: 'boot' | 'admin' | 'library' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale' = 'boot';
   private previewSectorComic: PlanetId | null = null;
   private previewFinale = false;
   private previewGalaxyFinale = false;
@@ -714,7 +723,8 @@ export class LastBridgeEngine {
         visitedPlanets: ['valkar'],
         seenBossIntros: [],
         seenTutorials: [...ALL_TUTORIAL_STEPS],
-        seenSectorComics: CAMPAIGN_PLANETS.map((p) => p.id)
+        seenSectorComics: CAMPAIGN_PLANETS.map((p) => p.id),
+        unlockedComics: STORY_COMIC_CHAPTERS.map((c) => c.id)
       };
     }
     const rawPreviewSkin = params.get('previewSkin');
@@ -2448,6 +2458,9 @@ export class LastBridgeEngine {
     }
     this.campaign.conqueredCities = Array.from(allCities);
     this.campaign.defendedZones = Array.from(allZones);
+    this.campaign.seenIntroComic = true;
+    this.campaign.seenSectorComics = CAMPAIGN_PLANETS.map((p) => p.id);
+    this.campaign.unlockedComics = STORY_COMIC_CHAPTERS.map((c) => c.id);
     this.campaign.underAttackZoneId = null;
     this.syncPassiveTimers();
     this.saveCampaign();
@@ -2783,7 +2796,58 @@ export class LastBridgeEngine {
     }
   }
 
-  public startIntroComic(origin: 'boot' | 'admin'): void {
+  private unlockStoryComic(id: StoryComicId): void {
+    const cur = this.campaign.unlockedComics ?? [];
+    if (!cur.includes(id)) {
+      this.campaign.unlockedComics = [...cur, id];
+      this.saveCampaign();
+    }
+  }
+
+  private getUnlockedStoryComics(): StoryComicId[] {
+    const set = new Set<StoryComicId>(this.campaign.unlockedComics ?? []);
+    if (this.campaign.seenIntroComic || this.campaign.conqueredCities.length > 0) {
+      set.add('intro');
+    }
+    for (const p of CAMPAIGN_PLANETS) {
+      const sectorId = `sector_${p.id}` as StoryComicId;
+      if (
+        (this.campaign.seenSectorComics ?? []).includes(p.id) ||
+        isZoneConquered(p.regions[0], this.campaign.conqueredCities)
+      ) {
+        set.add(sectorId);
+      }
+      const planetDone = isPlanetConquered(p, this.campaign.conqueredCities, this.campaign.defendedZones);
+      if (planetDone) {
+        if (p.id === 'nexo') {
+          set.add('finale');
+        } else {
+          set.add(`alert_${p.id}` as StoryComicId);
+          set.add(`lib_${p.id}` as StoryComicId);
+        }
+      }
+    }
+    return STORY_COMIC_CHAPTERS.filter((c) => set.has(c.id)).map((c) => c.id);
+  }
+
+  public replayStoryComic(comicId: StoryComicId): void {
+    const ch = STORY_COMIC_CHAPTERS.find((c) => c.id === comicId);
+    if (!ch || !this.getUnlockedStoryComics().includes(comicId)) return;
+    this.sound.unlock();
+    this.voice.unlock();
+    if (ch.mode === 'intro') {
+      this.startIntroComic('library');
+    } else if (ch.mode === 'sector') {
+      this.startSectorComic(ch.planetId, 'library');
+    } else if (ch.mode === 'finale') {
+      this.startFinaleComic('library');
+    } else if (ch.planetId !== 'nexo') {
+      this.startCapitalComic(ch.planetId, ch.mode, 'library');
+    }
+  }
+
+  public startIntroComic(origin: 'boot' | 'admin' | 'library'): void {
+    if (origin === 'boot') this.unlockStoryComic('intro');
     this.clearEntities();
     this.squadGroup.visible = false;
     this.status = 'intro_comic';
@@ -2797,7 +2861,8 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
-  public startFinaleComic(origin: 'finale' | 'admin'): void {
+  public startFinaleComic(origin: 'finale' | 'admin' | 'library'): void {
+    if (origin === 'finale') this.unlockStoryComic('finale');
     this.clearEntities();
     this.squadGroup.visible = false;
     this.status = 'intro_comic';
@@ -2813,7 +2878,8 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
-  private startSectorComic(planetId: PlanetId, origin: 'sector' | 'admin'): void {
+  private startSectorComic(planetId: PlanetId, origin: 'sector' | 'admin' | 'library'): void {
+    if (origin === 'sector') this.unlockStoryComic(`sector_${planetId}` as StoryComicId);
     this.clearEntities();
     this.squadGroup.visible = false;
     this.status = 'intro_comic';
@@ -2886,8 +2952,10 @@ export class LastBridgeEngine {
   private startCapitalComic(
     planetId: Exclude<PlanetId, 'nexo'>,
     mode: 'capital_alert' | 'capital_victory',
-    origin: 'admin' | 'capital_alert' | 'capital_victory'
+    origin: 'admin' | 'library' | 'capital_alert' | 'capital_victory'
   ): void {
+    if (origin === 'capital_alert') this.unlockStoryComic(`alert_${planetId}` as StoryComicId);
+    else if (origin === 'capital_victory') this.unlockStoryComic(`lib_${planetId}` as StoryComicId);
     this.clearEntities();
     this.squadGroup.visible = false;
     this.status = 'intro_comic';
@@ -3206,6 +3274,12 @@ export class LastBridgeEngine {
       this.stepCinematicReel(1);
       return;
     }
+    if (this.introComicOrigin === 'library') {
+      this.env.setMode('runner');
+      this.status = 'menu';
+      this.emitHud();
+      return;
+    }
     if (this.introComicOrigin === 'capital_alert') {
       this.startCapitalTdForGauntlet();
       return;
@@ -3464,7 +3538,8 @@ export class LastBridgeEngine {
       visitedPlanets: [],
       seenBossIntros: [],
       seenTutorials: [],
-      seenSectorComics: []
+      seenSectorComics: [],
+      unlockedComics: []
     };
     this.activeTutorial = null;
     this.saveMeta();
@@ -6167,6 +6242,7 @@ export class LastBridgeEngine {
       introComicMode: this.introComicMode,
       introComicPlanetId: this.introComicPlanetId,
       introComicPanelCount: this.introComicPanelCount,
+      unlockedComics: this.getUnlockedStoryComics(),
       activeTutorial: this.activeTutorial,
       cinematicReelIndex: this.cinematicReelIndex,
       galaxyRevealNonce: this.galaxyRevealNonce

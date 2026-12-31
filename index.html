@@ -96,6 +96,16 @@
           <path d="M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 6 0 2.5 2.5 0 0 0 5 0" />
           <path d="M9.5 14h5M12 14v6" />
         </symbol>
+        <symbol id="ico-comic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 0 2 22.5V5.5z" fill="rgba(56,189,248,0.16)" />
+          <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 1 2.5 2.5V5.5z" fill="rgba(250,204,21,0.14)" />
+          <path d="M6 8h3M6 12h3M15 8h3M15 12h3" />
+        </symbol>
+        <symbol id="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="11" width="16" height="10" rx="2.5" fill="rgba(15,23,42,0.55)" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          <circle cx="12" cy="16" r="1.4" fill="currentColor" stroke="none" />
+        </symbol>
       </defs>
     </svg>
     <div id="app">
@@ -339,9 +349,6 @@
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-sound-on" /></svg>
                       <span id="map-mute-label">Sonido: ON</span>
                     </button>
-                    <button id="open-cinematics-btn" type="button" class="settings-item" role="menuitem">
-                      <span data-i18n="settings_cinematics">🎬 Ver cinemáticas</span>
-                    </button>
                     <button id="open-admin-btn" type="button" class="settings-item" role="menuitem">
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-admin" /></svg>
                       <span data-i18n="settings_admin">Modo Admin</span>
@@ -507,6 +514,24 @@
             </div>
           </div>
 
+          <div id="comics-sheet" class="shop-sheet comics-sheet hidden" role="dialog" aria-label="Capítulos del Cómic">
+            <div class="shop-sheet-backdrop" id="comics-sheet-backdrop"></div>
+            <div class="shop-sheet-panel comics-sheet-panel">
+              <div class="shop-sheet-head">
+                <div class="shop-head-left">
+                  <span class="badge-tag comics-tag" data-i18n="comics_title">CÓMIC · CAPÍTULOS</span>
+                  <span id="comics-progress-pill" class="postgame-coins-pill comics-progress-pill">0/12</span>
+                </div>
+                <button id="comics-sheet-close" type="button" class="icon-action-btn small" aria-label="Cerrar cómics" data-i18n-aria="close">
+                  <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-close" /></svg>
+                </button>
+              </div>
+              <div class="shop-scroll comics-scroll">
+                <div id="comics-grid" class="comics-grid"></div>
+              </div>
+            </div>
+          </div>
+
           <nav class="map-bottom-nav" aria-label="Navegación principal">
             <button id="nav-campaign-btn" type="button" class="nav-tab active">
               <svg class="ico" viewBox="0 0 24 24"><use href="#ico-campaign" /></svg>
@@ -516,6 +541,11 @@
               <span id="nav-shop-dot" class="nav-dot hidden"></span>
               <svg class="ico" viewBox="0 0 24 24"><use href="#ico-shop" /></svg>
               <span data-i18n="nav_shop">Tienda</span>
+            </button>
+            <button id="nav-comics-btn" type="button" class="nav-tab">
+              <span id="nav-comics-dot" class="nav-dot hidden"></span>
+              <svg class="ico" viewBox="0 0 24 24"><use href="#ico-comic" /></svg>
+              <span data-i18n="nav_comics">Cómic</span>
             </button>
             <button id="open-galaxy-btn" type="button" class="nav-tab">
               <span id="nav-galaxy-dot" class="nav-dot hidden"></span>

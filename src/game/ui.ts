@@ -56,6 +56,7 @@ import {
   PASSIVE_VAULT_MAX_SEC,
   SHOP_AD_COINS_REWARD,
   SHOP_COIN_PACKS,
+  STORY_COMIC_CHAPTERS,
   TD_BUILD_CONFIGS,
   type AdminLaunchMode,
   type AdminLaunchRequest,
@@ -63,6 +64,8 @@ import {
   type HudSnapshot,
   type MarineSkinDef,
   type MarineSkinId,
+  type StoryComicChapterDef,
+  type StoryComicId,
   type TdBuildKind,
   type TutorialStep,
   type UpgradeKey
@@ -100,6 +103,7 @@ export interface UiHandlers {
   onCollectPassiveCoins: (multiplier: 1 | 3) => void;
   onSkipLanding: () => void;
   onAdvanceComic: () => void;
+  onReplayComic: (comicId: StoryComicId) => void;
   onDismissTutorial: (step?: TutorialStep) => void;
   onStartCinematicReel: (index?: number) => void;
   onStepCinematicReel: (delta: -1 | 1) => void;
@@ -158,7 +162,6 @@ export class GameUi {
   private toastBanner = document.getElementById('toast-banner')!;
   private muteBtn = document.getElementById('mute-btn')!;
   private ingameAdminBtn = document.getElementById('ingame-admin-btn') as HTMLButtonElement;
-  private openCinematicsBtn = document.getElementById('open-cinematics-btn') as HTMLButtonElement;
   private cinematicReelBar = document.getElementById('cinematic-reel-bar')!;
   private reelPrevBtn = document.getElementById('reel-prev-btn') as HTMLButtonElement;
   private reelSelect = document.getElementById('reel-select') as HTMLSelectElement;
@@ -212,7 +215,14 @@ export class GameUi {
   private navCampaignBtn = document.getElementById('nav-campaign-btn') as HTMLButtonElement;
   private navShopBtn = document.getElementById('nav-shop-btn') as HTMLButtonElement;
   private navShopDot = document.getElementById('nav-shop-dot')!;
+  private navComicsBtn = document.getElementById('nav-comics-btn') as HTMLButtonElement;
+  private navComicsDot = document.getElementById('nav-comics-dot')!;
   private navGalaxyDot = document.getElementById('nav-galaxy-dot')!;
+  private comicsSheet = document.getElementById('comics-sheet')!;
+  private comicsSheetBackdrop = document.getElementById('comics-sheet-backdrop')!;
+  private comicsSheetClose = document.getElementById('comics-sheet-close') as HTMLButtonElement;
+  private comicsProgressPill = document.getElementById('comics-progress-pill')!;
+  private comicsGrid = document.getElementById('comics-grid')!;
   private overlayIap = document.getElementById('overlay-iap')!;
   private iapItemTitle = document.getElementById('iap-item-title')!;
   private iapItemDesc = document.getElementById('iap-item-desc')!;
@@ -223,6 +233,12 @@ export class GameUi {
   private shopSheetOpen = false;
   private shopCloseTimer = 0;
   private lastShopSig = '';
+  private comicsSheetOpen = false;
+  private comicsCloseTimer = 0;
+  private lastComicsSig = '';
+  private returnToComicsAfterReplay = false;
+  private wasInComicOverlay = false;
+  private seenUnlockedComicsCount: number | null = null;
   private overlayPassive = document.getElementById('overlay-passive')!;
   private passivePlanetTitle = document.getElementById('passive-planet-title')!;
   private passiveCloseBtn = document.getElementById('passive-close-btn') as HTMLButtonElement;
@@ -373,6 +389,7 @@ export class GameUi {
 
     this.navCampaignBtn.addEventListener('click', () => {
       this.setShopSheetOpen(false);
+      this.setComicsSheetOpen(false);
       if (this.mapLevel === 'galaxy') {
         this.setMapLevel('globe');
       }
@@ -380,8 +397,13 @@ export class GameUi {
     this.navShopBtn.addEventListener('click', () => {
       this.setShopSheetOpen(!this.shopSheetOpen);
     });
+    this.navComicsBtn.addEventListener('click', () => {
+      this.setComicsSheetOpen(!this.comicsSheetOpen);
+    });
     this.shopSheetBackdrop.addEventListener('click', () => this.setShopSheetOpen(false));
     this.shopSheetClose.addEventListener('click', () => this.setShopSheetOpen(false));
+    this.comicsSheetBackdrop.addEventListener('click', () => this.setComicsSheetOpen(false));
+    this.comicsSheetClose.addEventListener('click', () => this.setComicsSheetOpen(false));
     this.iapCancelBtn.addEventListener('click', () => this.closeIapModal());
     this.iapConfirmBtn.addEventListener('click', () => {
       const fn = this.pendingIapConfirm;
@@ -411,6 +433,7 @@ export class GameUi {
 
     this.openGalaxyBtn.addEventListener('click', () => {
       this.setShopSheetOpen(false);
+      this.setComicsSheetOpen(false);
       if (this.mapLevel !== 'galaxy') {
         if (this.lastSnapshot) {
           this.galaxyTargetPlanetIdx = this.lastSnapshot.planetIndex;
@@ -554,6 +577,7 @@ export class GameUi {
       this.closeIapModal();
       this.closeSettingsMenu();
       this.setShopSheetOpen(false, true);
+      this.setComicsSheetOpen(false, true);
       this.mapLevel = 'globe';
       this.lastMapSignature = '';
       this.globeView.resetZoomInstant();
@@ -672,6 +696,7 @@ export class GameUi {
       this.populateLocalizedSelects();
       this.updateAdminPreview();
       this.lastShopSig = '';
+      this.lastComicsSig = '';
       this.lastMapSignature = '';
       this.shopVideoSub.textContent = t('shop_video_sub', { amount: formatNum(SHOP_AD_COINS_REWARD) });
       this.renderShopCoinPacks();
@@ -682,10 +707,6 @@ export class GameUi {
 
     // Populate Admin Mode planet dropdown & cinematics reel selector
     this.populateLocalizedSelects();
-    this.openCinematicsBtn.addEventListener('click', () => {
-      this.closeSettingsMenu();
-      handlers.onStartCinematicReel(0);
-    });
     this.cinematicReelBar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.cinematicReelBar.addEventListener('click', (e) => e.stopPropagation());
     this.reelPrevBtn.addEventListener('click', () => handlers.onStepCinematicReel(-1));
@@ -732,6 +753,7 @@ export class GameUi {
 
       this.overlayAdmin.classList.add('hidden');
       this.setShopSheetOpen(false, true);
+      this.setComicsSheetOpen(false, true);
       this.handlers.onAdminSetPaused(false);
       this.mapLevel = 'globe';
       this.lastMapSignature = '';
@@ -1273,6 +1295,7 @@ export class GameUi {
     const equipped = this.lastSnapshot?.meta.equippedSkin ?? 'vanguard';
     const coins = this.lastSnapshot?.coins ?? 0;
     if (open) {
+      if (this.comicsSheetOpen) this.setComicsSheetOpen(false);
       if (this.shopSheet.classList.contains('closing')) {
         this.shopSheet.classList.remove('closing');
         this.shopSheet.classList.add('hidden');
@@ -1318,16 +1341,122 @@ export class GameUi {
     }
   }
 
+  private getChapterCoverUrl(ch: StoryComicChapterDef): string {
+    if (ch.mode === 'intro') return comicPanel1;
+    if (ch.mode === 'sector') return SECTOR_COMIC_PANELS[ch.planetId][0];
+    if (ch.mode === 'finale') return FINALE_COMIC_PANELS[0];
+    const capPlanet: CapitalComicPlanetId = ch.planetId === 'nexo' ? 'valkar' : ch.planetId;
+    return ch.mode === 'capital_alert'
+      ? CAPITAL_ALERT_PANELS[capPlanet][0]
+      : CAPITAL_VICTORY_PANELS[capPlanet][0];
+  }
+
+  private setComicsSheetOpen(open: boolean, instant = false): void {
+    window.clearTimeout(this.comicsCloseTimer);
+    this.comicsCloseTimer = 0;
+    this.comicsSheetOpen = open;
+    this.syncBottomNavState();
+    if (open) {
+      if (this.shopSheetOpen) this.setShopSheetOpen(false);
+      if (this.comicsSheet.classList.contains('closing')) {
+        this.comicsSheet.classList.remove('closing');
+        this.comicsSheet.classList.add('hidden');
+        void this.comicsSheet.offsetWidth;
+      }
+      this.comicsSheet.classList.remove('closing', 'hidden');
+      if (this.mapLevel === 'globe') {
+        this.globeView.resetZoomInstant();
+      }
+      if (this.lastSnapshot) {
+        this.seenUnlockedComicsCount = this.lastSnapshot.unlockedComics.length;
+        this.navComicsDot.classList.add('hidden');
+        this.lastComicsSig = '';
+        this.renderComicsLibrary(this.lastSnapshot);
+      }
+    } else if (instant || this.comicsSheet.classList.contains('hidden')) {
+      this.comicsSheet.classList.remove('closing');
+      this.comicsSheet.classList.add('hidden');
+    } else {
+      this.comicsSheet.classList.add('closing');
+      this.comicsCloseTimer = window.setTimeout(() => {
+        this.comicsCloseTimer = 0;
+        if (!this.comicsSheetOpen) {
+          this.comicsSheet.classList.remove('closing');
+          this.comicsSheet.classList.add('hidden');
+        }
+      }, 280);
+    }
+  }
+
+  private renderComicsLibrary(snapshot: HudSnapshot): void {
+    const unlockedSet = new Set(snapshot.unlockedComics);
+    const sig = `${getCurrentLang()}:${snapshot.unlockedComics.join(',')}`;
+    if (sig === this.lastComicsSig) return;
+    this.lastComicsSig = sig;
+
+    this.comicsProgressPill.textContent = t('comics_progress', {
+      unlocked: unlockedSet.size,
+      total: STORY_COMIC_CHAPTERS.length
+    });
+    this.comicsGrid.innerHTML = '';
+
+    for (const ch of STORY_COMIC_CHAPTERS) {
+      const unlocked = unlockedSet.has(ch.id);
+      const planet = CAMPAIGN_PLANETS.find((p) => p.id === ch.planetId) ?? CAMPAIGN_PLANETS[0];
+      const planetName = tPlace(planet.name);
+      const numLabel = t('comics_chapter_num', { num: String(ch.chapterNum).padStart(2, '0') });
+      const titleText = t(ch.titleKey, { planet: planetName });
+      const panelsText = t('comics_panels_count', { count: ch.panelCount });
+      const lockHint = t(ch.lockHintKey, { planet: planetName });
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `comic-chapter-card ${unlocked ? 'unlocked' : 'locked'}`;
+      card.dataset.planet = ch.planetId;
+      card.dataset.comicId = ch.id;
+      card.setAttribute('aria-label', `${numLabel} · ${titleText}`);
+      card.innerHTML = `
+        <div class="comic-cover-wrap">
+          <img class="comic-cover-img" src="${this.getChapterCoverUrl(ch)}" alt="" loading="lazy" />
+          <span class="comic-cover-num">${numLabel}</span>
+          <span class="comic-cover-panels">${panelsText}</span>
+          ${unlocked ? '' : '<div class="comic-lock-overlay"><span class="comic-lock-badge"><svg class="ico" viewBox="0 0 24 24"><use href="#ico-lock" /></svg></span></div>'}
+        </div>
+        <div class="comic-card-body">
+          <div class="comic-card-title">${titleText}</div>
+          ${unlocked ? '' : `<div class="comic-card-hint">${lockHint}</div>`}
+          <span class="comic-card-cta">${unlocked ? t('comics_read_btn') : t('comics_locked_btn')}</span>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        if (!unlocked) {
+          card.classList.remove('shake');
+          void card.offsetWidth;
+          card.classList.add('shake');
+          return;
+        }
+        this.returnToComicsAfterReplay = true;
+        this.setComicsSheetOpen(false, true);
+        this.handlers.onReplayComic(ch.id);
+      });
+      this.comicsGrid.appendChild(card);
+    }
+  }
+
   private syncBottomNavState(): void {
-    this.navCampaignBtn.classList.toggle('active', !this.shopSheetOpen && this.mapLevel !== 'galaxy');
+    this.navCampaignBtn.classList.toggle('active', !this.shopSheetOpen && !this.comicsSheetOpen && this.mapLevel !== 'galaxy');
     this.navShopBtn.classList.toggle('active', this.shopSheetOpen);
-    this.openGalaxyBtn.classList.toggle('active', !this.shopSheetOpen && this.mapLevel === 'galaxy');
+    this.navComicsBtn.classList.toggle('active', this.comicsSheetOpen);
+    this.openGalaxyBtn.classList.toggle('active', !this.shopSheetOpen && !this.comicsSheetOpen && this.mapLevel === 'galaxy');
   }
 
   private setMapLevel(level: 'galaxy' | 'globe' | 'zone'): void {
     this.mapLevel = level;
     if (this.shopSheetOpen) {
       this.setShopSheetOpen(false);
+    }
+    if (this.comicsSheetOpen) {
+      this.setComicsSheetOpen(false);
     }
     this.syncBottomNavState();
     this.lastMapSignature = '';
@@ -2081,8 +2210,28 @@ export class GameUi {
     this.overlayVictory.classList.toggle('hidden', snapshot.status !== 'victory');
     this.overlayGameOver.classList.toggle('hidden', snapshot.status !== 'gameover');
 
+    if (this.wasInComicOverlay && !snapshot.introComicActive && inMenu && this.returnToComicsAfterReplay) {
+      this.returnToComicsAfterReplay = false;
+      this.setComicsSheetOpen(true);
+    }
+    this.wasInComicOverlay = snapshot.introComicActive;
+    if (!inMenu && this.comicsSheetOpen) {
+      this.setComicsSheetOpen(false, true);
+    }
+    if (this.seenUnlockedComicsCount === null) {
+      this.seenUnlockedComicsCount = snapshot.unlockedComics.length;
+    } else if (this.comicsSheetOpen) {
+      this.seenUnlockedComicsCount = snapshot.unlockedComics.length;
+      this.navComicsDot.classList.add('hidden');
+    } else if (snapshot.unlockedComics.length > this.seenUnlockedComicsCount) {
+      this.navComicsDot.classList.remove('hidden');
+    }
+
     if (inMenu) {
       this.renderGalacticMap(snapshot);
+      if (this.comicsSheetOpen) {
+        this.renderComicsLibrary(snapshot);
+      }
     }
 
     const adCoinsReward = getAdCoinsReward(snapshot.meta);

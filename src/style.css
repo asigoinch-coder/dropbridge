@@ -3135,12 +3135,12 @@ body,
   cursor: default;
 }
 
-/* Fixed 3-Tab Bottom Navigation */
+/* Fixed 4-Tab Bottom Navigation */
 .map-bottom-nav {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  padding: 6px 12px max(10px, env(safe-area-inset-bottom));
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  padding: 6px 8px max(10px, env(safe-area-inset-bottom));
   background: #070b14;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
   z-index: 18;
@@ -3149,14 +3149,19 @@ body,
 .nav-tab {
   position: relative;
   height: 46px;
+  min-width: 0;
+  padding: 0 3px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
   color: #94a3b8;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3164,6 +3169,12 @@ body,
   gap: 3px;
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.nav-tab > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-tab.active {
@@ -3321,6 +3332,220 @@ body,
 .shop-scroll::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.38);
   border-radius: 999px;
+}
+
+/* Comic Chapters Library Sheet */
+.comics-sheet-panel {
+  box-shadow: 0 -22px 54px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(56, 189, 248, 0.32);
+}
+
+.comics-tag {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+}
+
+.comics-progress-pill {
+  color: #bae6fd;
+  border-color: rgba(56, 189, 248, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+.comics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 12px;
+}
+
+.comic-chapter-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: linear-gradient(180deg, rgba(17, 27, 48, 0.92) 0%, rgba(9, 14, 26, 0.96) 100%);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.comic-chapter-card.unlocked:hover,
+.comic-chapter-card.unlocked:active {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.8);
+  box-shadow: 0 12px 26px rgba(2, 132, 199, 0.28), 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+
+.comic-chapter-card[data-planet='kryos'].unlocked {
+  border-color: rgba(125, 211, 252, 0.42);
+}
+
+.comic-chapter-card[data-planet='pyros'].unlocked {
+  border-color: rgba(251, 146, 60, 0.45);
+}
+
+.comic-chapter-card[data-planet='nexo'].unlocked {
+  border-color: rgba(192, 132, 252, 0.48);
+}
+
+.comic-chapter-card.locked {
+  border-color: rgba(71, 85, 105, 0.45);
+  background: rgba(10, 15, 28, 0.85);
+}
+
+.comic-chapter-card.shake {
+  animation: comicLockedShake 0.32s ease;
+}
+
+@keyframes comicLockedShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+}
+
+.comic-cover-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #020617;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.08);
+}
+
+.comic-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease, filter 0.2s ease;
+}
+
+.comic-chapter-card.unlocked:hover .comic-cover-img {
+  transform: scale(1.04);
+}
+
+.comic-chapter-card.locked .comic-cover-img {
+  filter: grayscale(0.95) blur(3.5px) brightness(0.28);
+  transform: scale(1.08);
+}
+
+.comic-cover-num {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(2, 6, 23, 0.86);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fde047;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.comic-chapter-card.locked .comic-cover-num {
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #94a3b8;
+}
+
+.comic-cover-panels {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.comic-lock-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(2, 6, 23, 0.25) 0%, rgba(2, 6, 23, 0.65) 100%);
+}
+
+.comic-lock-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.5px solid rgba(148, 163, 184, 0.55);
+  color: #cbd5e1;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+}
+
+.comic-lock-badge .ico {
+  width: 20px;
+  height: 20px;
+}
+
+.comic-card-body {
+  flex: 1;
+  padding: 8px 9px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.comic-card-title {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #f8fafc;
+}
+
+.comic-chapter-card.locked .comic-card-title {
+  color: #94a3b8;
+}
+
+.comic-card-hint {
+  font-size: 10px;
+  line-height: 1.25;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.comic-card-cta {
+  align-self: stretch;
+  text-align: center;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  color: #ffffff;
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+}
+
+.comic-chapter-card.locked .comic-card-cta {
+  background: rgba(30, 41, 59, 0.72);
+  color: #64748b;
+  border-color: rgba(71, 85, 105, 0.4);
+  box-shadow: none;
 }
 
 /* Interactive 360° 3D Hero Showcase Stage */

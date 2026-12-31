@@ -101,6 +101,45 @@ export type LandingStage = 'wilderness' | 'camp' | 'capital';
 export type LandingPhase = 'approach' | 'descent' | 'disembark';
 export type BossArchetype = 'striker' | 'mortar' | 'brawler' | 'shielder' | 'sweeper';
 
+export type StoryComicId =
+  | 'intro'
+  | 'sector_valkar'
+  | 'alert_valkar'
+  | 'lib_valkar'
+  | 'sector_kryos'
+  | 'alert_kryos'
+  | 'lib_kryos'
+  | 'sector_pyros'
+  | 'alert_pyros'
+  | 'lib_pyros'
+  | 'sector_nexo'
+  | 'finale';
+
+export interface StoryComicChapterDef {
+  id: StoryComicId;
+  chapterNum: number;
+  mode: 'intro' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale';
+  planetId: PlanetId;
+  panelCount: number;
+  titleKey: string;
+  lockHintKey: string;
+}
+
+export const STORY_COMIC_CHAPTERS: StoryComicChapterDef[] = [
+  { id: 'intro', chapterNum: 1, mode: 'intro', planetId: 'valkar', panelCount: 8, titleKey: 'comic_ch_intro', lockHintKey: 'comic_lock_intro' },
+  { id: 'sector_valkar', chapterNum: 2, mode: 'sector', planetId: 'valkar', panelCount: 4, titleKey: 'comic_ch_sector', lockHintKey: 'comic_lock_sector' },
+  { id: 'alert_valkar', chapterNum: 3, mode: 'capital_alert', planetId: 'valkar', panelCount: 4, titleKey: 'comic_ch_alert', lockHintKey: 'comic_lock_alert' },
+  { id: 'lib_valkar', chapterNum: 4, mode: 'capital_victory', planetId: 'valkar', panelCount: 6, titleKey: 'comic_ch_lib', lockHintKey: 'comic_lock_lib' },
+  { id: 'sector_kryos', chapterNum: 5, mode: 'sector', planetId: 'kryos', panelCount: 4, titleKey: 'comic_ch_sector', lockHintKey: 'comic_lock_sector' },
+  { id: 'alert_kryos', chapterNum: 6, mode: 'capital_alert', planetId: 'kryos', panelCount: 4, titleKey: 'comic_ch_alert', lockHintKey: 'comic_lock_alert' },
+  { id: 'lib_kryos', chapterNum: 7, mode: 'capital_victory', planetId: 'kryos', panelCount: 6, titleKey: 'comic_ch_lib', lockHintKey: 'comic_lock_lib' },
+  { id: 'sector_pyros', chapterNum: 8, mode: 'sector', planetId: 'pyros', panelCount: 4, titleKey: 'comic_ch_sector', lockHintKey: 'comic_lock_sector' },
+  { id: 'alert_pyros', chapterNum: 9, mode: 'capital_alert', planetId: 'pyros', panelCount: 4, titleKey: 'comic_ch_alert', lockHintKey: 'comic_lock_alert' },
+  { id: 'lib_pyros', chapterNum: 10, mode: 'capital_victory', planetId: 'pyros', panelCount: 6, titleKey: 'comic_ch_lib', lockHintKey: 'comic_lock_lib' },
+  { id: 'sector_nexo', chapterNum: 11, mode: 'sector', planetId: 'nexo', panelCount: 4, titleKey: 'comic_ch_sector_nexo', lockHintKey: 'comic_lock_sector' },
+  { id: 'finale', chapterNum: 12, mode: 'finale', planetId: 'nexo', panelCount: 8, titleKey: 'comic_ch_finale', lockHintKey: 'comic_lock_finale' }
+];
+
 export type TutorialStep =
   | 'runner_controls'
   | 'postgame_upgrades'
@@ -456,6 +495,7 @@ export interface HudSnapshot {
   introComicMode: 'intro' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale';
   introComicPlanetId: PlanetId;
   introComicPanelCount: number;
+  unlockedComics: StoryComicId[];
   activeTutorial: TutorialStep | null;
   cinematicReelIndex: number | null;
   galaxyRevealNonce: number;
