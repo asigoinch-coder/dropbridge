@@ -3,6 +3,7 @@ import { instantiateAnimatedRig, type AnimatedRig, type LoadedAssets } from './a
 import { type PlanetDef, type PlanetId } from './campaign';
 import { createContactShadow } from './meshes';
 import { SoundController } from './audio';
+import { type HapticKind } from './haptics';
 import { t, tPlace } from './i18n';
 import {
   getBiomeFloorTextures,
@@ -1104,6 +1105,7 @@ export interface TdCallbacks {
   onToast: (msg: string) => void;
   onHudDirty: () => void;
   onIntroDrum?: () => void;
+  onHaptic?: (kind: HapticKind) => void;
 }
 
 export class CapitalTowerDefenseController {
@@ -1634,6 +1636,7 @@ export class CapitalTowerDefenseController {
       const cfg = TD_BUILD_CONFIGS[buildKind];
       if (this.scrap < cfg.cost) {
         this.callbacks.onToast(t('toast_td_need_scrap', { cost: cfg.cost }));
+        this.callbacks.onHaptic?.('error');
         return false;
       }
       this.scrap -= cfg.cost;
@@ -1641,6 +1644,7 @@ export class CapitalTowerDefenseController {
       this.root.add(pad.built.root);
       this.vfx.spawnBurst(pad.def.x, 0.7, pad.def.z, 0x38bdf8, 12);
       this.sound.playTdBuild();
+      this.callbacks.onHaptic?.('confirm');
       this.syncPadHighlights();
       this.callbacks.onHudDirty();
       return true;
@@ -1652,6 +1656,7 @@ export class CapitalTowerDefenseController {
       const repCost = cfg.repairCost ?? 20;
       if (this.scrap < repCost) {
         this.callbacks.onToast(t('toast_td_need_repair', { cost: repCost }));
+        this.callbacks.onHaptic?.('error');
         return false;
       }
       this.scrap -= repCost;
@@ -1659,6 +1664,7 @@ export class CapitalTowerDefenseController {
       this.updateBarricadeVisual(st);
       this.vfx.spawnBurst(pad.def.x, 0.9, pad.def.z, 0x22c55e, 10);
       this.sound.playTdBuild();
+      this.callbacks.onHaptic?.('confirm');
       this.syncPadHighlights();
       this.callbacks.onHudDirty();
       return true;
@@ -1666,11 +1672,13 @@ export class CapitalTowerDefenseController {
 
     if (st.level >= 3) {
       this.callbacks.onToast(t('toast_td_max', { label: t(`td_${st.kind}`).toUpperCase() }));
+      this.callbacks.onHaptic?.('error');
       return false;
     }
     const upCost = cfg.upgradeCost * st.level;
     if (this.scrap < upCost) {
       this.callbacks.onToast(t('toast_td_need_upgrade', { cost: upCost }));
+      this.callbacks.onHaptic?.('error');
       return false;
     }
     this.scrap -= upCost;
@@ -1691,6 +1699,7 @@ export class CapitalTowerDefenseController {
     }
     this.vfx.spawnBurst(pad.def.x, 1.1, pad.def.z, 0xfacc15, 14);
     this.sound.playTdBuild();
+    this.callbacks.onHaptic?.('confirm');
     this.callbacks.onToast(t('toast_td_upgraded', { label: t(`td_${st.kind}`).toUpperCase(), lvl: st.level }));
     this.syncPadHighlights();
     this.callbacks.onHudDirty();
@@ -1958,6 +1967,7 @@ export class CapitalTowerDefenseController {
         this.introDrumPlayed = true;
         this.sound.playExplosion(true);
         this.callbacks.onIntroDrum?.();
+        this.callbacks.onHaptic?.('hit');
       }
 
       if (this.introHorizonMat) {
@@ -2102,6 +2112,7 @@ export class CapitalTowerDefenseController {
         this.gateVisual?.flash();
         this.vfx.spawnBurst(en.x, 1.2, 8.2, 0xef4444, 12);
         this.sound.playDamage();
+        this.callbacks.onHaptic?.('hit');
         this.root.remove(en.rig.root);
         this.enemies.splice(i, 1);
         if (this.coreHp <= 0) {

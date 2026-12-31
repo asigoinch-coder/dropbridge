@@ -46,7 +46,9 @@ void initI18n().then(() => {
     onExitCinematicReel: () => engine.exitCinematicReel(),
     onChangeLanguage: (lang) => {
       void setLanguage(lang).then(() => engine.refreshLocalization());
-    }
+    },
+    onUiTap: () => engine.pulseUiTap(),
+    onUiError: () => engine.pulseUiError()
   });
 
   engine = new LastBridgeEngine(

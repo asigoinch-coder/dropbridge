@@ -96,6 +96,8 @@ export interface UiHandlers {
   onReplayCinematicReel: () => void;
   onExitCinematicReel: () => void;
   onChangeLanguage: (lang: LangCode) => void;
+  onUiTap?: () => void;
+  onUiError?: () => void;
 }
 
 export class GameUi {
@@ -324,6 +326,12 @@ export class GameUi {
 
   constructor(handlers: UiHandlers) {
     this.handlers = handlers;
+
+    document.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest('button');
+      if (!btn || btn.disabled || btn.id === 'map-haptics-btn') return;
+      this.handlers.onUiTap?.();
+    });
 
     const globeCanvas = document.getElementById('globe-canvas') as HTMLCanvasElement;
     this.globeView = new PlanetGlobeView(globeCanvas, (regionIdx) => {
@@ -805,6 +813,7 @@ export class GameUi {
   private showLockNotice(el: HTMLElement, text: string): void {
     el.textContent = text;
     el.classList.remove('hidden');
+    this.handlers.onUiError?.();
     window.clearTimeout(this.lockNoticeTimeout);
     this.lockNoticeTimeout = window.setTimeout(() => {
       el.classList.add('hidden');

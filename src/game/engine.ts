@@ -654,7 +654,6 @@ export class LastBridgeEngine {
     this.onHudUpdate = onHudUpdate;
     this.onDamageFlash = () => {
       this.grading?.pulseChroma(0.0045);
-      this.haptics.pulse('hit');
       onDamageFlash();
     };
 
@@ -823,7 +822,8 @@ export class LastBridgeEngine {
       },
       onToast: (msg) => this.showToast(msg),
       onHudDirty: () => this.emitHud(),
-      onIntroDrum: () => this.grading?.pulseChroma(0.0032)
+      onIntroDrum: () => this.grading?.pulseChroma(0.0032),
+      onHaptic: (kind) => this.haptics.pulse(kind)
     });
     this.spaceTravel = new SpaceTravelController(this.scene, this.vfx, this.sound, {
       onVictory: (bonusCoins, scoreEarned) => {
@@ -834,8 +834,10 @@ export class LastBridgeEngine {
         if (this.qaCampaign) {
           this.status = 'victory';
           this.sound.playVictory();
+          this.haptics.pulse('victory');
           this.emitHud();
         } else {
+          this.haptics.pulse('victory');
           this.startPlanetLanding(this.pendingSpaceTargetIdx, 'travel', bonusCoins);
         }
       },
@@ -844,6 +846,7 @@ export class LastBridgeEngine {
         this.lastOutcomeKind = 'space_loss';
         this.status = 'gameover';
         this.sound.playGameOver();
+        this.haptics.pulse('defeat');
         this.emitHud();
       },
       onToast: (msg) => this.showToast(msg),
@@ -854,6 +857,7 @@ export class LastBridgeEngine {
       },
       onRingCollect: () => {
         this.grading?.pulseChroma(0.0018);
+        this.haptics.pulse('upgrade');
       }
     });
     this.planetLanding = new PlanetLandingController(this.scene, this.vfx, this.sound, {
@@ -863,7 +867,10 @@ export class LastBridgeEngine {
         this.emitHud();
       },
       onComplete: () => this.finishPlanetLanding(),
-      onPunch: (amt) => this.grading?.pulseChroma(amt)
+      onPunch: (amt) => {
+        this.grading?.pulseChroma(amt);
+        this.haptics.pulse('hit');
+      }
     });
     this.bossController = new BossEncounterController(this.scene, this.vfx, this.sound, {
       onHitArea: (worldX, worldZ, radius, effectColor, toastPrefix) => {
@@ -871,7 +878,7 @@ export class LastBridgeEngine {
           (mx, mz) => Math.hypot(mx - worldX, mz - worldZ) < radius
         );
         if (hit.length > 0) {
-          this.killSpecificSoldiers(hit, effectColor, toastPrefix);
+          this.killSpecificSoldiers(hit, effectColor, toastPrefix, 'enemy');
         }
         return hit.length;
       },
@@ -880,7 +887,7 @@ export class LastBridgeEngine {
           (mx, mz) => Math.abs(mx - laneX) < halfWidth && mz >= zMin && mz <= zMax
         );
         if (hit.length > 0) {
-          this.killSpecificSoldiers(hit, effectColor, toastPrefix);
+          this.killSpecificSoldiers(hit, effectColor, toastPrefix, 'enemy');
         }
       },
       onBossDefeated: () => {
@@ -1611,6 +1618,7 @@ export class LastBridgeEngine {
     this.spaceTravel.start(targetPlanet);
     this.status = 'space_travel';
     this.sound.playUpgrade();
+    this.haptics.pulse('confirm');
     this.emitHud();
   }
 
@@ -1626,9 +1634,11 @@ export class LastBridgeEngine {
       isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
     ) {
       this.showToast(t('toast_nexo_destroyed'));
+      this.haptics.pulse('error');
       return;
     }
     this.sound.unlock();
+    this.haptics.pulse('confirm');
     if (
       this.activeTutorial === 'galaxy_travel' ||
       this.activeTutorial === 'galaxy_passive' ||
@@ -1709,7 +1719,10 @@ export class LastBridgeEngine {
 
   public buyUpgrade(key: UpgradeKey): boolean {
     const cost = getUpgradeCost(key, this.meta);
-    if (this.meta.coins < cost) return false;
+    if (this.meta.coins < cost) {
+      this.haptics.pulse('error');
+      return false;
+    }
     this.sound.unlock();
     this.meta.coins -= cost;
     if (key === 'squad') this.meta.startSquadLevel += 1;
@@ -1717,7 +1730,7 @@ export class LastBridgeEngine {
     else this.meta.fireRateLevel += 1;
     this.saveMeta();
     this.sound.playUpgrade();
-    this.haptics.pulse('tap');
+    this.haptics.pulse('upgrade');
     if (this.activeTutorial === 'postgame_upgrades') {
       this.dismissTutorial('postgame_upgrades');
     }
@@ -1751,6 +1764,7 @@ export class LastBridgeEngine {
     else this.meta.fireRateLevel += 1;
     this.saveMeta();
     this.sound.playUpgrade();
+    this.haptics.pulse('upgrade');
     const label = key === 'squad' ? t('upg_squad') : key === 'damage' ? t('upg_damage') : t('upg_fireRate');
     this.showToast(t('toast_free_upgrade', { label }));
     if (this.activeTutorial === 'postgame_upgrades') {
@@ -1764,6 +1778,7 @@ export class LastBridgeEngine {
     const amount = overrideAmount && overrideAmount > 0 ? overrideAmount : getAdCoinsReward(this.meta);
     this.addCoins(amount);
     this.sound.playUpgrade();
+    this.haptics.pulse('upgrade');
     this.showToast(t('toast_free_coins', { amount: formatNum(amount) }));
     if (this.activeTutorial === 'postgame_upgrades') {
       this.dismissTutorial('postgame_upgrades');
@@ -1779,6 +1794,7 @@ export class LastBridgeEngine {
     applyMarineSkin(skinId);
     this.saveMeta();
     this.sound.playUpgrade();
+    this.haptics.pulse('confirm');
     const def = MARINE_SKINS.find((s) => s.id === skinId);
     const skinKey =
       skinId === 'desert_commando'
@@ -1820,6 +1836,7 @@ export class LastBridgeEngine {
     if (this.meta.coins < def.priceCoins) {
       const missing = def.priceCoins - this.meta.coins;
       this.showToast(t('toast_skin_missing', { amount: formatNum(missing), name: skinName }));
+      this.haptics.pulse('error');
       this.emitHud();
       return false;
     }
@@ -1829,6 +1846,7 @@ export class LastBridgeEngine {
     applyMarineSkin(skinId);
     this.saveMeta();
     this.sound.playVictory();
+    this.haptics.pulse('upgrade');
     this.showToast(t('toast_skin_unlocked', { name: skinName.toUpperCase() }));
     this.emitHud();
     return true;
@@ -1842,11 +1860,13 @@ export class LastBridgeEngine {
     const canReplay = allowConquered || this.isPreviewMode() || this.qaCampaign;
     if (!canReplay && this.campaign.conqueredCities.includes(city.id)) {
       this.showToast(t('toast_zone_already_done'));
+      this.haptics.pulse('error');
       this.emitHud();
       return;
     }
     this.lastCityAllowedConquered = allowConquered;
     this.sound.unlock();
+    this.haptics.pulse('confirm');
     this.clearEntities();
     this.squadGroup.position.set(0, 0, PLAYER_Z);
     this.squadGroup.scale.setScalar(1);
@@ -2156,6 +2176,7 @@ export class LastBridgeEngine {
     this.status = 'defense';
     this.resetTelemetry('defense');
     this.sound.playWarTrumpet(false);
+    this.haptics.pulse('confirm');
     this.emitHud();
   }
 
@@ -2266,6 +2287,7 @@ export class LastBridgeEngine {
     this.sound.unlock();
     this.addCoins(total);
     this.sound.playUpgrade();
+    this.haptics.pulse('upgrade');
     this.showToast(
       multiplier === 3
         ? t('toast_tribute_x3', { amount: total })
@@ -2660,6 +2682,7 @@ export class LastBridgeEngine {
     this.showToast(`👑 ¡${cfg.name}!`);
     this.sound.playWarTrumpet(true);
     this.sound.playBossIntroStinger(true);
+    this.haptics.pulse('boss_appear');
     this.emitHud();
   }
 
@@ -3081,6 +3104,14 @@ export class LastBridgeEngine {
     return enabled;
   }
 
+  public pulseUiTap(): void {
+    this.haptics.pulse('ui_tap');
+  }
+
+  public pulseUiError(): void {
+    this.haptics.pulse('error');
+  }
+
   public resetProgress(): void {
     if (!this.qaCampaign && this.isPreviewMode()) {
       this.clearPreviewMode();
@@ -3493,6 +3524,7 @@ export class LastBridgeEngine {
     }
     this.syncSquadFormation();
     this.sound.playUpgrade();
+    this.haptics.pulse('upgrade');
   }
 
   private applyGateEffect(gate: ActiveGate): void {
@@ -3540,7 +3572,12 @@ export class LastBridgeEngine {
     return hits;
   }
 
-  private killSpecificSoldiers(indices: number[], effectColor = 0xef4444, toastPrefix?: string): number {
+  private killSpecificSoldiers(
+    indices: number[],
+    effectColor = 0xef4444,
+    toastPrefix?: string,
+    cause: 'enemy' | 'hazard' | 'mine' = 'hazard'
+  ): number {
     const visibleCount = this.getVisibleSoldierCount();
     if (visibleCount <= 0 || this.squadCount <= 0) return 0;
 
@@ -3598,6 +3635,9 @@ export class LastBridgeEngine {
     this.shakeTime = Math.min(0.28, 0.14 + uniqueIndices.length * 0.04);
     this.sound.playDamage();
     this.onDamageFlash();
+    if (totalKilled > 0 && (this.status === 'playing' || this.status === 'boss')) {
+      this.haptics.pulse(cause === 'enemy' ? 'troop_loss' : cause === 'mine' ? 'explosion' : 'hit');
+    }
     this.syncSquadFormation(false);
 
     if (toastPrefix) {
@@ -3684,6 +3724,7 @@ export class LastBridgeEngine {
     }
     this.showToast(`🤖 ¡${intro.name}!`);
     this.sound.playBossIntroStinger(false);
+    this.haptics.pulse('boss_appear');
     if (!this.qaCampaign) {
       this.emitHud();
     }
@@ -3878,7 +3919,7 @@ export class LastBridgeEngine {
     // Newly deployed reinforcements visibly enter from behind the bottom base line / fortress gate
     this.spawnSiegeAlly(kind, laneX, spawnZ);
     this.sound.playDeployUnit();
-    this.haptics.pulse('tap');
+    this.haptics.pulse('confirm');
     if (this.activeTutorial === 'siege_basics') {
       this.dismissTutorial('siege_basics');
     }
@@ -4165,6 +4206,7 @@ export class LastBridgeEngine {
         this.shakeTime = 0.55;
         this.sound.playExplosion(true);
         this.sound.playWarTrumpet(true);
+        this.haptics.pulse('explosion');
         this.grading?.pulseChroma(0.0055);
       }
 
@@ -4590,6 +4632,7 @@ export class LastBridgeEngine {
         remove = true;
         if (this.bastionHp <= 0) {
           this.vfx.spawnBurst(0, 2.2, BASTION_Z + 1.0, 0xfacc15, 28);
+          this.haptics.pulse('explosion');
           if (this.inCapitalGauntlet) {
             this.beginCapitalBreachTransition();
           } else {
@@ -4874,6 +4917,7 @@ export class LastBridgeEngine {
     this.score += 500 + zoneLvl * 250;
     this.addCoins(35 + zoneLvl * 16 + pIdx * 32);
     this.vfx.spawnBurst(0, 2.4, DEFENSE_WALL_Z - 1.5, 0x38bdf8, 28);
+    this.haptics.pulse('victory');
     if (found && this.inCapitalGauntlet && wasCapitalTd) {
       const planet = CAMPAIGN_PLANETS[found.planetIdx];
       const cap = getZoneCapitalCity(found.zone);
@@ -5410,7 +5454,7 @@ export class LastBridgeEngine {
         this.vfx.spawnBurst(en.x, 0.95, en.z, enemyCol, 7);
         this.scene.remove(en.rig.root);
         this.enemies.splice(i, 1);
-        this.killSpecificSoldiers([closestIdx], enemyCol);
+        this.killSpecificSoldiers([closestIdx], enemyCol, undefined, 'enemy');
       } else if (en.z > PLAYER_Z + 9) {
         this.scene.remove(en.rig.root);
         this.enemies.splice(i, 1);
@@ -5453,7 +5497,7 @@ export class LastBridgeEngine {
           this.vfx.spawnImpactRing(tr.x, 0.35, tr.z, 0xf97316, 2.3);
           this.scene.remove(tr.visual.group);
           this.traps.splice(i, 1);
-          this.killSpecificSoldiers(victims.length > 0 ? victims : triggeredBy, 0xf97316, t('toast_trap_mine'));
+          this.killSpecificSoldiers(victims.length > 0 ? victims : triggeredBy, 0xf97316, t('toast_trap_mine'), 'mine');
           this.recordTrapHit('mineCluster');
           continue;
         }

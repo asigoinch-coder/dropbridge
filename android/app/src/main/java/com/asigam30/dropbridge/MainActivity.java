@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NativeTtsPlugin.class);
+        registerPlugin(NativeHapticsPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
