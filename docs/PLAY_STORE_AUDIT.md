@@ -14,7 +14,7 @@ Todo el trabajo técnico, legal, de privacidad, de optimización y de empaquetad
 | Área | Estado | Resultado |
 |---|---|---|
 | **Modo Admin / Cheats en UI** | `PASS` | Eliminado por completo (sin botones, sin modal, sin clave de backup). |
-| **Control de vibración móvil** | `PASS` | Interruptor **Vibración: ON/OFF** en Ajustes (`localStorage` + `navigator.vibrate` + permiso `VIBRATE`). |
+| **Control de vibración móvil** | `PASS` | Interruptor **Vibración: ON/OFF** en Ajustes (`localStorage` + `NativeHapticsPlugin` nativo Android + fallback `navigator.vibrate` + permiso `VIBRATE`). |
 | **Voces `edge-tts` (sin licencia comercial)** | `PASS` | Eliminados los 1.533 MP3 (`-49,04 MB`). `VoiceController` usa **Web Speech API nativa del dispositivo** + subtítulos. |
 | **Compras simuladas (`€` demo)** | `PASS` | Eliminados `#overlay-iap`, `SHOP_COIN_PACKS`, `purchaseCoinPack` y precios ficticios. Declaración: **Sin compras integradas**. |
 | **Anuncios simulados ("ver vídeo")** | `PASS` | Reemplazados por **Suministros Vanguard / Bonos tácticos gratuitos** (20 idiomas). Declaración: **Sin anuncios**. |
@@ -23,7 +23,7 @@ Todo el trabajo técnico, legal, de privacidad, de optimización y de empaquetad
 | **Hardening XSS & flags URL de depuración** | `PASS` | `escapeHtml()` en `innerHTML`; `preview*` y `__DROPBRIDGE_QA__` solo en `import.meta.env.DEV`. |
 | **Optimización de cómics y peso final** | `PASS` | 62 viñetas comprimidas (`61,82 MB → 7,45 MB`, `-88 %`, `1024px` JPEG q=82). **`dist/` = `15,53 MB`**, **`app-release.aab` = `15,84 MB`**. |
 | **Pre-comprobación de marca `"Dropbridge"`** | `PASS` | Búsqueda web en USPTO y EUIPO: **sin marcas registradas de videojuegos** en clases 9/41 (solo existe una app ajena de Shopify, *DropBridge*, para e-commerce). |
-| **Proyecto Android Capacitor + iconos + CI** | `PASS` | `android/` (`minSdk 24`, `compileSdk 35`, `targetSdk 35`, `allowBackup="false"`, vertical, `VIBRATE`, firma opcional via `keystore.properties`) + `.github/workflows/android-release.yml` + `docs/store/icon-512.png` y `feature-1024x500.png`. |
+| **Proyecto Android Capacitor + iconos + kit tienda** | `PASS` | `android/` (`minSdk 24`, `compileSdk 35`, `targetSdk 35`, `allowBackup="false"`, vertical, `VIBRATE`, `NativeTtsPlugin`, `NativeHapticsPlugin`, firma opcional via `keystore.properties`) + pantalla de carga `#boot-screen` + kit completo de Play Store en `store-assets/` (icono 512×512, banner/anuncio 1024×500, 8 capturas ES + 8 EN 1080×1920 y `PLAY_STORE_LISTING.md`). |
 | **Política de Privacidad pública lista** | `PASS` | `docs/privacy.html`, `docs/index.html` y `docs/PRIVACY_POLICY.md` listos para GitHub Pages (gratis, HTTPS) + modal `#overlay-legal` en 20 idiomas. |
 | **Dependencias (`npm audit`)** | `PASS (runtime)` | **0 vulnerabilidades de runtime** (`three`, `@capacitor/core`). Hay 1 aviso transitivo *solo en dev* (`tar` dentro de `@capacitor/cli`, nunca incluido en `dist/` ni en el `.aab`). |
 
@@ -37,7 +37,7 @@ Todo el trabajo técnico, legal, de privacidad, de optimización y de empaquetad
 - **Efectos de sonido (`public/sfx/*.mp3`, 4,05 MB):** **Mixkit Sound Effects Free License** (uso comercial en apps/juegos permitido; no redistribuir sueltos).
 - **Tipografías (`@fontsource/chakra-petch`, `@fontsource/inter`):** **SIL OFL 1.1**.
 - **Narración:** **Web Speech API nativa del dispositivo** (sin redistribuir audio de terceros).
-- **Iconos y banner (`docs/store/*.png`, `android/.../mipmap-*`):** SVG vectoriales originales creados para Dropbridge.
+- **Iconos, banner y capturas de tienda (`store-assets/`, `docs/store/`, `android/.../mipmap-*`):** arte promocional original generado para Dropbridge y capturas reales in-game del propio juego.
 - **Ilustraciones de cómics (`src/assets/**`, 7,45 MB):** revisar visualmente antes de publicar que ninguna viñeta imite personajes/marcas protegidas de terceros y que los términos de tu cuenta permitan uso comercial.
 
 ---
