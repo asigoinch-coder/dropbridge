@@ -585,6 +585,7 @@ const engine = new LastBridgeEngine(
     latestHud = snap;
     if (snap.assetsReady && !engineReady) {
       engineReady = true;
+      engine.resize();
       btnPlay.disabled = false;
       btnRecord.disabled = false;
       statusEl.textContent = '✅ Estudio listo. Pulsa "Grabar y guardar MP4" para generar el tráiler.';
@@ -620,8 +621,9 @@ async function runTrailer(recordToDisk: boolean): Promise<void> {
   await setLanguage(lang);
   await document.fonts.ready;
 
-  // Pre-warm live runner scene so frame 00:00 is immediately vivid action (zero blank frame)
+  // Pre-warm live runner scene at exact 1:1 aspect ratio so frame 00:00 is crisp & unstretched
   showcase.close();
+  engine.resize();
   engine.studioSwitchScene('runner');
   await new Promise((r) => setTimeout(r, 750));
 

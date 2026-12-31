@@ -152,8 +152,8 @@ Initial release of Dropbridge!
 | `store-assets/screenshots/es/08-skins-3d.png` | `1080 × 1920` PNG | Captura teléfono ES 8 — Vitrina 3D de skins (gratis) |
 | `store-assets/screenshots/en/01-squad-runner.png` .. `08-3d-skins.png` | `1080 × 1920` PNG | Capturas teléfono EN (las 8 modalidades) |
 | `store-assets/raw/01.png` .. `08.png` | Captura nativa | Recortes limpios in-game sin marco (por si quieres reeditar o crear vídeo) |
-| `store-assets/video/dropbridge-trailer-es-1080x1920.mp4` | `1080 × 1920` MP4 (60 FPS, 30 s, `31,90 MB`) | Tráiler promocional ES (con banda sonora WebAudio 128 BPM) |
-| `store-assets/video/dropbridge-trailer-en-1080x1920.mp4` | `1080 × 1920` MP4 (60 FPS, 30 s, `35,40 MB`) | Promotional trailer EN (with 128 BPM WebAudio soundtrack) |
+| `store-assets/video/dropbridge-trailer-es-1080x1920.mp4` | `1080 × 1920` MP4 (60 FPS, 30 s, `31,23 MB`) | Tráiler promocional ES (con banda sonora WebAudio 128 BPM) |
+| `store-assets/video/dropbridge-trailer-en-1080x1920.mp4` | `1080 × 1920` MP4 (60 FPS, 30 s, `35,46 MB`) | Promotional trailer EN (with 128 BPM WebAudio soundtrack) |
 
 ---
 

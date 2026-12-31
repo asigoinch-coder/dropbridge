@@ -94,14 +94,19 @@
         top: 0;
         pointer-events: none;
       }
+      #engine-host {
+        width: 742px;
+        height: 1324px;
+        display: block;
+      }
       #engine-canvas {
-        width: 480px;
-        height: 854px;
+        width: 100%;
+        height: 100%;
         display: block;
       }
       #showcase-host {
-        width: 480px;
-        height: 400px;
+        width: 706px;
+        height: 740px;
         display: block;
       }
       .shop-3d-canvas {
@@ -135,7 +140,9 @@
     </div>
 
     <div class="offscreen-hosts" aria-hidden="true">
-      <canvas id="engine-canvas" width="480" height="854"></canvas>
+      <div id="engine-host">
+        <canvas id="engine-canvas" width="742" height="1324"></canvas>
+      </div>
       <div id="showcase-host"></div>
     </div>
 
