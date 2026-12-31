@@ -635,6 +635,11 @@ export class LastBridgeEngine {
 
   private rafId = 0;
   private lastFrameTime = 0;
+  private hudEmitAccum = 0;
+  private readonly isMobile =
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  private readonly usePostProcessing = !this.isMobile;
   private passivePopupNonce = 0;
   private passiveTickTimer = 0;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -789,9 +794,9 @@ export class LastBridgeEngine {
       antialias: true,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.35 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.98;
 
@@ -1427,8 +1432,10 @@ export class LastBridgeEngine {
     if (width <= 0 || height <= 0) return;
 
     this.renderer.setSize(width, height, false);
-    this.composer.setSize(width, height);
-    this.bloomPass.setSize(width, height);
+    if (this.usePostProcessing) {
+      this.composer.setSize(width, height);
+      this.bloomPass.setSize(width, height);
+    }
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
@@ -6413,14 +6420,7 @@ export class LastBridgeEngine {
       veilChanged = true;
     }
     this.stepSimulation(dt);
-    this.grading.setBiome(this.getCurrentPlanet().id);
-    this.grading.setSpaceMode(
-      this.status === 'space_travel' ||
-        (this.status === 'landing' && this.activeLandingPhase === 'approach')
-    );
-    this.grading.pass.enabled = true;
-    this.grading.update(dt);
-    if (
+    const shouldThrottleEmit =
       veilChanged ||
       this.status === 'intro_comic' ||
       this.status === 'landing' ||
@@ -6430,11 +6430,30 @@ export class LastBridgeEngine {
       this.status === 'siege' ||
       this.status === 'defense' ||
       this.status === 'capital_td' ||
-      this.status === 'space_travel'
-    ) {
-      this.emitHud();
+      this.status === 'space_travel';
+    if (shouldThrottleEmit) {
+      this.hudEmitAccum += dt;
+      if (this.hudEmitAccum >= 0.075) {
+        this.hudEmitAccum = 0;
+        this.emitHud();
+      }
     }
-    this.composer.render();
+    // Skip 3D render completely while full-screen 2D comic covers the canvas
+    if (this.status === 'intro_comic') {
+      return;
+    }
+    if (this.usePostProcessing) {
+      this.grading.setBiome(this.getCurrentPlanet().id);
+      this.grading.setSpaceMode(
+        this.status === 'space_travel' ||
+          (this.status === 'landing' && this.activeLandingPhase === 'approach')
+      );
+      this.grading.pass.enabled = true;
+      this.grading.update(dt);
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 
   public dispose(): void {

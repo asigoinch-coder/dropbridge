@@ -255,7 +255,12 @@ export function createEnvironment(
   const sun = new THREE.DirectionalLight(0xfff0d4, 2.25);
   sun.position.set(-15, 24, 14);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const isMobileGpu =
+    typeof navigator !== 'undefined' &&
+    (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      Boolean(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches));
+  const shadowRes = isMobileGpu ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowRes, shadowRes);
   sun.shadow.camera.near = 4;
   sun.shadow.camera.far = 90;
   sun.shadow.camera.left = -15;

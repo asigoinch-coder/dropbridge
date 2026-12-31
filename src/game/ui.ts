@@ -1987,45 +1987,49 @@ export class GameUi {
       }
     }
 
-    const adCoinsReward = getAdCoinsReward(snapshot.meta);
-    for (const el of this.postgameCoinsEls) {
-      el.textContent = snapshot.coins.toLocaleString('es-ES');
-    }
-    for (const btn of this.adCoinsButtons) {
-      if (btn.classList.contains('shop-video-banner')) continue;
-      const amount = formatNum(adCoinsReward);
-      btn.textContent = btn.classList.contains('compact')
-        ? t('supply_btn_compact', { amount })
-        : t('supply_btn_full', { amount });
-    }
-    this.shopVideoSub.textContent = t('shop_video_sub', { amount: formatNum(SHOP_AD_COINS_REWARD) });
-    this.renderShopSkins(snapshot.meta.ownedSkins, snapshot.meta.equippedSkin, snapshot.coins);
+    if (inMenu || inOutcome) {
+      const adCoinsReward = getAdCoinsReward(snapshot.meta);
+      for (const el of this.postgameCoinsEls) {
+        el.textContent = snapshot.coins.toLocaleString('es-ES');
+      }
+      for (const btn of this.adCoinsButtons) {
+        if (btn.classList.contains('shop-video-banner')) continue;
+        const amount = formatNum(adCoinsReward);
+        btn.textContent = btn.classList.contains('compact')
+          ? t('supply_btn_compact', { amount })
+          : t('supply_btn_full', { amount });
+      }
+      this.shopVideoSub.textContent = t('shop_video_sub', { amount: formatNum(SHOP_AD_COINS_REWARD) });
+      if (inMenu) {
+        this.renderShopSkins(snapshot.meta.ownedSkins, snapshot.meta.equippedSkin, snapshot.coins);
+      }
 
-    const canAffordNewSkin = MARINE_SKINS.some(
-      (s) => !snapshot.meta.ownedSkins.includes(s.id) && snapshot.coins >= s.priceCoins
-    );
-    this.navShopDot.classList.toggle('hidden', !canAffordNewSkin);
+      const canAffordNewSkin = MARINE_SKINS.some(
+        (s) => !snapshot.meta.ownedSkins.includes(s.id) && snapshot.coins >= s.priceCoins
+      );
+      this.navShopDot.classList.toggle('hidden', !canAffordNewSkin);
 
-    for (const btn of this.upgradeButtons) {
-      const key = btn.dataset.upgrade as UpgradeKey;
-      const lvl =
-        key === 'squad'
-          ? snapshot.meta.startSquadLevel
-          : key === 'damage'
-            ? snapshot.meta.damageLevel
-            : snapshot.meta.fireRateLevel;
-      const cost = getUpgradeCost(key, snapshot.meta);
-      const canAfford = snapshot.coins >= cost;
+      for (const btn of this.upgradeButtons) {
+        const key = btn.dataset.upgrade as UpgradeKey;
+        const lvl =
+          key === 'squad'
+            ? snapshot.meta.startSquadLevel
+            : key === 'damage'
+              ? snapshot.meta.damageLevel
+              : snapshot.meta.fireRateLevel;
+        const cost = getUpgradeCost(key, snapshot.meta);
+        const canAfford = snapshot.coins >= cost;
 
-      const lvlEl = btn.querySelector<HTMLElement>(`[data-upg-lvl="${key}"]`);
-      const costEl = btn.querySelector<HTMLElement>(`[data-upg-cost="${key}"]`);
-      if (lvlEl) lvlEl.textContent = t('upg_lvl', { lvl });
-      if (costEl) costEl.textContent = canAfford ? String(cost) : `${cost} $ · ⚡`;
-      btn.classList.toggle('ad-upgrade', !canAfford);
-      btn.disabled = false;
-      btn.title = canAfford
-        ? t('upg_tooltip_buy', { cost })
-        : t('upg_tooltip_ad', { cost, lvl: lvl + 1 });
+        const lvlEl = btn.querySelector<HTMLElement>(`[data-upg-lvl="${key}"]`);
+        const costEl = btn.querySelector<HTMLElement>(`[data-upg-cost="${key}"]`);
+        if (lvlEl) lvlEl.textContent = t('upg_lvl', { lvl });
+        if (costEl) costEl.textContent = canAfford ? String(cost) : `${cost} $ · ⚡`;
+        btn.classList.toggle('ad-upgrade', !canAfford);
+        btn.disabled = false;
+        btn.title = canAfford
+          ? t('upg_tooltip_buy', { cost })
+          : t('upg_tooltip_ad', { cost, lvl: lvl + 1 });
+      }
     }
 
     if (snapshot.status === 'victory') {

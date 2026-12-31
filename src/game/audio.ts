@@ -47,6 +47,8 @@ const CORE_PRELOAD_KEYS: SfxKey[] = [
   'impact_hit',
   'impact_wood',
   'explosion_short',
+  'explosion_heavy',
+  'space_shield_hit',
   'ui_confirm',
   'ui_gate_ok',
   'ui_gate_bad',
@@ -60,7 +62,6 @@ const SECONDARY_PRELOAD_KEYS: SfxKey[] = [
   'space_whoosh',
   'space_boost',
   'space_coin',
-  'space_shield_hit',
   'space_arrival',
   'orbital_flyby',
   'reentry',
@@ -71,7 +72,6 @@ const SECONDARY_PRELOAD_KEYS: SfxKey[] = [
   'boss_final_horn',
   'victory_fanfare',
   'game_over',
-  'explosion_heavy',
   'explosion_debris',
   'drop_pod'
 ];
@@ -100,8 +100,12 @@ export class SoundController {
   private preloaded = false;
 
   private readonly cache = new Map<SfxKey, DecodedSfx>();
+  private readonly rawCache = new Map<SfxKey, ArrayBuffer>();
+  private readonly rawInFlight = new Map<SfxKey, Promise<ArrayBuffer | null>>();
   private readonly inFlight = new Map<SfxKey, Promise<DecodedSfx | null>>();
   private spaceLoopBuffer: AudioBuffer | null = null;
+  private rawPrefetchStarted = false;
+  private listenersBound = false;
 
   private lastShotSoundAt = 0;
   private lastBarrelHitAt = 0;
@@ -128,6 +132,68 @@ export class SoundController {
     } catch {
       this.muted = false;
     }
+    if (typeof window !== 'undefined') {
+      this.bindGlobalUnlock();
+      void this.prefetchRawAll();
+    }
+  }
+
+  private bindGlobalUnlock(): void {
+    if (this.listenersBound) return;
+    this.listenersBound = true;
+    const wake = () => {
+      if (!this.muted) this.unlock();
+    };
+    window.addEventListener('pointerdown', wake, { passive: true });
+    window.addEventListener('touchstart', wake, { passive: true });
+    window.addEventListener('keydown', wake, { passive: true });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !this.muted && this.ctx && this.ctx.state === 'suspended') {
+          void this.ctx
+            .resume()
+            .then(() => {
+              if (this.spaceEngineDesired && !this.spaceEngineRunning && !this.muted) {
+                this.startSpaceEngine();
+              }
+            })
+            .catch(() => {});
+        }
+      });
+    }
+  }
+
+  private async prefetchRawAll(): Promise<void> {
+    if (this.rawPrefetchStarted) return;
+    this.rawPrefetchStarted = true;
+    const allKeys: SfxKey[] = [...CORE_PRELOAD_KEYS, ...SECONDARY_PRELOAD_KEYS];
+    for (let i = 0; i < allKeys.length; i += 6) {
+      await Promise.all(allKeys.slice(i, i + 6).map((k) => this.fetchRawSample(k)));
+    }
+  }
+
+  private fetchRawSample(key: SfxKey): Promise<ArrayBuffer | null> {
+    const existing = this.rawCache.get(key);
+    if (existing) return Promise.resolve(existing);
+    const pending = this.rawInFlight.get(key);
+    if (pending) return pending;
+
+    const p = fetch(`./sfx/${key}.mp3`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((ab) => {
+        this.rawCache.set(key, ab);
+        return ab;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.rawInFlight.delete(key);
+      });
+
+    this.rawInFlight.set(key, p);
+    return p;
   }
 
   public isMuted(): boolean {
@@ -198,9 +264,10 @@ export class SoundController {
   }
 
   private async preloadAll(): Promise<void> {
-    await Promise.all(CORE_PRELOAD_KEYS.map((k) => this.loadSample(k)));
-    for (const k of SECONDARY_PRELOAD_KEYS) {
-      void this.loadSample(k);
+    // Decode in gentle batches of 4 so Android WebView audio threads never choke
+    const allKeys: SfxKey[] = [...CORE_PRELOAD_KEYS, ...SECONDARY_PRELOAD_KEYS];
+    for (let i = 0; i < allKeys.length; i += 4) {
+      await Promise.all(allKeys.slice(i, i + 4).map((k) => this.loadSample(k)));
     }
   }
 
@@ -252,14 +319,11 @@ export class SoundController {
     if (pending) return pending;
     if (!this.ctx) return Promise.resolve(null);
 
-    const p = fetch(`./sfx/${key}.mp3`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.arrayBuffer();
-      })
+    const p = this.fetchRawSample(key)
       .then((ab) => {
-        if (!this.ctx) throw new Error('No AudioContext');
-        return this.ctx.decodeAudioData(ab);
+        if (!ab || !this.ctx) throw new Error('No buffer or AudioContext');
+        // Slice so cached ArrayBuffer stays reusable if decodeAudioData detaches it
+        return this.ctx.decodeAudioData(ab.slice(0));
       })
       .then((buffer) => {
         const entry: DecodedSfx = {
@@ -329,18 +393,40 @@ export class SoundController {
   }
 
   private playSample(key: SfxKey, opts: PlayOpts): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
-    const cached = this.cache.get(key);
-    if (cached) {
-      this.playDecoded(cached, opts);
+    if (this.muted) return;
+    if (!this.ctx) {
+      this.unlock();
+    }
+    if (!this.ctx) return;
+    const requestedAt = performance.now();
+
+    const triggerWhenReady = () => {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      const cached = this.cache.get(key);
+      if (cached) {
+        this.playDecoded(cached, opts);
+        return;
+      }
+      void this.loadSample(key).then((entry) => {
+        if (!entry || !opts.playWhenReady) return;
+        if (this.muted || performance.now() - requestedAt > 1800) return;
+        this.playDecoded(entry, opts);
+      });
+    };
+
+    if (this.ctx.state === 'suspended') {
+      void this.ctx
+        .resume()
+        .then(() => {
+          if (opts.playWhenReady && performance.now() - requestedAt <= 1800) {
+            triggerWhenReady();
+          }
+        })
+        .catch(() => {});
       return;
     }
-    const requestedAt = performance.now();
-    void this.loadSample(key).then((entry) => {
-      if (!entry || !opts.playWhenReady) return;
-      if (this.muted || performance.now() - requestedAt > 500) return;
-      this.playDecoded(entry, opts);
-    });
+
+    triggerWhenReady();
   }
 
   // -------------------------------------------------------------------------
@@ -493,12 +579,12 @@ export class SoundController {
   }
 
   public playSpaceRingBoost(): void {
-    this.playSample('space_coin', { volume: 0.34, maxDuration: 0.7 });
-    this.playSample('space_boost', { volume: 0.3, rate: 1.1, maxDuration: 0.75 });
+    this.playSample('space_coin', { volume: 0.34, maxDuration: 0.7, playWhenReady: true });
+    this.playSample('space_boost', { volume: 0.3, rate: 1.1, maxDuration: 0.75, playWhenReady: true });
   }
 
   public playSpaceShieldHit(): void {
-    this.playSample('space_shield_hit', { volume: 0.52, maxDuration: 0.95, fadeOut: 0.15 });
+    this.playSample('space_shield_hit', { volume: 0.52, maxDuration: 0.95, fadeOut: 0.15, playWhenReady: true });
   }
 
   public playHyperspaceArrival(): void {
@@ -555,7 +641,8 @@ export class SoundController {
         rate: 0.95,
         rateJitter: 0.08,
         maxDuration: 0.85,
-        fadeOut: 0.12
+        fadeOut: 0.12,
+        playWhenReady: true
       });
     }
   }
@@ -585,12 +672,12 @@ export class SoundController {
   }
 
   public playTdBuild(): void {
-    this.playSample('ui_deploy', { volume: 0.3, maxDuration: 0.45 });
-    this.playSample('ui_confirm', { volume: 0.28, maxDuration: 0.5 });
+    this.playSample('ui_deploy', { volume: 0.3, maxDuration: 0.45, playWhenReady: true });
+    this.playSample('ui_confirm', { volume: 0.28, maxDuration: 0.5, playWhenReady: true });
   }
 
   public playDeployUnit(): void {
-    this.playSample('ui_deploy', { volume: 0.32, rate: 1.08, rateJitter: 0.05, maxDuration: 0.45 });
+    this.playSample('ui_deploy', { volume: 0.32, rate: 1.08, rateJitter: 0.05, maxDuration: 0.45, playWhenReady: true });
   }
 
   // -------------------------------------------------------------------------
@@ -625,11 +712,11 @@ export class SoundController {
   }
 
   public playBarrelBreak(): void {
-    this.playSample('explosion_short', { volume: 0.36, rate: 1.15, rateJitter: 0.06, maxDuration: 0.55 });
+    this.playSample('explosion_short', { volume: 0.36, rate: 1.15, rateJitter: 0.06, maxDuration: 0.55, playWhenReady: true });
   }
 
   public playGate(positive: boolean): void {
-    this.playSample(positive ? 'ui_gate_ok' : 'ui_gate_bad', { volume: 0.36, maxDuration: 0.65 });
+    this.playSample(positive ? 'ui_gate_ok' : 'ui_gate_bad', { volume: 0.36, maxDuration: 0.65, playWhenReady: true });
   }
 
   public playEnemyPop(): void {
@@ -640,7 +727,7 @@ export class SoundController {
   }
 
   public playUpgrade(): void {
-    this.playSample('ui_confirm', { volume: 0.36, maxDuration: 0.65 });
+    this.playSample('ui_confirm', { volume: 0.36, maxDuration: 0.65, playWhenReady: true });
   }
 
   public playBossHit(): void {
@@ -651,7 +738,7 @@ export class SoundController {
   }
 
   public playDamage(): void {
-    this.playSample('space_shield_hit', { volume: 0.38, rate: 1.05, maxDuration: 0.55 });
+    this.playSample('space_shield_hit', { volume: 0.38, rate: 1.05, maxDuration: 0.55, playWhenReady: true });
   }
 
   public playVictory(): void {
