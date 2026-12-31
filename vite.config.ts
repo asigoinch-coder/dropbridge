@@ -70,6 +70,18 @@ export default defineConfig({
   },
   plugins: [
     {
+      name: 'dropbridge-prod-csp',
+      apply: 'build',
+      transformIndexHtml(html) {
+        const csp =
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+        return html.replace(
+          '<meta name="referrer" content="no-referrer" />',
+          `<meta name="referrer" content="no-referrer" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`
+        );
+      }
+    },
+    {
       name: 'dropbridge-dev-telemetry',
       configureServer(server) {
         server.middlewares.use('/__telemetry', (req, res, next) => {

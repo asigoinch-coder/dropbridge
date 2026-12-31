@@ -46,11 +46,7 @@ import { PlanetGlobeView } from './planetMap';
 import { SkinShowcase } from './skinShowcase';
 import {
   CINEMATIC_REEL_ITEMS,
-  computeAdminRecommendedMeta,
   getAdCoinsReward,
-  getEffectiveDamageMult,
-  getEffectiveFireRateMult,
-  getEffectiveStartSquad,
   getUpgradeCost,
   MARINE_SKINS,
   PASSIVE_VAULT_MAX_SEC,
@@ -58,9 +54,6 @@ import {
   SHOP_COIN_PACKS,
   STORY_COMIC_CHAPTERS,
   TD_BUILD_CONFIGS,
-  type AdminLaunchMode,
-  type AdminLaunchRequest,
-  type BossArchetype,
   type HudSnapshot,
   type MarineSkinDef,
   type MarineSkinId,
@@ -79,6 +72,7 @@ export interface UiHandlers {
   onRetry: () => void;
   onReturnMap: () => void;
   onToggleMute: () => void;
+  onToggleHaptics: () => void;
   onResetProgress: () => void;
   onBuyUpgrade: (key: UpgradeKey) => void;
   onGrantAdUpgrade: (key: UpgradeKey) => void;
@@ -94,12 +88,6 @@ export interface UiHandlers {
   onSkipTdPrep: () => void;
   onTravelToPlanet: (planetIdx: number) => void;
   onFastTravelToPlanet: (planetIdx: number) => void;
-  onAdminSetPaused: (paused: boolean) => void;
-  onAdminLaunch: (req: AdminLaunchRequest) => void;
-  onAdminUnlockAll: () => void;
-  onAdminGrantCoins: () => void;
-  onAdminSimulatePassiveHour: () => void;
-  onAdminRestoreBackup: () => void;
   onCollectPassiveCoins: (multiplier: 1 | 3) => void;
   onSkipLanding: () => void;
   onAdvanceComic: () => void;
@@ -161,38 +149,24 @@ export class GameUi {
 
   private toastBanner = document.getElementById('toast-banner')!;
   private muteBtn = document.getElementById('mute-btn')!;
-  private ingameAdminBtn = document.getElementById('ingame-admin-btn') as HTMLButtonElement;
   private cinematicReelBar = document.getElementById('cinematic-reel-bar')!;
   private reelPrevBtn = document.getElementById('reel-prev-btn') as HTMLButtonElement;
   private reelSelect = document.getElementById('reel-select') as HTMLSelectElement;
   private reelReplayBtn = document.getElementById('reel-replay-btn') as HTMLButtonElement;
   private reelNextBtn = document.getElementById('reel-next-btn') as HTMLButtonElement;
   private reelExitBtn = document.getElementById('reel-exit-btn') as HTMLButtonElement;
-  private openAdminBtn = document.getElementById('open-admin-btn') as HTMLButtonElement;
-  private overlayAdmin = document.getElementById('overlay-admin')!;
-  private adminCloseBtn = document.getElementById('admin-close-btn') as HTMLButtonElement;
-  private adminPlanetSelect = document.getElementById('admin-planet') as HTMLSelectElement;
-  private adminRegionSelect = document.getElementById('admin-region') as HTMLSelectElement;
-  private adminCitySelect = document.getElementById('admin-city') as HTMLSelectElement;
-  private adminModeSelect = document.getElementById('admin-mode') as HTMLSelectElement;
-  private adminTdEntranceRow = document.getElementById('admin-td-entrance-row')!;
-  private adminTdEntranceSelect = document.getElementById('admin-td-entrance') as HTMLSelectElement;
-  private adminBossTypeRow = document.getElementById('admin-boss-type-row')!;
-  private adminBossTypeSelect = document.getElementById('admin-boss-type') as HTMLSelectElement;
-  private adminAutoLevelCheck = document.getElementById('admin-autolevel') as HTMLInputElement;
-  private adminLevelPreview = document.getElementById('admin-level-preview')!;
-  private adminLaunchBtn = document.getElementById('admin-launch-btn') as HTMLButtonElement;
-  private adminUnlockAllBtn = document.getElementById('admin-unlock-all-btn') as HTMLButtonElement;
-  private adminCoinsBtn = document.getElementById('admin-coins-btn') as HTMLButtonElement;
-  private adminSimHourBtn = document.getElementById('admin-sim-hour-btn') as HTMLButtonElement;
-  private adminRestoreBtn = document.getElementById('admin-restore-btn') as HTMLButtonElement;
-  private adminReturnMapBtn = document.getElementById('admin-return-map-btn') as HTMLButtonElement;
   private passiveVaultBtn = document.getElementById('passive-vault-btn') as HTMLButtonElement;
   private passiveVaultLabel = document.getElementById('passive-vault-label')!;
   private mapSettingsBtn = document.getElementById('map-settings-btn') as HTMLButtonElement;
   private mapSettingsMenu = document.getElementById('map-settings-menu')!;
   private mapMuteBtn = document.getElementById('map-mute-btn') as HTMLButtonElement;
   private mapMuteLabel = document.getElementById('map-mute-label')!;
+  private mapHapticsBtn = document.getElementById('map-haptics-btn') as HTMLButtonElement;
+  private mapHapticsLabel = document.getElementById('map-haptics-label')!;
+  private openLegalBtn = document.getElementById('open-legal-btn') as HTMLButtonElement;
+  private overlayLegal = document.getElementById('overlay-legal')!;
+  private legalCloseBtn = document.getElementById('legal-close-btn') as HTMLButtonElement;
+  private legalOkBtn = document.getElementById('legal-ok-btn') as HTMLButtonElement;
   private langSelect = document.getElementById('lang-select') as HTMLSelectElement;
   private resetBtnLabel = document.getElementById('reset-btn-label')!;
   private shopSheet = document.getElementById('shop-sheet')!;
@@ -429,6 +403,22 @@ export class GameUi {
     });
     this.mapMuteBtn.addEventListener('click', () => {
       handlers.onToggleMute();
+    });
+    this.mapHapticsBtn.addEventListener('click', () => {
+      handlers.onToggleHaptics();
+    });
+    this.openLegalBtn.addEventListener('click', () => {
+      this.closeSettingsMenu();
+      this.overlayLegal.classList.remove('hidden');
+    });
+    this.legalCloseBtn.addEventListener('click', () => {
+      this.overlayLegal.classList.add('hidden');
+    });
+    this.legalOkBtn.addEventListener('click', () => {
+      this.overlayLegal.classList.add('hidden');
+    });
+    this.overlayLegal.addEventListener('click', (e) => {
+      if (e.target === this.overlayLegal) this.overlayLegal.classList.add('hidden');
     });
 
     this.openGalaxyBtn.addEventListener('click', () => {
@@ -694,7 +684,6 @@ export class GameUi {
       this.langSelect.value = lang;
       this.globeView.invalidateLabels();
       this.populateLocalizedSelects();
-      this.updateAdminPreview();
       this.lastShopSig = '';
       this.lastComicsSig = '';
       this.lastMapSignature = '';
@@ -705,7 +694,7 @@ export class GameUi {
       }
     });
 
-    // Populate Admin Mode planet dropdown & cinematics reel selector
+    // Populate cinematics reel selector (dev preview only)
     this.populateLocalizedSelects();
     this.cinematicReelBar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.cinematicReelBar.addEventListener('click', (e) => e.stopPropagation());
@@ -718,70 +707,6 @@ export class GameUi {
       if (Number.isFinite(idx)) handlers.onStartCinematicReel(idx);
     });
 
-    this.openAdminBtn.addEventListener('click', () => {
-      this.closeSettingsMenu();
-      this.openAdminModal();
-    });
-    this.ingameAdminBtn.addEventListener('click', () => this.openAdminModal());
-    this.adminCloseBtn.addEventListener('click', () => this.closeAdminModal());
-    this.overlayAdmin.addEventListener('click', (e) => {
-      if (e.target === this.overlayAdmin) this.closeAdminModal();
-    });
-    this.adminPlanetSelect.addEventListener('change', () => {
-      this.populateAdminRegions(0);
-      this.populateAdminCities(0, 0);
-      this.updateAdminPreview();
-    });
-    this.adminRegionSelect.addEventListener('change', () => {
-      this.populateAdminCities(0, 0);
-      this.updateAdminPreview();
-    });
-    this.adminCitySelect.addEventListener('change', () => this.updateAdminPreview());
-    this.adminModeSelect.addEventListener('change', () => this.updateAdminPreview());
-    this.adminAutoLevelCheck.addEventListener('change', () => this.updateAdminPreview());
-
-    this.adminLaunchBtn.addEventListener('click', () => {
-      const planetIndex = Number(this.adminPlanetSelect.value) || 0;
-      const regionIndex = Number(this.adminRegionSelect.value) || 0;
-      const [tStr, cStr] = (this.adminCitySelect.value || '0:0').split(':');
-      const territoryIndex = Number(tStr) || 0;
-      const cityIndex = Number(cStr) || 0;
-      const mode = (this.adminModeSelect.value as AdminLaunchMode) || 'runner';
-      const tdEntranceIndex = Number(this.adminTdEntranceSelect.value) || 0;
-      const bossArchetype = (this.adminBossTypeSelect.value as BossArchetype | 'auto') || 'auto';
-      const autoLevel = this.adminAutoLevelCheck.checked;
-
-      this.overlayAdmin.classList.add('hidden');
-      this.setShopSheetOpen(false, true);
-      this.setComicsSheetOpen(false, true);
-      this.handlers.onAdminSetPaused(false);
-      this.mapLevel = 'globe';
-      this.lastMapSignature = '';
-      this.globeView.resetZoomInstant();
-      this.handlers.onAdminLaunch({
-        planetIndex,
-        regionIndex,
-        territoryIndex,
-        cityIndex,
-        mode,
-        tdEntranceIndex,
-        bossArchetype,
-        autoLevel
-      });
-    });
-
-    this.adminUnlockAllBtn.addEventListener('click', () => {
-      this.overlayAdmin.classList.add('hidden');
-      this.handlers.onAdminUnlockAll();
-    });
-    this.adminCoinsBtn.addEventListener('click', () => {
-      this.handlers.onAdminGrantCoins();
-    });
-    this.adminSimHourBtn.addEventListener('click', () => {
-      this.overlayAdmin.classList.add('hidden');
-      this.handlers.onAdminSetPaused(false);
-      this.handlers.onAdminSimulatePassiveHour();
-    });
     this.passiveVaultBtn.addEventListener('click', () => {
       if (this.lastSnapshot?.activeTutorial === 'zone_passive') {
         this.handlers.onDismissTutorial('zone_passive');
@@ -807,131 +732,9 @@ export class GameUi {
         this.handlers.onCollectPassiveCoins(3);
       });
     });
-    this.adminRestoreBtn.addEventListener('click', () => {
-      this.closeRewardedAd();
-      this.overlayAdmin.classList.add('hidden');
-      this.mapLevel = 'globe';
-      this.lastMapSignature = '';
-      this.globeView.resetZoomInstant();
-      this.handlers.onAdminRestoreBackup();
-    });
-    this.adminReturnMapBtn.addEventListener('click', () => {
-      this.overlayAdmin.classList.add('hidden');
-      this.handlers.onAdminSetPaused(false);
-      this.handlers.onReturnMap();
-    });
-  }
-
-  private openAdminModal(): void {
-    this.closeRewardedAd();
-    const snap = this.lastSnapshot;
-    const pIdx = snap ? snap.planetIndex : 0;
-    const rIdx = snap ? snap.regionIndex : 0;
-    const tIdx = snap ? snap.territoryIndex : 0;
-    const cIdx = snap ? snap.cityIndex : 0;
-
-    this.adminPlanetSelect.value = String(pIdx);
-    this.populateAdminRegions(rIdx);
-    this.populateAdminCities(tIdx, cIdx);
-    this.adminRestoreBtn.disabled = !snap?.hasAdminBackup;
-    this.adminReturnMapBtn.classList.toggle('hidden', !snap || snap.status === 'menu');
-    this.updateAdminPreview();
-    this.overlayAdmin.classList.remove('hidden');
-    this.handlers.onAdminSetPaused(true);
-  }
-
-  private closeAdminModal(): void {
-    this.overlayAdmin.classList.add('hidden');
-    this.handlers.onAdminSetPaused(false);
-  }
-
-  private populateAdminRegions(selectedRegionIdx: number): void {
-    const pIdx = Number(this.adminPlanetSelect.value) || 0;
-    const planet = CAMPAIGN_PLANETS[pIdx] ?? CAMPAIGN_PLANETS[0];
-    this.adminRegionSelect.innerHTML = '';
-    planet.regions.forEach((r, idx) => {
-      const opt = document.createElement('option');
-      opt.value = String(idx);
-      const badge = r.level === 5 ? '👑 ' : r.isBaseOrigin ? '🛡️ ' : '';
-      opt.textContent = `${badge}Z${r.index + 1} · ${tPlace(r.name)} (${t('upg_lvl', { lvl: r.level })})`;
-      this.adminRegionSelect.appendChild(opt);
-    });
-    this.adminRegionSelect.value = String(
-      Math.max(0, Math.min(planet.regions.length - 1, selectedRegionIdx))
-    );
-  }
-
-  private populateAdminCities(selectedTerrIdx: number, selectedCityIdx: number): void {
-    const pIdx = Number(this.adminPlanetSelect.value) || 0;
-    const rIdx = Number(this.adminRegionSelect.value) || 0;
-    const planet = CAMPAIGN_PLANETS[pIdx] ?? CAMPAIGN_PLANETS[0];
-    const zone = planet.regions[rIdx] ?? planet.regions[0];
-    this.adminCitySelect.innerHTML = '';
-    let fallbackVal = '0:0';
-    let targetVal = `${selectedTerrIdx}:${selectedCityIdx}`;
-    let foundTarget = false;
-
-    zone.territories.forEach((t, tIdx) => {
-      t.cities.forEach((c, cIdx) => {
-        const val = `${tIdx}:${cIdx}`;
-        if (tIdx === 0 && cIdx === 0) fallbackVal = val;
-        if (val === targetVal) foundTarget = true;
-        const opt = document.createElement('option');
-        opt.value = val;
-        const icon = isPlanetCapitalCity(zone, tIdx, c) ? '👑 ' : c.isCitadel ? '🏰 ' : '● ';
-        opt.textContent = `D${tIdx + 1} ${tPlace(t.name)} · ${icon}${localizeCityName(c.name)}`;
-        this.adminCitySelect.appendChild(opt);
-      });
-    });
-    this.adminCitySelect.value = foundTarget ? targetVal : fallbackVal;
-  }
-
-  private updateAdminPreview(): void {
-    const mode = (this.adminModeSelect.value as AdminLaunchMode) || 'runner';
-    this.adminTdEntranceRow.classList.toggle('hidden', mode !== 'capital_td');
-    this.adminBossTypeRow.classList.toggle('hidden', mode !== 'boss');
-
-    if (!this.adminAutoLevelCheck.checked) {
-      const m = this.lastSnapshot?.meta;
-      this.adminLevelPreview.textContent = m
-        ? t('admin_preview_cur', { sq: m.startSquadLevel, dmg: m.damageLevel, rof: m.fireRateLevel })
-        : '';
-      return;
-    }
-
-    const pIdx = Number(this.adminPlanetSelect.value) || 0;
-    const rIdx = Number(this.adminRegionSelect.value) || 0;
-    const [tStr, cStr] = (this.adminCitySelect.value || '0:0').split(':');
-    const planet = CAMPAIGN_PLANETS[pIdx] ?? CAMPAIGN_PLANETS[0];
-    const zone = planet.regions[rIdx] ?? planet.regions[0];
-    const territory = zone.territories[Number(tStr) || 0] ?? zone.territories[0];
-    const city = territory.cities[Number(cStr) || 0] ?? territory.cities[0];
-
-    const rec = computeAdminRecommendedMeta(pIdx, zone.level, city.isCitadel);
-    const startSq = getEffectiveStartSquad(rec);
-    const dmgPct = Math.round(getEffectiveDamageMult(rec) * 100);
-    const rofPct = Math.round(getEffectiveFireRateMult(rec) * 100);
-    this.adminLevelPreview.textContent = t('admin_preview_auto', {
-      sq: rec.startSquadLevel,
-      sqCount: startSq,
-      dmg: rec.damageLevel,
-      dmgPct,
-      rof: rec.fireRateLevel,
-      rofPct
-    });
   }
 
   private populateLocalizedSelects(): void {
-    const prevAdminPlanet = this.adminPlanetSelect.value;
-    this.adminPlanetSelect.innerHTML = '';
-    CAMPAIGN_PLANETS.forEach((p, idx) => {
-      const opt = document.createElement('option');
-      opt.value = String(idx);
-      opt.textContent = `${p.order}. ${tPlace(p.name)} — ${t(`planet_${p.id}_sub`)}`;
-      this.adminPlanetSelect.appendChild(opt);
-    });
-    if (prevAdminPlanet) this.adminPlanetSelect.value = prevAdminPlanet;
-
     const prevReel = this.reelSelect.value;
     this.reelSelect.innerHTML = '';
     CINEMATIC_REEL_ITEMS.forEach((item, idx) => {
@@ -968,11 +771,20 @@ export class GameUi {
           : t('rarity_common');
   }
 
+  private escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   private buildTutChips(key: string): string {
     const tones = ['blue', 'bad', 'gold', 'good'];
     return t(key)
       .split('|')
-      .map((label, i) => `<span class="tut-chip ${tones[i % tones.length]}">${label}</span>`)
+      .map((label, i) => `<span class="tut-chip ${tones[i % tones.length]}">${this.escapeHtml(label)}</span>`)
       .join('');
   }
 
@@ -1207,10 +1019,10 @@ export class GameUi {
       btn.type = 'button';
       btn.className = 'coin-pack-card';
       btn.innerHTML = `
-        ${badgeLabel ? `<span class="coin-pack-badge">${badgeLabel}</span>` : ''}
-        <span class="coin-pack-amount">+${formatNum(pack.coins)} $</span>
-        <span class="coin-pack-name">${packName}</span>
-        <span class="coin-pack-price">${pack.priceEur}</span>
+        ${badgeLabel ? `<span class="coin-pack-badge">${this.escapeHtml(badgeLabel)}</span>` : ''}
+        <span class="coin-pack-amount">+${this.escapeHtml(formatNum(pack.coins))} $</span>
+        <span class="coin-pack-name">${this.escapeHtml(packName)}</span>
+        <span class="coin-pack-price">${this.escapeHtml(pack.priceEur)}</span>
       `;
       btn.addEventListener('click', () => {
         this.openIapModal(
@@ -1252,23 +1064,23 @@ export class GameUi {
           : `${formatNum(skin.priceCoins)} $`;
       const btnClass = `skin-action-btn${equipped ? ' equipped' : owned ? ' owned' : canAfford ? '' : ' locked-coins'}`;
       const previewContent = portrait
-        ? `<img class="skin-portrait-img" src="${portrait}" alt="${skinName}" draggable="false" />`
+        ? `<img class="skin-portrait-img" src="${this.escapeHtml(portrait)}" alt="${this.escapeHtml(skinName)}" draggable="false" />`
         : `<div class="skin-portrait-loading" aria-hidden="true"></div>`;
       const featuredBadge =
-        skin.id === 'golden_commander' ? `<span class="skin-featured-badge">${t('shop_featured')}</span>` : '';
+        skin.id === 'golden_commander' ? `<span class="skin-featured-badge">${this.escapeHtml(t('shop_featured'))}</span>` : '';
       const bonusHtml =
         skin.damageBonusPct > 0
-          ? `<div class="skin-bonus-pill${skin.bonusPlanetId === 'all' ? ' legendary' : ''}">⚔ ${t(`skin_${sk}_bonus`)}</div>`
-          : `<div class="skin-bonus-pill neutral">${t('shop_no_bonus')}</div>`;
+          ? `<div class="skin-bonus-pill${skin.bonusPlanetId === 'all' ? ' legendary' : ''}">⚔ ${this.escapeHtml(t(`skin_${sk}_bonus`))}</div>`
+          : `<div class="skin-bonus-pill neutral">${this.escapeHtml(t('shop_no_bonus'))}</div>`;
       card.innerHTML = `
         <div class="skin-preview-box ${rarityClass}">
-          <span class="skin-rarity ${rarityClass}">${this.rarityLabel(skin.rarity)}</span>
+          <span class="skin-rarity ${rarityClass}">${this.escapeHtml(this.rarityLabel(skin.rarity))}</span>
           ${featuredBadge}
           ${previewContent}
         </div>
-        <div class="skin-name">${skinName}</div>
+        <div class="skin-name">${this.escapeHtml(skinName)}</div>
         ${bonusHtml}
-        <button type="button" class="${btnClass}" ${equipped ? 'disabled' : ''}>${btnLabel}</button>
+        <button type="button" class="${btnClass}" ${equipped ? 'disabled' : ''}>${this.escapeHtml(btnLabel)}</button>
       `;
       card.addEventListener('click', (e) => {
         if ((e.target as HTMLElement).closest('button')) return;
@@ -1417,15 +1229,15 @@ export class GameUi {
       card.setAttribute('aria-label', `${numLabel} · ${titleText}`);
       card.innerHTML = `
         <div class="comic-cover-wrap">
-          <img class="comic-cover-img" src="${this.getChapterCoverUrl(ch)}" alt="" loading="lazy" />
-          <span class="comic-cover-num">${numLabel}</span>
-          <span class="comic-cover-panels">${panelsText}</span>
+          <img class="comic-cover-img" src="${this.escapeHtml(this.getChapterCoverUrl(ch))}" alt="" loading="lazy" />
+          <span class="comic-cover-num">${this.escapeHtml(numLabel)}</span>
+          <span class="comic-cover-panels">${this.escapeHtml(panelsText)}</span>
           ${unlocked ? '' : '<div class="comic-lock-overlay"><span class="comic-lock-badge"><svg class="ico" viewBox="0 0 24 24"><use href="#ico-lock" /></svg></span></div>'}
         </div>
         <div class="comic-card-body">
-          <div class="comic-card-title">${titleText}</div>
-          ${unlocked ? '' : `<div class="comic-card-hint">${lockHint}</div>`}
-          <span class="comic-card-cta">${unlocked ? t('comics_read_btn') : t('comics_locked_btn')}</span>
+          <div class="comic-card-title">${this.escapeHtml(titleText)}</div>
+          ${unlocked ? '' : `<div class="comic-card-hint">${this.escapeHtml(lockHint)}</div>`}
+          <span class="comic-card-cta">${this.escapeHtml(unlocked ? t('comics_read_btn') : t('comics_locked_btn'))}</span>
         </div>
       `;
       card.addEventListener('click', () => {
@@ -1850,7 +1662,6 @@ export class GameUi {
     if (inReel) {
       this.reelSelect.value = String(snapshot.cinematicReelIndex);
     }
-    this.adminRestoreBtn.disabled = !snapshot.hasAdminBackup;
     if (snapshot.status === 'menu' && snapshot.passiveHourlyRate > 0) {
       const mins = Math.floor(snapshot.passiveElapsedSec / 60);
       this.passiveVaultBtn.classList.remove('hidden');
@@ -2091,6 +1902,12 @@ export class GameUi {
     const mapMuteUse = this.mapMuteBtn.querySelector('use');
     if (mapMuteUse) mapMuteUse.setAttribute('href', soundHref);
     this.mapMuteLabel.textContent = snapshot.muted ? t('settings_sound_off') : t('settings_sound_on');
+    const hapticsHref = snapshot.hapticsEnabled ? '#ico-vibrate-on' : '#ico-vibrate-off';
+    const mapHapticsUse = this.mapHapticsBtn.querySelector('use');
+    if (mapHapticsUse) mapHapticsUse.setAttribute('href', hapticsHref);
+    this.mapHapticsLabel.textContent = snapshot.hapticsEnabled
+      ? t('settings_vibrate_on')
+      : t('settings_vibrate_off');
 
     const curZone = CAMPAIGN_PLANETS[snapshot.planetIndex]?.regions[snapshot.regionIndex];
     const curTerr = curZone?.territories[snapshot.territoryIndex];

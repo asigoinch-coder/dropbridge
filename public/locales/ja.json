@@ -440,7 +440,14 @@
     "comic_lock_sector": "{planet}の第1セクターを制圧",
     "comic_lock_alert": "{planet}の首都を強襲",
     "comic_lock_lib": "{planet}を解放",
-    "comic_lock_finale": "{planet}を破壊"
+    "comic_lock_finale": "{planet}を破壊",
+    "settings_vibrate_on": "振動: ON",
+    "settings_vibrate_off": "振動: OFF",
+    "settings_legal": "プライバシーと法的情報",
+    "legal_tag": "プライバシーと法的情報",
+    "legal_title": "プライバシーとライセンス",
+    "legal_privacy_body": "Dropbridge は進行状況・言語・サウンド・振動設定をお使いの端末内（localStorage）のみに保存します。本バージョンは個人データを収集せず、外部サーバーへ情報を送信しません。",
+    "legal_licenses_body": "3Dエンジン: Three.js (MIT)。3Dモデル: Quaternius (CC0 1.0)。効果音: Mixkit (フリーライセンス)。フォント: Chakra Petch / Inter (Google Fonts)。"
   },
   "voice": {
     "intro_p1": "幾世代にもわたり、ヴァルカー・フォーは平和と生命、そして希望に満ちた星だった。",

@@ -440,7 +440,14 @@
     "comic_lock_sector": "{planet} का सेक्टर 1 जीतें",
     "comic_lock_alert": "{planet} की राजधानी पर हमला करें",
     "comic_lock_lib": "{planet} को मुक्त करें",
-    "comic_lock_finale": "{planet} को नष्ट करें"
+    "comic_lock_finale": "{planet} को नष्ट करें",
+    "settings_vibrate_on": "वाइब्रेशन: चालू",
+    "settings_vibrate_off": "वाइब्रेशन: बंद",
+    "settings_legal": "गोपनीयता और कानूनी",
+    "legal_tag": "गोपनीयता और कानूनी",
+    "legal_title": "गोपनीयता और लाइसेंस",
+    "legal_privacy_body": "Dropbridge आपकी प्रगति, भाषा, ध्वनि और वाइब्रेशन सेटिंग्स को केवल आपके डिवाइस पर स्थानीय रूप से (localStorage) सहेजता है। यह संस्करण व्यक्तिगत डेटा एकत्र नहीं करता और बाहरी सर्वर पर कोई जानकारी नहीं भेजता।",
+    "legal_licenses_body": "3D इंजन: Three.js (MIT)। 3D मॉडल: Quaternius (CC0 1.0)। साउंड इफ़ेक्ट: Mixkit (निःशुल्क लाइसेंस)। फ़ॉन्ट: Chakra Petch और Inter (Google Fonts)।"
   },
   "voice": {
     "intro_p1": "पीढ़ियों तक, वल्कार-फोर शांति, जीवन और आशा की एक सुंदर दुनिया थी।",

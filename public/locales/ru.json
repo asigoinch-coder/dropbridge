@@ -440,7 +440,14 @@
     "comic_lock_sector": "Захватите Сектор 1 ({planet})",
     "comic_lock_alert": "Штурмуйте столицу {planet}",
     "comic_lock_lib": "Освободите {planet}",
-    "comic_lock_finale": "Уничтожьте {planet}"
+    "comic_lock_finale": "Уничтожьте {planet}",
+    "settings_vibrate_on": "Вибрация: ВКЛ",
+    "settings_vibrate_off": "Вибрация: ВЫКЛ",
+    "settings_legal": "Конфиденциальность",
+    "legal_tag": "КОНФИДЕНЦИАЛЬНОСТЬ",
+    "legal_title": "КОНФИДЕНЦИАЛЬНОСТЬ И ЛИЦЕНЗИИ",
+    "legal_privacy_body": "Dropbridge хранит прогресс, язык, настройки звука и вибрации только локально на вашем устройстве (localStorage). Эта версия не собирает личные данные и не отправляет информацию на внешние серверы.",
+    "legal_licenses_body": "3D-движок: Three.js (MIT). 3D-модели: Quaternius (CC0 1.0). Звуковые эффекты: Mixkit (бесплатная лицензия). Шрифты: Chakra Petch и Inter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "Поколениями Валкар-четыре был миром покоя, жизни и надежды.",

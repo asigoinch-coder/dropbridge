@@ -440,7 +440,14 @@
     "comic_lock_sector": "{planet} کا سیکٹر 1 فتح کریں",
     "comic_lock_alert": "{planet} کے دارالحکومت پر حملہ کریں",
     "comic_lock_lib": "{planet} کو آزاد کریں",
-    "comic_lock_finale": "{planet} کو تباہ کریں"
+    "comic_lock_finale": "{planet} کو تباہ کریں",
+    "settings_vibrate_on": "وائبریشن: آن",
+    "settings_vibrate_off": "وائبریشن: آف",
+    "settings_legal": "رازداری اور قانونی",
+    "legal_tag": "رازداری اور قانونی",
+    "legal_title": "رازداری اور لائسنس",
+    "legal_privacy_body": "Dropbridge آپ کی پیش رفت، زبان، آواز اور وائبریشن کی ترتیبات صرف آپ کے ڈیوائس پر مقامی طور پر (localStorage) محفوظ رکھتا ہے۔ یہ ورژن کوئی ذاتی ڈیٹا اکٹھا نہیں کرتا اور بیرونی سرور پر معلومات نہیں بھیجتا۔",
+    "legal_licenses_body": "3D انجن: Three.js (MIT)۔ 3D ماڈلز: Quaternius (CC0 1.0)۔ ساؤنڈ ایفیکٹس: Mixkit (مفت لائسنس)۔ فونٹس: Chakra Petch اور Inter (Google Fonts)۔"
   },
   "voice": {
     "intro_p1": "نسلوں تک، والکار فور امن، زندگی اور امید کی دنیا تھی۔",

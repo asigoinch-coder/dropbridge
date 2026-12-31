@@ -334,39 +334,6 @@ body,
   bottom: 124px;
 }
 
-.ingame-admin-btn {
-  position: absolute;
-  right: 12px;
-  bottom: 62px;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid rgba(250, 204, 21, 0.55);
-  background: rgba(15, 23, 42, 0.86);
-  color: #fef08a;
-  font-size: 16px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  z-index: 20;
-  backdrop-filter: blur(8px);
-}
-
-.ingame-admin-btn:hover {
-  border-color: #fde047;
-  background: rgba(120, 53, 15, 0.72);
-}
-
-#game-stage.in-menu .ingame-admin-btn,
-#game-stage.in-outcome .ingame-admin-btn {
-  display: none;
-}
-
-#game-stage.in-siege .ingame-admin-btn,
-#game-stage.in-defense .ingame-admin-btn {
-  bottom: 170px;
-}
-
 /* Full-screen 3D Planet Map Screen */
 .map-screen {
   position: absolute;
@@ -1421,40 +1388,44 @@ body,
   bottom: 118px;
 }
 
-#game-stage.in-td .ingame-admin-btn {
-  bottom: 164px;
-}
-
-.admin-btn {
-  border: 1px solid rgba(250, 204, 21, 0.52);
-  border-radius: 999px;
-  background: rgba(161, 98, 7, 0.34);
-  color: #fef08a;
-  padding: 5px 9px;
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: transform 0.12s ease, background 0.15s ease;
-}
-
-.admin-btn:hover {
-  background: rgba(161, 98, 7, 0.58);
-}
-
-.admin-overlay {
+.legal-overlay {
   justify-content: center;
   padding: 18px 12px;
-  background: rgba(7, 11, 20, 0.78);
+  background: rgba(7, 11, 20, 0.8);
   z-index: 38;
 }
 
-.admin-card {
-  max-height: 88%;
+.legal-card {
+  max-height: 82%;
   overflow-y: auto;
   text-align: left;
-  border-color: rgba(250, 204, 21, 0.42);
-  gap: 10px;
+  border-color: rgba(56, 189, 248, 0.42);
+  gap: 12px;
   padding: 14px;
+}
+
+.legal-tag {
+  align-self: flex-start;
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #bae6fd;
+}
+
+.legal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.legal-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.48;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  padding: 10px;
 }
 
 .admin-header {
@@ -1468,13 +1439,6 @@ body,
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.admin-tag {
-  align-self: flex-start;
-  background: rgba(234, 179, 8, 0.18);
-  border-color: rgba(250, 204, 21, 0.5);
-  color: #fde047;
 }
 
 .admin-title {
@@ -1495,110 +1459,6 @@ body,
   font-size: 14px;
   font-weight: 800;
   cursor: pointer;
-}
-
-.admin-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.admin-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #cbd5e1;
-}
-
-.admin-field select {
-  width: 100%;
-  border-radius: 10px;
-  border: 1px solid rgba(56, 189, 248, 0.36);
-  background: #0b1222;
-  color: #f8fafc;
-  padding: 7px 10px;
-  font-size: 12px;
-  font-weight: 700;
-  outline: none;
-}
-
-.admin-field select:focus {
-  border-color: #facc15;
-}
-
-.admin-toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #e2e8f0;
-  padding: 4px 2px;
-  cursor: pointer;
-}
-
-.admin-toggle-row input {
-  width: 16px;
-  height: 16px;
-  accent-color: #facc15;
-  cursor: pointer;
-}
-
-.admin-preview-box {
-  background: rgba(30, 41, 59, 0.78);
-  border: 1px solid rgba(56, 189, 248, 0.32);
-  border-radius: 10px;
-  padding: 7px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #bae6fd;
-  line-height: 1.35;
-}
-
-.admin-launch-btn {
-  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
-  border: 1px solid rgba(254, 240, 138, 0.72);
-  box-shadow: 0 5px 0 #92400e, 0 12px 20px rgba(217, 119, 6, 0.35);
-  color: #0f172a;
-  font-weight: 900;
-}
-
-.admin-launch-btn:active:not(:disabled) {
-  box-shadow: 0 2px 0 #92400e;
-}
-
-.admin-quick-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-
-.admin-quick-btn {
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  background: rgba(30, 41, 59, 0.9);
-  color: #f1f5f9;
-  padding: 7px 6px;
-  font-size: 10.5px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.admin-quick-btn:hover:not(:disabled) {
-  border-color: #38bdf8;
-  background: rgba(30, 58, 138, 0.55);
-}
-
-.admin-quick-btn.restore {
-  border-color: rgba(250, 204, 21, 0.45);
-  color: #fde047;
-}
-
-.admin-quick-btn:disabled {
-  opacity: 0.42;
-  cursor: default;
 }
 
 .ad-coins-bar {
@@ -1805,23 +1665,19 @@ body,
 #game-stage.in-comic #hud,
 #game-stage.in-comic #toast-banner,
 #game-stage.in-comic #mute-btn,
-#game-stage.in-comic #ingame-admin-btn,
 #game-stage.in-comic #siege-bar,
 #game-stage.in-comic #td-bar,
 #game-stage.in-landing #hud,
 #game-stage.in-landing #toast-banner,
 #game-stage.in-landing #mute-btn,
-#game-stage.in-landing #ingame-admin-btn,
 #game-stage.in-cinematic #hud,
 #game-stage.in-cinematic #toast-banner,
 #game-stage.in-cinematic #mute-btn,
-#game-stage.in-cinematic #ingame-admin-btn,
 #game-stage.in-cinematic #siege-bar,
 #game-stage.in-cinematic #td-bar,
 #game-stage.in-boss-intro #hud,
 #game-stage.in-boss-intro #toast-banner,
-#game-stage.in-boss-intro #mute-btn,
-#game-stage.in-boss-intro #ingame-admin-btn {
+#game-stage.in-boss-intro #mute-btn {
   display: none !important;
 }
 
@@ -4227,12 +4083,6 @@ body,
   bottom: 162px !important;
 }
 
-#game-stage.in-siege .ingame-admin-btn,
-#game-stage.in-defense .ingame-admin-btn,
-#game-stage.in-td .ingame-admin-btn {
-  bottom: 206px !important;
-}
-
 .tut-coach-card[data-step='siege_basics'] {
   bottom: 162px !important;
 }
@@ -4399,7 +4249,7 @@ body,
 [dir='rtl'] .comic-caption-text,
 [dir='rtl'] .tut-coach-card,
 [dir='rtl'] .tut-desc,
-[dir='rtl'] .admin-card,
+[dir='rtl'] .legal-card,
 [dir='rtl'] .passive-card,
 [dir='rtl'] .shop-showcase-meta {
   text-align: right;
@@ -4409,8 +4259,7 @@ body,
 [dir='rtl'] .region-title-row,
 [dir='rtl'] .shop-showcase-bottom,
 [dir='rtl'] .shop-video-banner,
-[dir='rtl'] .admin-header,
-[dir='rtl'] .admin-toggle-row {
+[dir='rtl'] .admin-header {
   flex-direction: row-reverse;
 }
 

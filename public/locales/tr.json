@@ -440,7 +440,14 @@
     "comic_lock_sector": "{planet} Sektör 1'i fethet",
     "comic_lock_alert": "{planet} başkentine saldır",
     "comic_lock_lib": "{planet}'i özgürleştir",
-    "comic_lock_finale": "{planet}'i yok et"
+    "comic_lock_finale": "{planet}'i yok et",
+    "settings_vibrate_on": "Titreşim: AÇIK",
+    "settings_vibrate_off": "Titreşim: KAPALI",
+    "settings_legal": "Gizlilik ve yasal",
+    "legal_tag": "GİZLİLİK VE YASAL",
+    "legal_title": "GİZLİLİK VE LİSANSLAR",
+    "legal_privacy_body": "Dropbridge ilerlemenizi, dilinizi, ses ve titreşim ayarlarınızı yalnızca cihazınızda yerel olarak (localStorage) saklar. Bu sürüm kişisel veri toplamaz ve harici sunuculara bilgi göndermez.",
+    "legal_licenses_body": "3D Motor: Three.js (MIT). 3D Modeller: Quaternius (CC0 1.0). Ses efektleri: Mixkit (ücretsiz lisans). Yazı tipleri: Chakra Petch ve Inter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "Nesiller boyunca Valkar-IV barış, yaşam ve umut dolu bir dünyaydı.",

@@ -440,7 +440,14 @@
     "comic_lock_sector": "Taklukkan Sektor 1 {planet}",
     "comic_lock_alert": "Serang ibu kota {planet}",
     "comic_lock_lib": "Bebaskan {planet}",
-    "comic_lock_finale": "Hancurkan {planet}"
+    "comic_lock_finale": "Hancurkan {planet}",
+    "settings_vibrate_on": "Getar: ON",
+    "settings_vibrate_off": "Getar: OFF",
+    "settings_legal": "Privasi & hukum",
+    "legal_tag": "PRIVASI & HUKUM",
+    "legal_title": "PRIVASI & LISENSI",
+    "legal_privacy_body": "Dropbridge menyimpan progres, bahasa, suara, dan getaran hanya secara lokal di perangkat Anda (localStorage). Versi ini tidak mengumpulkan data pribadi maupun mengirim informasi ke server eksternal.",
+    "legal_licenses_body": "Mesin 3D: Three.js (MIT). Model 3D: Quaternius (CC0 1.0). Efek suara: Mixkit (lisensi gratis). Font: Chakra Petch & Inter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "Selama bergenerasi, Valkar-IV adalah dunia yang damai, penuh kehidupan dan harapan.",

@@ -231,35 +231,6 @@ export const TD_BUILD_CONFIGS: Record<TdBuildKind, TdBuildConfig> = {
   }
 };
 
-export type AdminLaunchMode =
-  | 'runner'
-  | 'boss'
-  | 'siege'
-  | 'defense'
-  | 'capital_td'
-  | 'space_travel'
-  | 'landing_wilderness'
-  | 'landing_camp'
-  | 'landing_capital'
-  | 'intro_comic'
-  | 'sector_comic'
-  | 'capital_gauntlet'
-  | 'planet_boss'
-  | 'capital_alert_comic'
-  | 'capital_victory_comic'
-  | 'finale_comic';
-
-export interface AdminLaunchRequest {
-  planetIndex: number;
-  regionIndex: number;
-  territoryIndex: number;
-  cityIndex: number;
-  mode: AdminLaunchMode;
-  tdEntranceIndex: number;
-  bossArchetype?: BossArchetype | 'auto';
-  autoLevel: boolean;
-}
-
 export type UpgradeKey = 'squad' | 'damage' | 'fireRate';
 
 export type MarineSkinId =
@@ -473,8 +444,8 @@ export interface HudSnapshot {
   combo: number;
   meta: MetaUpgrades;
   muted: boolean;
+  hapticsEnabled: boolean;
   toast: string | null;
-  hasAdminBackup: boolean;
   passiveHourlyRate: number;
   passivePendingCoins: number;
   passiveElapsedSec: number;

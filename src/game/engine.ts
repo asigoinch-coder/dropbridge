@@ -10,6 +10,7 @@ import {
   type LoadedAssets
 } from './assets';
 import { SoundController } from './audio';
+import { HapticsController } from './haptics';
 import {
   CAMPAIGN_PLANETS,
   getBossArchetypeForCity,
@@ -73,7 +74,6 @@ import {
   SHOP_COIN_PACKS,
   STORY_COMIC_CHAPTERS,
   WEAPON_CONFIGS,
-  type AdminLaunchRequest,
   type BarrelReward,
   type BossArchetype,
   type CinematicBanner,
@@ -101,7 +101,6 @@ import { formatNum, localizeCityName, t, tPlace } from './i18n';
 
 const STORAGE_META_KEY = 'lastbridge_meta_v2';
 const STORAGE_CAMPAIGN_KEY = 'lastbridge_campaign_v3';
-const STORAGE_ADMIN_BACKUP_KEY = 'lastbridge_admin_backup_v1';
 const MAX_VISIBLE_SOLDIERS = 24;
 const PLAYER_Z = 2.6;
 const SPAWN_Z = -105;
@@ -416,6 +415,7 @@ export class LastBridgeEngine {
   private readonly env: EnvironmentRig;
   private readonly vfx: VfxManager;
   public readonly sound = new SoundController();
+  private readonly haptics = new HapticsController();
   private readonly voice = new VoiceController(() => this.sound.isMuted());
   private lastSpokenTutorial: TutorialStep | null = null;
 
@@ -636,7 +636,6 @@ export class LastBridgeEngine {
 
   private rafId = 0;
   private lastFrameTime = 0;
-  private adminPaused = false;
   private passivePopupNonce = 0;
   private passiveTickTimer = 0;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -651,105 +650,104 @@ export class LastBridgeEngine {
     this.onHudUpdate = onHudUpdate;
     this.onDamageFlash = () => {
       this.grading?.pulseChroma(0.0045);
+      this.haptics.pulse('hit');
       onDamageFlash();
     };
 
     this.meta = loadMeta();
     this.campaign = loadCampaign();
-    const params = new URLSearchParams(window.location.search);
-    this.qaCampaign = this.isDevMode && params.get('qaCampaign') === '1';
-    this.qaNoAds = this.isDevMode && params.get('qaNoAds') === '1';
-    const rawGalaxy = params.get('previewGalaxy');
-    this.previewGalaxy = rawGalaxy === '1' || rawGalaxy === 'finale';
-    this.previewGalaxyFinale = rawGalaxy === 'finale';
-    this.previewFinale = params.get('previewFinale') === '1';
-    this.previewCinematics = params.get('previewCinematics') === '1';
-    const rawTd = params.get('previewTd');
-    const tdPlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawTd);
-    if (tdPlanet) this.previewTd = tdPlanet.id;
-    const rawTdEntrance = params.get('previewTdEntrance');
-    if (rawTdEntrance !== null && rawTdEntrance !== '') {
-      const parsed = Number(rawTdEntrance);
-      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 3) {
-        this.previewTdEntrance = Math.floor(parsed);
+    if (this.isDevMode) {
+      const params = new URLSearchParams(window.location.search);
+      this.qaCampaign = params.get('qaCampaign') === '1';
+      this.qaNoAds = params.get('qaNoAds') === '1';
+      const rawGalaxy = params.get('previewGalaxy');
+      this.previewGalaxy = rawGalaxy === '1' || rawGalaxy === 'finale';
+      this.previewGalaxyFinale = rawGalaxy === 'finale';
+      this.previewFinale = params.get('previewFinale') === '1';
+      this.previewCinematics = params.get('previewCinematics') === '1';
+      const rawTd = params.get('previewTd');
+      const tdPlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawTd);
+      if (tdPlanet) this.previewTd = tdPlanet.id;
+      const rawTdEntrance = params.get('previewTdEntrance');
+      if (rawTdEntrance !== null && rawTdEntrance !== '') {
+        const parsed = Number(rawTdEntrance);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 3) {
+          this.previewTdEntrance = Math.floor(parsed);
+        }
       }
-    }
-    const rawSpace = params.get('previewSpace');
-    const spacePlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawSpace);
-    if (spacePlanet) this.previewSpace = spacePlanet.id;
-    this.previewAutoplay = this.qaCampaign || params.get('previewAutoplay') === '1';
-    const rawTut = params.get('previewTutorial');
-    if (this.isDevMode && rawTut && ALL_TUTORIAL_STEPS.includes(rawTut as TutorialStep)) {
-      this.previewTutorial = rawTut as TutorialStep;
-    }
-    const rawSectorComic = params.get('previewSectorComic');
-    if (
-      this.isDevMode &&
-      rawSectorComic &&
-      CAMPAIGN_PLANETS.some((p) => p.id === rawSectorComic)
-    ) {
-      this.previewSectorComic = rawSectorComic as PlanetId;
-    }
-    const rawPreviewCap = params.get('previewCapital');
-    if (this.isDevMode && rawPreviewCap) {
-      const m = rawPreviewCap.match(/^(valkar|kryos|pyros)_(breach|boss|death|alert|victory)$/);
-      if (m) {
-        this.previewCapital = {
-          planetId: m[1] as Exclude<PlanetId, 'nexo'>,
-          stage: m[2] as 'breach' | 'boss' | 'death' | 'alert' | 'victory'
+      const rawSpace = params.get('previewSpace');
+      const spacePlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawSpace);
+      if (spacePlanet) this.previewSpace = spacePlanet.id;
+      this.previewAutoplay = this.qaCampaign || params.get('previewAutoplay') === '1';
+      const rawTut = params.get('previewTutorial');
+      if (rawTut && ALL_TUTORIAL_STEPS.includes(rawTut as TutorialStep)) {
+        this.previewTutorial = rawTut as TutorialStep;
+      }
+      const rawSectorComic = params.get('previewSectorComic');
+      if (rawSectorComic && CAMPAIGN_PLANETS.some((p) => p.id === rawSectorComic)) {
+        this.previewSectorComic = rawSectorComic as PlanetId;
+      }
+      const rawPreviewCap = params.get('previewCapital');
+      if (rawPreviewCap) {
+        const m = rawPreviewCap.match(/^(valkar|kryos|pyros)_(breach|boss|death|alert|victory)$/);
+        if (m) {
+          this.previewCapital = {
+            planetId: m[1] as Exclude<PlanetId, 'nexo'>,
+            stage: m[2] as 'breach' | 'boss' | 'death' | 'alert' | 'victory'
+          };
+        }
+      }
+      if (this.qaCampaign) {
+        this.meta = {
+          coins: 0,
+          startSquadLevel: 0,
+          damageLevel: 0,
+          fireRateLevel: 0,
+          ownedSkins: ['vanguard'],
+          equippedSkin: 'vanguard'
+        };
+        this.campaign = {
+          conqueredCities: [],
+          defendedZones: [],
+          underAttackZoneId: null,
+          selectedPlanetIndex: 0,
+          selectedRegionIndex: 0,
+          selectedTerritoryIndex: 0,
+          selectedCityIndex: 0,
+          planetLastCollectAt: {},
+          seenIntroComic: true,
+          seenIntroLanding: true,
+          visitedPlanets: ['valkar'],
+          seenBossIntros: [],
+          seenTutorials: [...ALL_TUTORIAL_STEPS],
+          seenSectorComics: CAMPAIGN_PLANETS.map((p) => p.id),
+          unlockedComics: STORY_COMIC_CHAPTERS.map((c) => c.id)
         };
       }
-    }
-    if (this.qaCampaign) {
-      this.meta = {
-        coins: 0,
-        startSquadLevel: 0,
-        damageLevel: 0,
-        fireRateLevel: 0,
-        ownedSkins: ['vanguard'],
-        equippedSkin: 'vanguard'
-      };
-      this.campaign = {
-        conqueredCities: [],
-        defendedZones: [],
-        underAttackZoneId: null,
-        selectedPlanetIndex: 0,
-        selectedRegionIndex: 0,
-        selectedTerritoryIndex: 0,
-        selectedCityIndex: 0,
-        planetLastCollectAt: {},
-        seenIntroComic: true,
-        seenIntroLanding: true,
-        visitedPlanets: ['valkar'],
-        seenBossIntros: [],
-        seenTutorials: [...ALL_TUTORIAL_STEPS],
-        seenSectorComics: CAMPAIGN_PLANETS.map((p) => p.id),
-        unlockedComics: STORY_COMIC_CHAPTERS.map((c) => c.id)
-      };
-    }
-    const rawPreviewSkin = params.get('previewSkin');
-    if (rawPreviewSkin && VALID_SKIN_IDS.has(rawPreviewSkin)) {
-      this.previewSkin = rawPreviewSkin as MarineSkinId;
-    }
-    const rawPreview = params.get('previewPlanet');
-    const previewIdx = CAMPAIGN_PLANETS.findIndex((p) => p.id === rawPreview);
-    if (previewIdx >= 0) {
-      this.previewPlanet = CAMPAIGN_PLANETS[previewIdx].id;
-      this.previewPlanetIdx = previewIdx;
-      this.campaign.selectedPlanetIndex = previewIdx;
-      const previewZone = Number(params.get('previewZone'));
-      this.campaign.selectedRegionIndex =
-        Number.isFinite(previewZone) && previewZone >= 0 && previewZone < 12 ? previewZone : 0;
-      this.campaign.selectedTerritoryIndex = 0;
-      const previewCity = Number(params.get('previewCity'));
-      this.campaign.selectedCityIndex =
-        Number.isFinite(previewCity) && previewCity >= 0 && previewCity <= 2 ? previewCity : 0;
-      const previewUpgrades = Number(params.get('previewUpgrades'));
-      if (Number.isFinite(previewUpgrades) && previewUpgrades >= 0) {
-        const lvl = Math.min(35, Math.floor(previewUpgrades));
-        this.meta.startSquadLevel = lvl;
-        this.meta.damageLevel = lvl;
-        this.meta.fireRateLevel = lvl;
+      const rawPreviewSkin = params.get('previewSkin');
+      if (rawPreviewSkin && VALID_SKIN_IDS.has(rawPreviewSkin)) {
+        this.previewSkin = rawPreviewSkin as MarineSkinId;
+      }
+      const rawPreview = params.get('previewPlanet');
+      const previewIdx = CAMPAIGN_PLANETS.findIndex((p) => p.id === rawPreview);
+      if (previewIdx >= 0) {
+        this.previewPlanet = CAMPAIGN_PLANETS[previewIdx].id;
+        this.previewPlanetIdx = previewIdx;
+        this.campaign.selectedPlanetIndex = previewIdx;
+        const previewZone = Number(params.get('previewZone'));
+        this.campaign.selectedRegionIndex =
+          Number.isFinite(previewZone) && previewZone >= 0 && previewZone < 12 ? previewZone : 0;
+        this.campaign.selectedTerritoryIndex = 0;
+        const previewCity = Number(params.get('previewCity'));
+        this.campaign.selectedCityIndex =
+          Number.isFinite(previewCity) && previewCity >= 0 && previewCity <= 2 ? previewCity : 0;
+        const previewUpgrades = Number(params.get('previewUpgrades'));
+        if (Number.isFinite(previewUpgrades) && previewUpgrades >= 0) {
+          const lvl = Math.min(35, Math.floor(previewUpgrades));
+          this.meta.startSquadLevel = lvl;
+          this.meta.damageLevel = lvl;
+          this.meta.fireRateLevel = lvl;
+        }
       }
     }
     if (this.previewGalaxyFinale) {
@@ -848,6 +846,7 @@ export class LastBridgeEngine {
       onImpact: () => {
         this.shakeTime = Math.max(this.shakeTime, 0.34);
         this.grading?.pulseChroma(0.0052);
+        this.haptics.pulse('hit');
       },
       onRingCollect: () => {
         this.grading?.pulseChroma(0.0018);
@@ -1712,6 +1711,7 @@ export class LastBridgeEngine {
     else this.meta.fireRateLevel += 1;
     this.saveMeta();
     this.sound.playUpgrade();
+    this.haptics.pulse('tap');
     if (this.activeTutorial === 'postgame_upgrades') {
       this.dismissTutorial('postgame_upgrades');
     }
@@ -2225,18 +2225,6 @@ export class LastBridgeEngine {
     this.startCity(this.lastCityAllowedConquered, this.lastCityAllowedConquered && this.isCapitalGauntletCity());
   }
 
-  public setAdminPaused(paused: boolean): void {
-    this.adminPaused = paused;
-  }
-
-  public hasAdminBackup(): boolean {
-    try {
-      return Boolean(localStorage.getItem(STORAGE_ADMIN_BACKUP_KEY));
-    } catch {
-      return false;
-    }
-  }
-
   private syncPassiveTimers(now = Date.now()): boolean {
     let dirty = false;
     for (const p of CAMPAIGN_PLANETS) {
@@ -2290,419 +2278,6 @@ export class LastBridgeEngine {
     );
     this.emitHud();
     return total;
-  }
-
-  public adminSimulatePassiveHour(): void {
-    this.ensureAdminBackup();
-    const past = Date.now() - PASSIVE_VAULT_MAX_SEC * 1000;
-    let updated = false;
-    for (const p of CAMPAIGN_PLANETS) {
-      if (
-        getPlanetPassiveHourlyRate(
-          p,
-          this.campaign.conqueredCities,
-          this.campaign.defendedZones
-        ) > 0
-      ) {
-        this.campaign.planetLastCollectAt[p.id] = past;
-        updated = true;
-      }
-    }
-    this.saveCampaign();
-    if (updated && this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0) {
-      this.passivePopupNonce += 1;
-      this.showToast(t('toast_sim_hour'));
-    } else if (!updated) {
-      this.showToast(t('toast_need_zone'));
-    }
-    this.emitHud();
-  }
-
-  private ensureAdminBackup(): void {
-    try {
-      if (localStorage.getItem(STORAGE_ADMIN_BACKUP_KEY)) return;
-      localStorage.setItem(
-        STORAGE_ADMIN_BACKUP_KEY,
-        JSON.stringify({
-          meta: { ...this.meta },
-          campaign: {
-            ...this.campaign,
-            conqueredCities: [...this.campaign.conqueredCities],
-            defendedZones: [...this.campaign.defendedZones],
-            planetLastCollectAt: { ...this.campaign.planetLastCollectAt },
-            visitedPlanets: [...(this.campaign.visitedPlanets ?? [])],
-            seenBossIntros: [...(this.campaign.seenBossIntros ?? [])],
-            seenTutorials: [...(this.campaign.seenTutorials ?? [])],
-            seenSectorComics: [...(this.campaign.seenSectorComics ?? [])]
-          }
-        })
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
-  public adminRestoreBackup(): boolean {
-    try {
-      const raw = localStorage.getItem(STORAGE_ADMIN_BACKUP_KEY);
-      if (!raw) return false;
-      const parsed = JSON.parse(raw) as { meta?: MetaUpgrades; campaign?: CampaignSave };
-      if (parsed.meta) {
-        const ownedSkins = sanitizeOwnedSkins(parsed.meta.ownedSkins);
-        this.meta = {
-          coins: Math.floor(sanitizeNonNegFinite(parsed.meta.coins)),
-          startSquadLevel: Math.floor(sanitizeNonNegFinite(parsed.meta.startSquadLevel, MAX_UPGRADE_LEVEL)),
-          damageLevel: Math.floor(sanitizeNonNegFinite(parsed.meta.damageLevel, MAX_UPGRADE_LEVEL)),
-          fireRateLevel: Math.floor(sanitizeNonNegFinite(parsed.meta.fireRateLevel, MAX_UPGRADE_LEVEL)),
-          ownedSkins,
-          equippedSkin: sanitizeEquippedSkin(parsed.meta.equippedSkin, ownedSkins)
-        };
-        applyMarineSkin(this.meta.equippedSkin);
-      }
-      if (parsed.campaign) {
-        this.campaign = {
-          conqueredCities: Array.isArray(parsed.campaign.conqueredCities)
-            ? parsed.campaign.conqueredCities.filter((x): x is string => typeof x === 'string')
-            : [],
-          defendedZones: Array.isArray(parsed.campaign.defendedZones)
-            ? parsed.campaign.defendedZones.filter((x): x is string => typeof x === 'string')
-            : [],
-          underAttackZoneId:
-            typeof parsed.campaign.underAttackZoneId === 'string'
-              ? parsed.campaign.underAttackZoneId
-              : null,
-          selectedPlanetIndex: sanitizeIndex(parsed.campaign.selectedPlanetIndex, CAMPAIGN_PLANETS.length - 1),
-          selectedRegionIndex: sanitizeIndex(parsed.campaign.selectedRegionIndex, 11),
-          selectedTerritoryIndex: sanitizeIndex(parsed.campaign.selectedTerritoryIndex, 5),
-          selectedCityIndex: sanitizeIndex(parsed.campaign.selectedCityIndex, 2),
-          planetLastCollectAt: sanitizePassiveTimestamps(parsed.campaign.planetLastCollectAt),
-          seenIntroComic: Boolean(parsed.campaign.seenIntroComic),
-          seenIntroLanding: Boolean(parsed.campaign.seenIntroLanding),
-          visitedPlanets: Array.isArray(parsed.campaign.visitedPlanets)
-            ? parsed.campaign.visitedPlanets.filter((x): x is PlanetId => typeof x === 'string')
-            : [],
-          seenBossIntros: Array.isArray(parsed.campaign.seenBossIntros)
-            ? parsed.campaign.seenBossIntros.filter((x): x is BossArchetype => typeof x === 'string')
-            : [],
-          seenTutorials: Array.isArray(parsed.campaign.seenTutorials)
-            ? parsed.campaign.seenTutorials.filter((x): x is TutorialStep =>
-                ALL_TUTORIAL_STEPS.includes(x as TutorialStep)
-              )
-            : [],
-          seenSectorComics: Array.isArray(parsed.campaign.seenSectorComics)
-            ? parsed.campaign.seenSectorComics.filter((x): x is PlanetId => typeof x === 'string')
-            : []
-        };
-      }
-      this.activeTutorial = null;
-      localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
-      if (this.previewGalaxyFinale) {
-      this.campaign.conqueredCities = CAMPAIGN_PLANETS.flatMap((p) =>
-        p.regions.flatMap((r) => r.territories.flatMap((t) => t.cities.map((c) => c.id)))
-      );
-      this.campaign.defendedZones = CAMPAIGN_PLANETS.flatMap((p) => p.regions.map((r) => r.id));
-      this.campaign.selectedPlanetIndex = 0;
-      this.campaign.selectedRegionIndex = 0;
-      this.campaign.selectedTerritoryIndex = 0;
-      this.campaign.selectedCityIndex = 0;
-      this.galaxyRevealNonce = 1;
-    } else if (
-      this.campaign.selectedPlanetIndex === 3 &&
-      isNexoDestroyed(this.campaign.conqueredCities, this.campaign.defendedZones)
-    ) {
-      this.campaign.selectedPlanetIndex = 0;
-      this.campaign.selectedRegionIndex = 0;
-      this.campaign.selectedTerritoryIndex = 0;
-      this.campaign.selectedCityIndex = 0;
-    }
-    this.ensureValidSelection();
-      this.saveMeta();
-      this.saveCampaign();
-      this.adminPaused = false;
-      this.clearEntities();
-      this.env.setMode('runner');
-      this.status = 'menu';
-      this.env.applyBiome(this.getCurrentPlanet().biome);
-      this.showToast(t('toast_restored'));
-      this.sound.playUpgrade();
-      this.emitHud();
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  public adminGrantCoins(amount = 10000): void {
-    this.ensureAdminBackup();
-    this.sound.unlock();
-    this.addCoins(amount);
-    this.sound.playUpgrade();
-    this.showToast(`🛠️ +${amount} $ (Admin)`);
-    this.emitHud();
-  }
-
-  public adminUnlockAllMaps(): void {
-    this.ensureAdminBackup();
-    this.sound.unlock();
-    const allCities = new Set(this.campaign.conqueredCities);
-    const allZones = new Set(this.campaign.defendedZones);
-    for (const p of CAMPAIGN_PLANETS) {
-      for (const z of p.regions) {
-        allZones.add(z.id);
-        for (const t of z.territories) {
-          for (const c of t.cities) {
-            allCities.add(c.id);
-          }
-        }
-      }
-    }
-    this.campaign.conqueredCities = Array.from(allCities);
-    this.campaign.defendedZones = Array.from(allZones);
-    this.campaign.seenIntroComic = true;
-    this.campaign.seenSectorComics = CAMPAIGN_PLANETS.map((p) => p.id);
-    this.campaign.unlockedComics = STORY_COMIC_CHAPTERS.map((c) => c.id);
-    this.campaign.underAttackZoneId = null;
-    this.syncPassiveTimers();
-    this.saveCampaign();
-    this.adminPaused = false;
-    if (this.status !== 'menu') {
-      this.clearEntities();
-      this.env.setMode('runner');
-      this.status = 'menu';
-    }
-    this.env.applyBiome(this.getCurrentPlanet().biome);
-    this.sound.playUpgrade();
-    this.showToast(t('toast_unlocked_all'));
-    this.emitHud();
-  }
-
-  private unlockPrerequisitesForTarget(
-    planetIdx: number,
-    regionIdx: number,
-    territoryIdx: number,
-    cityIdx: number
-  ): void {
-    const cities = new Set(this.campaign.conqueredCities);
-    const zones = new Set(this.campaign.defendedZones);
-
-    for (let p = 0; p < planetIdx; p++) {
-      for (const z of CAMPAIGN_PLANETS[p].regions) {
-        zones.add(z.id);
-        for (const t of z.territories) {
-          for (const c of t.cities) {
-            cities.add(c.id);
-          }
-        }
-      }
-    }
-
-    const planet = CAMPAIGN_PLANETS[planetIdx];
-    const targetZone = planet.regions[regionIdx];
-    for (let zIdx = 0; zIdx < planet.regions.length; zIdx++) {
-      const z = planet.regions[zIdx];
-      if (zIdx < regionIdx || (targetZone.level === 5 && z.level < 5)) {
-        zones.add(z.id);
-        for (const t of z.territories) {
-          for (const c of t.cities) {
-            cities.add(c.id);
-          }
-        }
-      }
-    }
-
-    for (let tIdx = 0; tIdx < territoryIdx && tIdx < targetZone.territories.length; tIdx++) {
-      for (const c of targetZone.territories[tIdx].cities) {
-        cities.add(c.id);
-      }
-    }
-
-    const targetTerritory = targetZone.territories[territoryIdx];
-    if (targetTerritory) {
-      for (let cIdx = 0; cIdx < cityIdx && cIdx < targetTerritory.cities.length; cIdx++) {
-        cities.add(targetTerritory.cities[cIdx].id);
-      }
-    }
-
-    this.campaign.conqueredCities = Array.from(cities);
-    this.campaign.defendedZones = Array.from(zones);
-  }
-
-  public adminLaunch(req: AdminLaunchRequest): void {
-    this.adminPaused = false;
-    if (!this.assetsReady || !this.assets) return;
-    if (!this.qaCampaign && this.isPreviewMode()) {
-      this.clearPreviewMode();
-    }
-    this.ensureAdminBackup();
-    applyMarineSkin(this.meta.equippedSkin);
-    this.sound.unlock();
-
-    const pIdx = Math.max(0, Math.min(CAMPAIGN_PLANETS.length - 1, req.planetIndex));
-    const planet = CAMPAIGN_PLANETS[pIdx];
-    const isCapitalMode =
-      (req.mode === 'capital_gauntlet' && planet.id !== 'nexo') || req.mode === 'planet_boss';
-    const rIdx = isCapitalMode ? 11 : Math.max(0, Math.min(planet.regions.length - 1, req.regionIndex));
-    const zone = planet.regions[rIdx];
-    const tIdx = isCapitalMode
-      ? zone.territories.length - 1
-      : Math.max(0, Math.min(zone.territories.length - 1, req.territoryIndex));
-    const territory = zone.territories[tIdx];
-    const cIdx = isCapitalMode ? 2 : Math.max(0, Math.min(territory.cities.length - 1, req.cityIndex));
-    const city = territory.cities[cIdx];
-
-    this.unlockPrerequisitesForTarget(pIdx, rIdx, tIdx, cIdx);
-    this.campaign.selectedPlanetIndex = pIdx;
-    this.campaign.selectedRegionIndex = rIdx;
-    this.campaign.selectedTerritoryIndex = tIdx;
-    this.campaign.selectedCityIndex = cIdx;
-    this.campaign.underAttackZoneId = null;
-    this.saveCampaign();
-
-    if (req.autoLevel) {
-      const rec = computeAdminRecommendedMeta(pIdx, zone.level, city.isCitadel);
-      this.meta = {
-        ...rec,
-        ownedSkins: this.meta.ownedSkins,
-        equippedSkin: this.meta.equippedSkin
-      };
-      this.saveMeta();
-    }
-
-    const tier = pIdx * 6 + Math.max(0, zone.level - 1) * 1.4 + (city.isCitadel ? 0.8 : 0);
-    const adminWeapon: WeaponKind =
-      tier < 3 ? 'shotgun' : tier < 8 ? 'moto' : tier < 15 ? 'minigun' : 'laser';
-
-    if (req.mode === 'runner') {
-      const isCap = isPlanetCapitalCity(zone, tIdx, city) && planet.id !== 'nexo';
-      this.startCity(true, isCap);
-      return;
-    }
-
-    if (req.mode === 'boss') {
-      this.startCity(true);
-      this.squadCount = Math.min(36, 12 + Math.round(tier * 1.15));
-      this.weapon = adminWeapon;
-      this.syncSquadWeapons();
-      this.syncSquadFormation(true);
-      this.startBossDuel(
-        req.bossArchetype && req.bossArchetype !== 'auto' ? req.bossArchetype : undefined
-      );
-      this.toastText = `🛠️ JEFE: ${planet.name.toUpperCase()} (NV.${zone.level})`;
-      this.toastTimer = 2.1;
-      this.emitHud();
-      return;
-    }
-
-    if (req.mode === 'siege') {
-      const isCap = isPlanetCapitalCity(zone, tIdx, city) && planet.id !== 'nexo';
-      this.startCity(true, isCap);
-      this.squadCount = Math.min(40, 14 + Math.round(tier * 1.25));
-      this.weapon = adminWeapon;
-      this.status = 'transition';
-      this.beginSiegeArrivalTransition();
-      this.toastText = `🛠️ ASEDIO: ${city.name.toUpperCase()} (${planet.name.toUpperCase()})`;
-      this.toastTimer = 2.1;
-      this.emitHud();
-      return;
-    }
-
-    if (req.mode === 'defense') {
-      this.startDefense(true);
-      return;
-    }
-
-    if (req.mode === 'capital_td') {
-      this.tdStartedZoneId = zone.id;
-      this.defenseZoneId = zone.id;
-      this.clearEntities();
-      this.squadGroup.visible = false;
-      this.env.applyBiome(planet.biome);
-      this.env.setMode('td', false);
-      this.camera.position.copy(TD_CAM_POS);
-      this.camLookAt.copy(TD_CAM_LOOK);
-      this.camera.lookAt(this.camLookAt);
-      this.score = 0;
-      this.lastOutcomeKind = 'city';
-      const entIdx = Math.max(0, Math.min(3, req.tdEntranceIndex));
-      this.capitalTd.start(planet, zone.level, this.meta, this.assets, entIdx, !this.qaCampaign);
-      this.status = 'capital_td';
-      if (this.qaCampaign) this.sound.playUpgrade();
-      this.emitHud();
-      return;
-    }
-
-    if (req.mode === 'space_travel') {
-      this.startSpaceTravel(pIdx);
-      return;
-    }
-
-    if (req.mode === 'intro_comic') {
-      this.startIntroComic('admin');
-      return;
-    }
-
-    if (req.mode === 'finale_comic') {
-      this.startFinaleComic('admin');
-      return;
-    }
-
-    if (req.mode === 'sector_comic') {
-      this.startSectorComic(CAMPAIGN_PLANETS[pIdx].id, 'admin');
-      return;
-    }
-
-    if (req.mode === 'capital_gauntlet') {
-      if (planet.id === 'nexo') {
-        this.showToast('ℹ️ Nexo Zero usa su propio final como mundo de los robots');
-        return;
-      }
-      this.campaign.selectedRegionIndex = 11;
-      this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
-      this.campaign.selectedCityIndex = 2;
-      this.startCity(true, true);
-      this.toastText = `👑 CAPITAL COMPLETA: ${planet.name.toUpperCase()}`;
-      this.toastTimer = 2.4;
-      this.emitHud();
-      return;
-    }
-
-    if (req.mode === 'planet_boss') {
-      this.campaign.selectedRegionIndex = 11;
-      this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
-      this.campaign.selectedCityIndex = 2;
-      this.inCapitalGauntlet = true;
-      this.squadCount = Math.max(10, Math.round(getEffectiveStartSquad(this.meta) * 1.35));
-      this.startPlanetFinalBoss();
-      return;
-    }
-
-    if (req.mode === 'capital_alert_comic' || req.mode === 'capital_victory_comic') {
-      const capPlanet: Exclude<PlanetId, 'nexo'> =
-        planet.id === 'nexo' ? 'valkar' : planet.id;
-      this.startCapitalComic(
-        capPlanet,
-        req.mode === 'capital_alert_comic' ? 'capital_alert' : 'capital_victory',
-        'admin'
-      );
-      if (planet.id === 'nexo') {
-        this.showToast('ℹ️ Nexo Zero no usa este cómic — mostrando Valkar-IV');
-      }
-      return;
-    }
-
-    if (
-      req.mode === 'landing_wilderness' ||
-      req.mode === 'landing_camp' ||
-      req.mode === 'landing_capital'
-    ) {
-      const stage: LandingStage =
-        req.mode === 'landing_capital'
-          ? 'capital'
-          : req.mode === 'landing_camp'
-            ? 'camp'
-            : 'wilderness';
-      this.startPlanetLanding(pIdx, 'admin', 0, stage);
-    }
   }
 
   public startPlanetLanding(
@@ -3100,6 +2675,7 @@ export class LastBridgeEngine {
     this.score += 1200 + zone.level * 300;
     this.addCoins(120 + this.campaign.selectedPlanetIndex * 55);
     this.sound.playVictory();
+    this.haptics.pulse('explosion');
     if (this.qaCampaign) {
       this.startCapitalTdForGauntlet();
       return;
@@ -3165,7 +2741,6 @@ export class LastBridgeEngine {
     if (!item || !this.assets) return;
     this.cinematicReelIndex = idx;
     this.activeTutorial = null;
-    this.adminPaused = false;
     this.inCapitalGauntlet = false;
     this.capitalBossPhase = false;
     this.cinematicVeilOpacity = 0;
@@ -3429,7 +3004,6 @@ export class LastBridgeEngine {
   }
 
   public returnToMap(allowPlanetAdvance = false, forceAdvance = false): void {
-    this.adminPaused = false;
     this.inCapitalGauntlet = false;
     this.capitalBossPhase = false;
     if (!this.qaCampaign && this.isPreviewMode()) {
@@ -3506,16 +3080,21 @@ export class LastBridgeEngine {
     return muted;
   }
 
+  public toggleHaptics(): boolean {
+    const enabled = this.haptics.toggle();
+    this.emitHud();
+    return enabled;
+  }
+
   public resetProgress(): void {
     if (!this.qaCampaign && this.isPreviewMode()) {
       this.clearPreviewMode();
     }
     try {
-      localStorage.removeItem(STORAGE_ADMIN_BACKUP_KEY);
+      localStorage.removeItem('lastbridge_admin_backup_v1');
     } catch {
       // Ignore
     }
-    this.adminPaused = false;
     this.meta = {
       coins: 0,
       startSquadLevel: 0,
@@ -3934,6 +3513,7 @@ export class LastBridgeEngine {
 
     this.squadCount = Math.max(0, Math.min(250, Math.round(this.squadCount)));
     this.sound.playGate(positive);
+    this.haptics.pulse(positive ? 'gate_good' : 'gate_bad');
     this.syncSquadFormation();
 
     const label = `${gate.op === 'mul' ? '×' : gate.op === 'div' ? '÷' : gate.op === 'add' ? '+' : '-'}${gate.value}`;
@@ -4303,6 +3883,7 @@ export class LastBridgeEngine {
     // Newly deployed reinforcements visibly enter from behind the bottom base line / fortress gate
     this.spawnSiegeAlly(kind, laneX, spawnZ);
     this.sound.playDeployUnit();
+    this.haptics.pulse('tap');
     if (this.activeTutorial === 'siege_basics') {
       this.dismissTutorial('siege_basics');
     }
@@ -5426,6 +5007,7 @@ export class LastBridgeEngine {
     } else {
       this.sound.playVictory();
     }
+    this.haptics.pulse('victory');
     const isFirstLevelUnupgraded =
       !city.isCitadel &&
       this.campaign.selectedPlanetIndex === 0 &&
@@ -5540,6 +5122,7 @@ export class LastBridgeEngine {
     }
     this.status = 'gameover';
     this.sound.playGameOver();
+    this.haptics.pulse('defeat');
     this.flushTelemetry('gameover');
     this.emitHud();
   }
@@ -6114,7 +5697,7 @@ export class LastBridgeEngine {
 
     const attackedInfo = this.findZoneById(this.campaign.underAttackZoneId);
 
-    if (this.previewPlanet !== null || this.previewAutoplay) {
+    if (this.isDevMode && (this.previewPlanet !== null || this.previewAutoplay)) {
       (window as unknown as Record<string, unknown>).__DROPBRIDGE_QA__ = {
         status: this.status,
         planet: planet.id,
@@ -6220,8 +5803,8 @@ export class LastBridgeEngine {
       combo: this.combo,
       meta: { ...this.meta },
       muted: this.sound.isMuted(),
+      hapticsEnabled: this.haptics.isEnabled(),
       toast: this.toastText,
-      hasAdminBackup: this.hasAdminBackup(),
       passiveHourlyRate: curPassive.hourlyRate,
       passivePendingCoins: curPassive.pending,
       passiveElapsedSec: curPassive.elapsedSec,
@@ -6841,9 +6424,7 @@ export class LastBridgeEngine {
       this.cinematicVeilOpacity = Math.max(0, this.cinematicVeilOpacity - dt * 2.4);
       veilChanged = true;
     }
-    if (!this.adminPaused) {
-      this.stepSimulation(dt);
-    }
+    this.stepSimulation(dt);
     this.grading.setBiome(this.getCurrentPlanet().id);
     this.grading.setSpaceMode(
       this.status === 'space_travel' ||

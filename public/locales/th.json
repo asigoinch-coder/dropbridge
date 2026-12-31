@@ -440,7 +440,14 @@
     "comic_lock_sector": "ยึดเขต 1 ของ {planet}",
     "comic_lock_alert": "บุกเมืองหลวง {planet}",
     "comic_lock_lib": "ปลดปล่อย {planet}",
-    "comic_lock_finale": "ทำลาย {planet}"
+    "comic_lock_finale": "ทำลาย {planet}",
+    "settings_vibrate_on": "สั่น: เปิด",
+    "settings_vibrate_off": "สั่น: ปิด",
+    "settings_legal": "ความเป็นส่วนตัวและกฎหมาย",
+    "legal_tag": "ความเป็นส่วนตัวและกฎหมาย",
+    "legal_title": "ความเป็นส่วนตัวและสิทธิ์การใช้งาน",
+    "legal_privacy_body": "Dropbridge บันทึกความคืบหน้า ภาษา เสียง และการสั่นไว้ในอุปกรณ์ของคุณเท่านั้น (localStorage) เวอร์ชันนี้ไม่เก็บข้อมูลส่วนบุคคลและไม่ส่งข้อมูลไปยังเซิร์ฟเวอร์ภายนอก",
+    "legal_licenses_body": "เอนจิน 3D: Three.js (MIT) โมเดล 3D: Quaternius (CC0 1.0) เอฟเฟกต์เสียง: Mixkit (ไลเซนส์ฟรี) ฟอนต์: Chakra Petch และ Inter (Google Fonts)"
   },
   "voice": {
     "intro_p1": "หลายชั่วอายุคนมาแล้ว วัลคาร์-โฟร์ คือโลกแห่งสันติสุข ชีวิต และความหวัง",

@@ -440,7 +440,14 @@
     "comic_lock_sector": "بخش ۱ {planet} را فتح کنید",
     "comic_lock_alert": "به پایتخت {planet} حمله کنید",
     "comic_lock_lib": "{planet} را آزاد کنید",
-    "comic_lock_finale": "{planet} را نابود کنید"
+    "comic_lock_finale": "{planet} را نابود کنید",
+    "settings_vibrate_on": "لرزش: روشن",
+    "settings_vibrate_off": "لرزش: خاموش",
+    "settings_legal": "حریم خصوصی و حقوقی",
+    "legal_tag": "حریم خصوصی و حقوقی",
+    "legal_title": "حریم خصوصی و مجوزها",
+    "legal_privacy_body": "Dropbridge پیشرفت، زبان، صدا و لرزش را فقط به‌صورت محلی در دستگاه شما (localStorage) ذخیره می‌کند. این نسخه هیچ داده شخصی جمع‌آوری نمی‌کند و اطلاعاتی به سرورهای خارجی نمی‌فرستد.",
+    "legal_licenses_body": "موتور سه‌بعدی: Three.js (MIT). مدل‌های سه‌بعدی: Quaternius (CC0 1.0). جلوه‌های صوتی: Mixkit (مجوز رایگان). فونت‌ها: Chakra Petch و Inter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "نسل‌ها، والکار چهار دنیایی سرشار از صلح، زندگی و امید بود.",

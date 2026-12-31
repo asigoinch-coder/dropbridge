@@ -440,7 +440,14 @@
     "comic_lock_sector": "Conquista el Sector 1 de {planet}",
     "comic_lock_alert": "Asalta la capital de {planet}",
     "comic_lock_lib": "Libera {planet}",
-    "comic_lock_finale": "Destruye {planet}"
+    "comic_lock_finale": "Destruye {planet}",
+    "settings_vibrate_on": "Vibración: ON",
+    "settings_vibrate_off": "Vibración: OFF",
+    "settings_legal": "Privacidad y legal",
+    "legal_tag": "PRIVACIDAD Y LEGAL",
+    "legal_title": "PRIVACIDAD Y LICENCIAS",
+    "legal_privacy_body": "Dropbridge guarda tu progreso, idioma, sonido y vibración únicamente de forma local en tu dispositivo (localStorage). Esta versión no recopila datos personales ni envía información a servidores externos.",
+    "legal_licenses_body": "Motor 3D: Three.js (MIT). Modelos 3D: Quaternius (CC0 1.0). Efectos de sonido: Mixkit (licencia libre de uso). Tipografías: Chakra Petch e Inter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "Durante generaciones, Valkar-IV fue un mundo de paz, vida y esperanza.",

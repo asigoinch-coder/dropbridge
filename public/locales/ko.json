@@ -440,7 +440,14 @@
     "comic_lock_sector": "{planet} 1구역 점령",
     "comic_lock_alert": "{planet} 수도 공격",
     "comic_lock_lib": "{planet} 해방",
-    "comic_lock_finale": "{planet} 파괴"
+    "comic_lock_finale": "{planet} 파괴",
+    "settings_vibrate_on": "진동: ON",
+    "settings_vibrate_off": "진동: OFF",
+    "settings_legal": "개인정보 및 법적 고지",
+    "legal_tag": "개인정보 및 법적 고지",
+    "legal_title": "개인정보 및 라이선스",
+    "legal_privacy_body": "Dropbridge는 진행 상황, 언어, 사운드, 진동 설정을 기기 내(localStorage)에만 로컬로 저장합니다. 이 버전은 개인정보를 수집하거나 외부 서버로 전송하지 않습니다.",
+    "legal_licenses_body": "3D 엔진: Three.js (MIT). 3D 모델: Quaternius (CC0 1.0). 효과음: Mixkit (무료 라이선스). 글꼴: Chakra Petch 및 Inter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "수 세대에 걸쳐, 발카르 포는 평화와 생명, 그리고 희망의 세계였습니다.",

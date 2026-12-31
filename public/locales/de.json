@@ -440,7 +440,14 @@
     "comic_lock_sector": "Erobere Sektor 1 von {planet}",
     "comic_lock_alert": "Stürme die Hauptstadt von {planet}",
     "comic_lock_lib": "Befreie {planet}",
-    "comic_lock_finale": "Zerstöre {planet}"
+    "comic_lock_finale": "Zerstöre {planet}",
+    "settings_vibrate_on": "Vibration: EIN",
+    "settings_vibrate_off": "Vibration: AUS",
+    "settings_legal": "Datenschutz & Rechtliches",
+    "legal_tag": "DATENSCHUTZ & RECHT",
+    "legal_title": "DATENSCHUTZ & LIZENZEN",
+    "legal_privacy_body": "Dropbridge speichert Fortschritt, Sprache, Ton und Vibration ausschließlich lokal auf deinem Gerät (localStorage). Diese Version erhebt keine personenbezogenen Daten und sendet nichts an externe Server.",
+    "legal_licenses_body": "3D-Engine: Three.js (MIT). 3D-Modelle: Quaternius (CC0 1.0). Soundeffekte: Mixkit (freie Lizenz). Schriftarten: Chakra Petch & Inter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "Generationen lang war Valkar-IV eine Welt des Friedens, des Lebens und der Hoffnung.",

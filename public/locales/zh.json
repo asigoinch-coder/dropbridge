@@ -440,7 +440,14 @@
     "comic_lock_sector": "攻占{planet}第1区",
     "comic_lock_alert": "突袭{planet}首都",
     "comic_lock_lib": "解放{planet}",
-    "comic_lock_finale": "摧毁{planet}"
+    "comic_lock_finale": "摧毁{planet}",
+    "settings_vibrate_on": "震动：开",
+    "settings_vibrate_off": "震动：关",
+    "settings_legal": "隐私与法律",
+    "legal_tag": "隐私与法律",
+    "legal_title": "隐私与许可",
+    "legal_privacy_body": "Dropbridge 仅在您的设备本地（localStorage）保存进度、语言、音效和震动设置。此版本不收集个人数据，也不会向外部服务器发送信息。",
+    "legal_licenses_body": "3D 引擎：Three.js（MIT）。3D 模型：Quaternius（CC0 1.0）。音效：Mixkit（免费许可）。字体：Chakra Petch 与 Inter（Google Fonts）。"
   },
   "voice": {
     "intro_p1": "世世代代以来，瓦尔卡四号星曾是一片和平、充满生机与希望的家园。",

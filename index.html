@@ -6,6 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
+    <meta name="referrer" content="no-referrer" />
     <title>Dropbridge</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -55,8 +56,17 @@
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
           <path d="M22 9l-6 6M16 9l6 6" />
         </symbol>
-        <symbol id="ico-admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+        <symbol id="ico-vibrate-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="8" y="4" width="8" height="16" rx="2" fill="rgba(56,189,248,0.16)" />
+          <path d="M4.5 8.5v7M2 10.5v3M19.5 8.5v7M22 10.5v3" />
+        </symbol>
+        <symbol id="ico-vibrate-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="8" y="4" width="8" height="16" rx="2" />
+          <path d="M3 3l18 18" />
+        </symbol>
+        <symbol id="ico-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l7 3v5c0 5-3.4 8.5-7 10-3.6-1.5-7-5-7-10V6l7-3z" fill="rgba(56,189,248,0.14)" />
+          <path d="M9 12l2 2 4-4" />
         </symbol>
         <symbol id="ico-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
@@ -221,17 +231,6 @@
           <svg class="ico" viewBox="0 0 24 24"><use href="#ico-sound-on" /></svg>
         </button>
 
-        <button
-          id="ingame-admin-btn"
-          type="button"
-          class="ingame-admin-btn"
-          aria-label="Abrir Modo Administrador"
-          data-i18n-title="settings_admin"
-          title="Modo Administrador"
-        >
-          <svg class="ico" viewBox="0 0 24 24"><use href="#ico-admin" /></svg>
-        </button>
-
         <section id="siege-bar" class="siege-bar hidden" aria-label="Despliegue de tropas">
           <div class="energy-row">
             <span class="energy-label"><svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-rate" /></svg> <span data-i18n="hud_energy">ENERGÍA</span></span>
@@ -349,9 +348,13 @@
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-sound-on" /></svg>
                       <span id="map-mute-label">Sonido: ON</span>
                     </button>
-                    <button id="open-admin-btn" type="button" class="settings-item" role="menuitem">
-                      <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-admin" /></svg>
-                      <span data-i18n="settings_admin">Modo Admin</span>
+                    <button id="map-haptics-btn" type="button" class="settings-item" role="menuitem">
+                      <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-vibrate-on" /></svg>
+                      <span id="map-haptics-label">Vibración: ON</span>
+                    </button>
+                    <button id="open-legal-btn" type="button" class="settings-item" role="menuitem">
+                      <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-shield" /></svg>
+                      <span data-i18n="settings_legal">Privacidad y legal</span>
                     </button>
                     <button id="reset-btn" type="button" class="settings-item danger" role="menuitem">
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-reset" /></svg>
@@ -716,109 +719,23 @@
           </div>
         </div>
 
-        <div id="overlay-admin" class="overlay admin-overlay hidden" role="dialog" aria-modal="true" aria-label="Modo Administrador">
-          <div class="overlay-card admin-card">
+        <div id="overlay-legal" class="overlay legal-overlay hidden" role="dialog" aria-modal="true" aria-label="Privacidad y Licencias">
+          <div class="overlay-card legal-card">
             <div class="admin-header">
               <div class="admin-header-titles">
-                <div class="badge-tag admin-tag" data-i18n="admin_tag">🛠️ MODO ADMINISTRADOR</div>
-                <h2 class="admin-title" data-i18n="admin_title">SELECTOR DE PRUEBAS</h2>
+                <div class="badge-tag legal-tag" data-i18n="legal_tag">PRIVACIDAD Y LEGAL</div>
+                <h2 class="admin-title" data-i18n="legal_title">PRIVACIDAD Y LICENCIAS</h2>
               </div>
-              <button id="admin-close-btn" type="button" class="admin-close-btn" aria-label="Cerrar Modo Administrador" data-i18n-aria="close">
+              <button id="legal-close-btn" type="button" class="admin-close-btn" aria-label="Cerrar" data-i18n-aria="close">
                 ✕
               </button>
             </div>
-
-            <div class="admin-form">
-              <label class="admin-field">
-                <span data-i18n="admin_planet">Planeta</span>
-                <select id="admin-planet"></select>
-              </label>
-
-              <label class="admin-field">
-                <span data-i18n="admin_region">Zona / Nivel</span>
-                <select id="admin-region"></select>
-              </label>
-
-              <label class="admin-field">
-                <span data-i18n="admin_city">Distrito y Ciudad</span>
-                <select id="admin-city"></select>
-              </label>
-
-              <label class="admin-field">
-                <span data-i18n="admin_mode">Modo a probar</span>
-                <select id="admin-mode">
-                  <option value="runner" data-i18n="admin_mode_runner">🏃 Carrera completa (+ Jefe / Asedio)</option>
-                  <option value="boss" data-i18n="admin_mode_boss">🤖 Duelo directo contra Jefe</option>
-                  <option value="siege" data-i18n="admin_mode_siege">🏰 Asedio directo (Bastión / Ciudadela)</option>
-                  <option value="defense" data-i18n="admin_mode_defense">🛡️ Defensa de Zona (Carretera)</option>
-                  <option value="capital_td" data-i18n="admin_mode_capital_td">👑 Defensa Capital (Torres TD)</option>
-                  <option value="space_travel" data-i18n="admin_mode_space_travel">🚀 Viaje Espacial (Minijuego Nave)</option>
-                  <option value="landing_wilderness" data-i18n="admin_mode_landing_wilderness">🎬 Cinemática: Llegada (Yermo)</option>
-                  <option value="landing_camp" data-i18n="admin_mode_landing_camp">🎬 Cinemática: Aterrizaje (Campo Militar)</option>
-                  <option value="landing_capital" data-i18n="admin_mode_landing_capital">🎬 Cinemática: Aterrizaje (Capital)</option>
-                  <option value="intro_comic" data-i18n="admin_mode_intro_comic">📖 Cómic Intro (8 viñetas)</option>
-                  <option value="sector_comic" data-i18n="admin_mode_sector_comic">📖 Cómic 1er Sector (4 viñetas)</option>
-                  <option value="capital_gauntlet" data-i18n="admin_mode_capital_gauntlet">👑 Capital Completa (Carrera→Puerta→Jefe→TD)</option>
-                  <option value="planet_boss" data-i18n="admin_mode_planet_boss">👑 Jefe Final de Planeta (Intro Épica)</option>
-                  <option value="capital_alert_comic" data-i18n="admin_mode_capital_alert_comic">📖 Cómic Alerta Capital (4 viñetas)</option>
-                  <option value="capital_victory_comic" data-i18n="admin_mode_capital_victory_comic">📖 Cómic Liberación Planeta (6 viñetas)</option>
-                  <option value="finale_comic" data-i18n="admin_mode_finale_comic">📖 Cómic Final: Nexo Zero Destruido (8 viñetas)</option>
-                </select>
-              </label>
-
-              <label id="admin-td-entrance-row" class="admin-field hidden">
-                <span data-i18n="admin_td_entrance">Puerta de la Capital (TD)</span>
-                <select id="admin-td-entrance">
-                  <option value="0" data-i18n="entrance_north">Puerta Norte</option>
-                  <option value="1" data-i18n="entrance_east">Puerta Este</option>
-                  <option value="2" data-i18n="entrance_west">Puerta Oeste</option>
-                  <option value="3" data-i18n="entrance_south">Puerta Sur</option>
-                </select>
-              </label>
-
-              <label id="admin-boss-type-row" class="admin-field hidden">
-                <span data-i18n="admin_boss_type">Arquetipo de Jefe</span>
-                <select id="admin-boss-type">
-                  <option value="auto" data-i18n="admin_boss_auto">🎲 Según campaña (automático)</option>
-                  <option value="striker" data-i18n="admin_boss_striker">⚡ Centinela (Ráfagas Plasma)</option>
-                  <option value="mortar" data-i18n="admin_boss_mortar">🚀 Artillero (Misiles con Marcador)</option>
-                  <option value="brawler" data-i18n="admin_boss_brawler">👊 Demoledor (Puños + Brazos Rompibles)</option>
-                  <option value="shielder" data-i18n="admin_boss_shielder">🛡️ Baluarte (Escudos Rompibles)</option>
-                  <option value="sweeper" data-i18n="admin_boss_sweeper">🔦 Rayo Prisma (Láser de Barrido)</option>
-                </select>
-              </label>
-
-              <label class="admin-toggle-row">
-                <input id="admin-autolevel" type="checkbox" checked />
-                <span data-i18n="admin_autolevel">Nivelar mejoras automáticamente para esta fase</span>
-              </label>
-
-              <div id="admin-level-preview" class="admin-preview-box">
-                Nivelado auto: +1 Marine Nv.1 · +Daño Nv.1 · +Cadencia Nv.1
-              </div>
+            <div class="legal-section">
+              <p id="legal-privacy-body" class="legal-body" data-i18n="legal_privacy_body"></p>
+              <p id="legal-licenses-body" class="legal-body" data-i18n="legal_licenses_body"></p>
             </div>
-
-            <button id="admin-launch-btn" type="button" class="primary-btn admin-launch-btn" data-i18n="admin_launch">
-              🚀 LANZAR PRUEBA
-            </button>
-
-            <div class="admin-quick-grid">
-              <button id="admin-unlock-all-btn" type="button" class="admin-quick-btn" data-i18n="admin_unlock_all">
-                🔓 Desbloquear todo
-              </button>
-              <button id="admin-coins-btn" type="button" class="admin-quick-btn">
-                💰 +10.000
-              </button>
-              <button id="admin-sim-hour-btn" type="button" class="admin-quick-btn" data-i18n="admin_sim_hour">
-                ⏱️ +1h Bóveda
-              </button>
-              <button id="admin-restore-btn" type="button" class="admin-quick-btn restore" disabled data-i18n="admin_restore">
-                ↩️ Restaurar
-              </button>
-            </div>
-
-            <button id="admin-return-map-btn" type="button" class="secondary-btn hidden" data-i18n="admin_return_map">
-              🗺️ Volver al Mapa
+            <button id="legal-ok-btn" type="button" class="secondary-btn" data-i18n="close">
+              Cerrar
             </button>
           </div>
         </div>

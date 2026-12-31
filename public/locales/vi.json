@@ -440,7 +440,14 @@
     "comic_lock_sector": "Chiếm Khu vực 1 của {planet}",
     "comic_lock_alert": "Tấn công thủ đô {planet}",
     "comic_lock_lib": "Giải phóng {planet}",
-    "comic_lock_finale": "Phá hủy {planet}"
+    "comic_lock_finale": "Phá hủy {planet}",
+    "settings_vibrate_on": "Rung: BẬT",
+    "settings_vibrate_off": "Rung: TẮT",
+    "settings_legal": "Quyền riêng tư & pháp lý",
+    "legal_tag": "RIÊNG TƯ & PHÁP LÝ",
+    "legal_title": "RIÊNG TƯ & GIẤY PHÉP",
+    "legal_privacy_body": "Dropbridge chỉ lưu tiến trình, ngôn ngữ, âm thanh và rung cục bộ trên thiết bị của bạn (localStorage). Phiên bản này không thu thập dữ liệu cá nhân và không gửi thông tin đến máy chủ bên ngoài.",
+    "legal_licenses_body": "Engine 3D: Three.js (MIT). Mô hình 3D: Quaternius (CC0 1.0). Hiệu ứng âm thanh: Mixkit (giấy phép miễn phí). Phông chữ: Chakra Petch & Inter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "Qua nhiều thế hệ, Valkar-IV từng là một thế giới của hòa bình, sự sống và hy vọng.",

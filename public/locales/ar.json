@@ -440,7 +440,14 @@
     "comic_lock_sector": "افتح القطاع 1 من {planet}",
     "comic_lock_alert": "هاجم عاصمة {planet}",
     "comic_lock_lib": "حرّر {planet}",
-    "comic_lock_finale": "دمّر {planet}"
+    "comic_lock_finale": "دمّر {planet}",
+    "settings_vibrate_on": "الاهتزاز: مفعّل",
+    "settings_vibrate_off": "الاهتزاز: متوقف",
+    "settings_legal": "الخصوصية والقانوني",
+    "legal_tag": "الخصوصية والقانوني",
+    "legal_title": "الخصوصية والتراخيص",
+    "legal_privacy_body": "تحفظ Dropbridge تقدمك ولغتك وإعدادات الصوت والاهتزاز محليًا على جهازك فقط (localStorage). لا يجمع هذا الإصدار بيانات شخصية ولا يرسل أي معلومات إلى خوادم خارجية.",
+    "legal_licenses_body": "محرك 3D: Three.js (MIT). النماذج ثلاثية الأبعاد: Quaternius (CC0 1.0). المؤثرات الصوتية: Mixkit (ترخيص مجاني). الخطوط: Chakra Petch وInter (Google Fonts)."
   },
   "voice": {
     "intro_p1": "لأجيالٍ طويلة، كان كوكب فالكار أربعة عالماً للسلام والحياة والأمل.",
