@@ -3,3 +3,10 @@ dist
 .DS_Store
 *.local
 *.local.*
+android/local.properties
+android/keystore.properties
+android/.gradle/
+android/build/
+android/app/build/
+*.jks
+*.keystore

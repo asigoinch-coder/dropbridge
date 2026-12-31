@@ -65,7 +65,7 @@ export default defineConfig({
     host: process.env.DROPBRIDGE_HOST || '127.0.0.1',
     port: 5173,
     watch: {
-      ignored: ['**/public/sfx/**']
+      ignored: ['**/public/sfx/**', '**/android/**']
     }
   },
   plugins: [

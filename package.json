@@ -6,12 +6,18 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "cap:sync": "npm run build && cap sync android",
+    "android:aab": "npm run cap:sync && cd android && gradlew bundleRelease",
+    "android:apk": "npm run cap:sync && cd android && gradlew assembleRelease"
   },
   "dependencies": {
+    "@capacitor/core": "^7.6.11",
     "three": "^0.174.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
     "@fontsource/chakra-petch": "^6.0.2",
     "@fontsource/inter": "^6.0.2",
     "@types/three": "^0.174.0",
