@@ -238,7 +238,9 @@ const ALL_TUTORIAL_STEPS: TutorialStep[] = [
   'exit_to_map',
   'district_unlocked',
   'planet_regions',
-  'galaxy_travel'
+  'zone_passive',
+  'galaxy_travel',
+  'galaxy_passive'
 ];
 
 const MAX_UPGRADE_LEVEL = 500;
@@ -1110,6 +1112,14 @@ export class LastBridgeEngine {
         this.saveCampaign();
       }
     }
+    if (
+      target === 'planet_regions' &&
+      this.status === 'menu' &&
+      !this.hasSeenTutorial('zone_passive') &&
+      this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).hourlyRate > 0
+    ) {
+      this.triggerTutorial('zone_passive');
+    }
     this.emitHud();
   }
 
@@ -1172,12 +1182,39 @@ export class LastBridgeEngine {
       this.emitHud();
       return;
     }
+    if (step === 'zone_passive') {
+      const z1 = CAMPAIGN_PLANETS[0].regions[0];
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.conqueredCities = z1.territories.flatMap((t) => t.cities.map((c) => c.id));
+      this.campaign.defendedZones = [z1.id];
+      this.campaign.planetLastCollectAt.valkar = Date.now() - 25 * 60 * 1000;
+      this.status = 'menu';
+      this.activeTutorial = step;
+      this.emitHud();
+      return;
+    }
     if (step === 'galaxy_travel') {
       const p0 = CAMPAIGN_PLANETS[0];
       this.campaign.conqueredCities = p0.regions.flatMap((r) =>
         r.territories.flatMap((t) => t.cities.map((c) => c.id))
       );
       this.campaign.defendedZones = p0.regions.map((r) => r.id);
+      this.status = 'menu';
+      this.activeTutorial = step;
+      this.emitHud();
+      return;
+    }
+    if (step === 'galaxy_passive') {
+      const p0 = CAMPAIGN_PLANETS[0];
+      this.campaign.conqueredCities = p0.regions.flatMap((r) =>
+        r.territories.flatMap((t) => t.cities.map((c) => c.id))
+      );
+      this.campaign.defendedZones = p0.regions.map((r) => r.id);
+      this.campaign.selectedPlanetIndex = 1;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+      this.campaign.planetLastCollectAt.valkar = Date.now() - 40 * 60 * 1000;
       this.status = 'menu';
       this.activeTutorial = step;
       this.emitHud();
@@ -1431,8 +1468,8 @@ export class LastBridgeEngine {
     this.lastOutcomeKind = 'city';
     this.env.applyBiome(targetPlanet.biome);
     this.env.setMode('space', false);
-    if (this.activeTutorial === 'galaxy_travel') {
-      this.dismissTutorial('galaxy_travel');
+    if (this.activeTutorial === 'galaxy_travel' || this.activeTutorial === 'galaxy_passive') {
+      this.dismissTutorial(this.activeTutorial);
     }
     this.camera.position.copy(SPACE_CAM_POS);
     this.camLookAt.copy(SPACE_CAM_LOOK);
@@ -1685,7 +1722,9 @@ export class LastBridgeEngine {
       this.activeTutorial === 'postgame_upgrades' ||
       this.activeTutorial === 'district_unlocked' ||
       this.activeTutorial === 'planet_regions' ||
-      this.activeTutorial === 'exit_to_map'
+      this.activeTutorial === 'zone_passive' ||
+      this.activeTutorial === 'exit_to_map' ||
+      this.activeTutorial === 'galaxy_passive'
     ) {
       this.dismissTutorial(this.activeTutorial);
     } else {
@@ -2445,8 +2484,8 @@ export class LastBridgeEngine {
 
     this.env.applyBiome(planet.biome);
     this.env.setMode('space', false);
-    if (this.activeTutorial === 'galaxy_travel') {
-      this.dismissTutorial('galaxy_travel');
+    if (this.activeTutorial === 'galaxy_travel' || this.activeTutorial === 'galaxy_passive') {
+      this.dismissTutorial(this.activeTutorial);
     }
     this.planetLanding.start(planet, stage, this.assets, getEffectiveStartSquad(this.meta));
     this.status = 'landing';
@@ -2816,7 +2855,16 @@ export class LastBridgeEngine {
 
     if (origin === 'travel') {
       this.showToast(`🚀 ATERRIZAJE EN ${planet.name.toUpperCase()} (+${bonusCoins} $)`);
-      if (this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0) {
+      const otherPlanetHasPassive = CAMPAIGN_PLANETS.some(
+        (_, idx) => idx !== this.campaign.selectedPlanetIndex && this.getPlanetPassiveState(idx).hourlyRate > 0
+      );
+      if (
+        this.campaign.selectedPlanetIndex > 0 &&
+        !this.hasSeenTutorial('galaxy_passive') &&
+        otherPlanetHasPassive
+      ) {
+        this.triggerTutorial('galaxy_passive');
+      } else if (this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0) {
         this.passivePopupNonce += 1;
       }
       this.sound.playVictory();
@@ -2858,6 +2906,23 @@ export class LastBridgeEngine {
       (wasExitTutorial || this.hasSeenTutorial('exit_to_map'))
     ) {
       this.triggerTutorial('district_unlocked');
+    }
+    if (!this.qaCampaign && !this.isPreviewMode() && !this.activeTutorial) {
+      const otherPlanetHasPassive = CAMPAIGN_PLANETS.some(
+        (_, idx) => idx !== this.campaign.selectedPlanetIndex && this.getPlanetPassiveState(idx).hourlyRate > 0
+      );
+      if (
+        this.campaign.selectedPlanetIndex > 0 &&
+        !this.hasSeenTutorial('galaxy_passive') &&
+        otherPlanetHasPassive
+      ) {
+        this.triggerTutorial('galaxy_passive');
+      } else if (
+        !this.hasSeenTutorial('zone_passive') &&
+        this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).hourlyRate > 0
+      ) {
+        this.triggerTutorial('zone_passive');
+      }
     }
     this.env.applyBiome(this.getCurrentPlanet().biome);
     this.emitHud();

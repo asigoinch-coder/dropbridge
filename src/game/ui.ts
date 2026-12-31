@@ -672,6 +672,9 @@ export class GameUi {
       this.handlers.onAdminSimulatePassiveHour();
     });
     this.passiveVaultBtn.addEventListener('click', () => {
+      if (this.lastSnapshot?.activeTutorial === 'zone_passive') {
+        this.handlers.onDismissTutorial('zone_passive');
+      }
       if (this.lastSnapshot) this.syncPassiveModal(this.lastSnapshot);
       this.overlayPassive.classList.remove('hidden');
     });
@@ -1374,13 +1377,16 @@ export class GameUi {
       this.lastRenderedTutorial = tut;
       if (tut === 'district_unlocked') {
         this.setMapLevel('zone');
-      } else if (tut === 'planet_regions') {
+      } else if (tut === 'planet_regions' || tut === 'zone_passive') {
         this.setMapLevel('globe');
       } else if (tut === 'galaxy_travel') {
         this.galaxyTargetPlanetIdx = Math.min(
           CAMPAIGN_PLANETS.length - 1,
           snapshot.planetIndex + 1
         );
+        this.setMapLevel('galaxy');
+      } else if (tut === 'galaxy_passive') {
+        this.galaxyTargetPlanetIdx = Math.max(0, snapshot.planetIndex - 1);
         this.setMapLevel('galaxy');
       }
     }
@@ -1389,6 +1395,7 @@ export class GameUi {
     this.victoryUpgradeDock?.classList.remove('tut-highlight');
     this.siegeBar.classList.remove('tut-highlight');
     this.victoryMapBtnEl?.classList.remove('tut-highlight');
+    this.passiveVaultBtn.classList.remove('tut-highlight');
     this.galaxyTravelBtn.classList.remove('tut-highlight');
 
     if (!tut) {
@@ -1414,59 +1421,88 @@ export class GameUi {
       this.victoryUpgradeDock?.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-down');
       this.tutArrow.textContent = '▼';
-      this.tutTag.textContent = 'MEJORAS';
-      this.tutTitle.textContent = '¡POTENCIA TU ESCUADRÓN!';
+      this.tutTag.textContent = 'ARSENAL VANGUARD';
+      this.tutTitle.textContent = '¡REFORZAD EL ESCUADRÓN!';
       this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🛡️ +1 Marine</span><span class="tut-chip bad">💥 +Daño</span><span class="tut-chip gold">⚡ +Cadencia</span>';
+        '<span class="tut-chip blue">🛡️ +1 Marine</span><span class="tut-chip bad">💥 +Potencia</span><span class="tut-chip gold">⚡ +Cadencia</span>';
       this.tutDesc.textContent =
-        'Tienes monedas para elegir tu primera mejora abajo: +1 Marine, +Daño o +Cadencia.';
-      this.tutOkBtn.textContent = '✓ ENTENDIDO';
+        'El botín de batalla está listo, Comandante. Invierte tus créditos abajo para reforzar el próximo asalto.';
+      this.tutOkBtn.textContent = '✓ RECIBIDO';
     } else if (tut === 'siege_basics') {
       this.siegeBar.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-down');
       this.tutArrow.textContent = '▼';
-      this.tutTag.textContent = 'ASEDIO A BASE';
-      this.tutTitle.textContent = '¡DESTRUYE EL BASTIÓN RIVAL!';
+      this.tutTag.textContent = 'BRECHA EN EL BASTIÓN';
+      this.tutTitle.textContent = '¡ASALTO AL NÚCLEO ENEMIGO!';
       this.tutVisualRow.innerHTML =
-        '<span class="tut-chip gold">⚡ Energía</span><span class="tut-chip blue">1–4 Despliega</span><span class="tut-chip bad">🏰 Derriba</span>';
-      this.tutDesc.textContent = 'Tu energía se recarga sola. Toca una tropa abajo para empezar el asalto.';
-      this.tutOkBtn.textContent = '▶ ¡DESPLEGAR!';
+        '<span class="tut-chip gold">⚡ Reactores</span><span class="tut-chip blue">1–4 Refuerzos</span><span class="tut-chip bad">🏰 Demolición</span>';
+      this.tutDesc.textContent =
+        'Los reactores recargan energía táctica. Despliega escuadras abajo y reduce su bastión a escombros.';
+      this.tutOkBtn.textContent = '▶ ¡A LA CARGA!';
     } else if (tut === 'exit_to_map') {
       this.victoryMapBtnEl?.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-down');
       this.tutArrow.textContent = '▼';
-      this.tutTag.textContent = '¡VICTORIA!';
-      this.tutTitle.textContent = 'MIRA EL MAPA TÁCTICO';
+      this.tutTag.textContent = 'TRANSMISIÓN DEL MANDO';
+      this.tutTitle.textContent = 'TERRITORIO RECONQUISTADO';
       this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🟦 Distrito liberado</span><span class="tut-chip gold">🔓 Nuevas rutas</span>';
-      this.tutDesc.textContent = 'Pulsa «MAPA TÁCTICO» abajo para ver lo que acabas de desbloquear.';
+        '<span class="tut-chip blue">🟦 Sector aliado</span><span class="tut-chip gold">🔓 Nuevas rutas</span>';
+      this.tutDesc.textContent =
+        'La línea enemiga ha cedido. Abre el «MAPA TÁCTICO» abajo para trazar la siguiente ofensiva.';
       this.tutOkBtn.textContent = '✓ ENTENDIDO';
     } else if (tut === 'district_unlocked') {
       this.tutArrow.classList.add('hidden');
-      this.tutTag.textContent = 'MAPA DE ZONA';
-      this.tutTitle.textContent = '¡NUEVOS DISTRITOS ABIERTOS!';
+      this.tutTag.textContent = 'CENTRO DE MANDO';
+      this.tutTitle.textContent = '¡AVANCE EN EL FRENTE!';
       this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🟦 Conquistado</span><span class="tut-chip gold">● Jefes</span><span class="tut-chip bad">■ Bastión</span>';
-      this.tutDesc.textContent = 'Conquista todos los distritos conectados y defiende el sector para liberarlo.';
-      this.tutOkBtn.textContent = '▶ SEGUIR';
+        '<span class="tut-chip blue">🟦 Liberado</span><span class="tut-chip gold">● Comandantes</span><span class="tut-chip bad">■ Bastión</span>';
+      this.tutDesc.textContent =
+        'Las rutas vecinas han quedado expuestas. Toma cada distrito conectado y repele su contraataque para asegurar la zona.';
+      this.tutOkBtn.textContent = '▶ CONTINUAR OFENSIVA';
     } else if (tut === 'planet_regions') {
       this.tutArrow.classList.add('hidden');
-      this.tutTag.textContent = 'PLANETA 3D';
+      this.tutTag.textContent = 'ÓRBITA TÁCTICA';
       this.tutTitle.textContent = '¡PRIMER SECTOR LIBERADO!';
       this.tutVisualRow.innerHTML =
-        '<span class="tut-chip blue">🟦 Tuyo</span><span class="tut-chip bad">🟥 Contiguas</span><span class="tut-chip gold">👑 Bastión Final</span>';
-      this.tutDesc.textContent = 'Gira el planeta y avanza por las zonas contiguas hasta la capital final.';
-      this.tutOkBtn.textContent = '▶ A CONQUISTAR';
+        '<span class="tut-chip blue">🟦 Zona aliada</span><span class="tut-chip bad">🟥 Frente activo</span><span class="tut-chip gold">👑 Capital</span>';
+      this.tutDesc.textContent =
+        'Vanguard ya tiene cabeza de playa. Rota el globo y libera las zonas contiguas hasta asaltar la capital enemiga.';
+      this.tutOkBtn.textContent = '▶ SIGUIENTE INFORME';
+    } else if (tut === 'zone_passive') {
+      this.passiveVaultBtn.classList.add('tut-highlight');
+      this.tutArrow.classList.add('tut-arrow-up');
+      this.tutArrow.textContent = '▲';
+      this.tutTag.textContent = 'ECONOMÍA DE GUERRA';
+      this.tutTitle.textContent = '¡TESORO DE ZONA ACTIVO!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip gold">🏦 Ingreso pasivo</span><span class="tut-chip blue">⏱️ Hasta 1 h</span><span class="tut-chip good">📺 ×3 Suministros</span>';
+      this.tutDesc.textContent =
+        'Cada zona liberada reactiva su industria y genera créditos de guerra de forma pasiva. Toca la bóveda dorada arriba para recoger el tributo.';
+      this.tutOkBtn.textContent = '✓ RECIBIDO';
+    } else if (tut === 'galaxy_passive') {
+      this.galaxyTravelBtn.classList.add('tut-highlight');
+      this.tutArrow.classList.add('hidden');
+      const prevPlanetName = (
+        CAMPAIGN_PLANETS[Math.max(0, snapshot.planetIndex - 1)] ?? CAMPAIGN_PLANETS[0]
+      ).name;
+      this.tutTag.textContent = 'RED DE TRIBUTO GALÁCTICO';
+      this.tutTitle.textContent = '¡FINANCIA LA GUERRA!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip gold">🪐 Mundos libres</span><span class="tut-chip good">💰 Tributo pasivo</span><span class="tut-chip blue">🚀 Viaja y cobra</span>';
+      this.tutDesc.textContent =
+        `Tus planetas conquistados como ${prevPlanetName} siguen produciendo riqueza pasiva, Comandante. Viaja de vuelta a ellos desde el Mapa Galáctico para recoger su tributo y financiar la ofensiva.`;
+      this.tutOkBtn.textContent = '✓ A SUS ÓRDENES';
     } else {
       // 'galaxy_travel'
       this.galaxyTravelBtn.classList.add('tut-highlight');
       this.tutArrow.classList.add('hidden');
-      this.tutTag.textContent = 'MAPA GALÁCTICO';
-      this.tutTitle.textContent = '¡PLANETA CONQUISTADO!';
+      this.tutTag.textContent = 'PUENTE ESTELAR';
+      this.tutTitle.textContent = '¡MUNDO LIBERADO!';
       this.tutVisualRow.innerHTML =
-        '<span class="tut-chip gold">👑 Valkar-IV</span><span class="tut-chip blue">🚀 Nave + Asteroides</span><span class="tut-chip good">🌍 Kryos-9</span>';
-      this.tutDesc.textContent = 'Elige el siguiente planeta y esquiva asteroides con tu nave para llegar.';
-      this.tutOkBtn.textContent = '✓ ENTENDIDO';
+        '<span class="tut-chip gold">👑 Valkar-IV libre</span><span class="tut-chip blue">🚀 Salto orbital</span><span class="tut-chip good">🌍 Kryos-9</span>';
+      this.tutDesc.textContent =
+        'La flota espera órdenes, Comandante. Fija rumbo al siguiente planeta y atraviesa el cinturón de asteroides para abrir un nuevo frente.';
+      this.tutOkBtn.textContent = '✓ FIJAR RUMBO';
     }
   }
 
@@ -1489,7 +1525,8 @@ export class GameUi {
     if (
       snapshot.status === 'menu' &&
       snapshot.passivePendingCoins > 0 &&
-      snapshot.passivePopupNonce > this.lastPassivePopupNonce
+      snapshot.passivePopupNonce > this.lastPassivePopupNonce &&
+      !snapshot.activeTutorial
     ) {
       this.lastPassivePopupNonce = snapshot.passivePopupNonce;
       this.syncPassiveModal(snapshot);

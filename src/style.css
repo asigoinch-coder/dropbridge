@@ -2419,7 +2419,7 @@ body,
 .tutorial-layer {
   position: absolute;
   inset: 0;
-  z-index: 32;
+  z-index: 34;
   pointer-events: none;
 }
 
@@ -2544,15 +2544,32 @@ body,
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.75), 0 0 28px rgba(250, 204, 21, 0.3);
 }
 
+.tut-coach-card[data-step='zone_passive'] {
+  top: 68px;
+  bottom: auto;
+  border-color: rgba(250, 204, 21, 0.92);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.78), 0 0 28px rgba(250, 204, 21, 0.32);
+}
+
+.tut-coach-card[data-step='zone_passive'] .tut-arrow-up {
+  left: 73%;
+}
+
 .tut-coach-card[data-step='district_unlocked'],
 .tut-coach-card[data-step='planet_regions'],
-.tut-coach-card[data-step='galaxy_travel'] {
+.tut-coach-card[data-step='galaxy_travel'],
+.tut-coach-card[data-step='galaxy_passive'] {
   bottom: 14px;
 }
 
 .tut-coach-card[data-step='galaxy_travel'] {
   border-color: rgba(192, 132, 252, 0.9);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.75), 0 0 28px rgba(192, 132, 252, 0.3);
+}
+
+.tut-coach-card[data-step='galaxy_passive'] {
+  border-color: rgba(250, 204, 21, 0.92);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.78), 0 0 28px rgba(250, 204, 21, 0.32);
 }
 
 .tut-tag {
