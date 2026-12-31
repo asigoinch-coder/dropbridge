@@ -333,6 +333,9 @@
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-sound-on" /></svg>
                       <span id="map-mute-label">Sonido: ON</span>
                     </button>
+                    <button id="open-cinematics-btn" type="button" class="settings-item" role="menuitem">
+                      <span>🎬 Ver cinemáticas</span>
+                    </button>
                     <button id="open-admin-btn" type="button" class="settings-item" role="menuitem">
                       <svg class="ico sm" viewBox="0 0 24 24"><use href="#ico-admin" /></svg>
                       <span>Modo Admin</span>
@@ -968,6 +971,14 @@
             <p id="tut-desc" class="tut-desc"></p>
             <button id="tut-ok-btn" type="button" class="tut-ok-btn">✓ ENTENDIDO</button>
           </div>
+        </div>
+
+        <div id="cinematic-reel-bar" class="cinematic-reel-bar hidden" role="toolbar" aria-label="Recopilación de cinemáticas">
+          <button id="reel-prev-btn" type="button" class="reel-btn" aria-label="Cinemática anterior">◀</button>
+          <select id="reel-select" class="reel-select" aria-label="Elegir cinemática"></select>
+          <button id="reel-replay-btn" type="button" class="reel-btn" aria-label="Repetir cinemática">↻</button>
+          <button id="reel-next-btn" type="button" class="reel-btn" aria-label="Siguiente cinemática">▶</button>
+          <button id="reel-exit-btn" type="button" class="reel-btn exit" aria-label="Salir de cinemáticas">✕</button>
         </div>
       </div>
     </div>

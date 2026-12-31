@@ -114,6 +114,24 @@ export type TutorialStep =
   | 'galaxy_passive'
   | 'galaxy_fast_travel';
 
+export const CINEMATIC_REEL_ITEMS = [
+  { id: 'intro_comic', label: '1/15 · Cómic Intro (8 viñetas)' },
+  { id: 'landing_wilderness', label: '2/15 · Llegada 3D: Yermo (Valkar-IV)' },
+  { id: 'landing_camp', label: '3/15 · Aterrizaje 3D: Campo Militar (Valkar-IV)' },
+  { id: 'landing_capital', label: '4/15 · Aterrizaje 3D: Capital (Kryos-9)' },
+  { id: 'boss_intro', label: '5/15 · Jefe Normal: Carta XXX (Valkar-IV)' },
+  { id: 'siege_city', label: '6/15 · Asalto 3D: Ciudad (Valkar-IV)' },
+  { id: 'siege_capital', label: '7/15 · Asalto 3D: Capital (Valkar-IV)' },
+  { id: 'capital_breach', label: '8/15 · Brecha en la Puerta (Valkar-IV)' },
+  { id: 'planet_boss', label: '9/15 · Jefe Final de Planeta (Pyros-Prime)' },
+  { id: 'boss_death', label: '10/15 · Muerte del Soberano (Valkar-IV)' },
+  { id: 'defense_alert', label: '11/15 · Contraataque: Trompeta (Kryos-9)' },
+  { id: 'capital_war', label: '12/15 · Guerra Final: Intro TD (Pyros-Prime)' },
+  { id: 'sector_comic', label: '13/15 · Cómic 1er Sector (Valkar-IV)' },
+  { id: 'capital_alert_comic', label: '14/15 · Cómic Alerta Capital (Kryos-9)' },
+  { id: 'capital_victory_comic', label: '15/15 · Cómic Liberación (Pyros-Prime)' }
+] as const;
+
 export interface CinematicBanner {
   stage:
     | 'wilderness'
@@ -437,6 +455,7 @@ export interface HudSnapshot {
   introComicPlanetId: PlanetId;
   introComicPanelCount: number;
   activeTutorial: TutorialStep | null;
+  cinematicReelIndex: number | null;
 }
 
 export function getUpgradeCost(key: UpgradeKey, meta: MetaUpgrades): number {

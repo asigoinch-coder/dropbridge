@@ -37,7 +37,11 @@ const ui = new GameUi({
   onCollectPassiveCoins: (multiplier) => engine.collectCurrentPlanetPassive(multiplier),
   onSkipLanding: () => engine.skipPlanetLanding(),
   onAdvanceComic: () => engine.advanceComicPanel(),
-  onDismissTutorial: (step) => engine.dismissTutorial(step)
+  onDismissTutorial: (step) => engine.dismissTutorial(step),
+  onStartCinematicReel: (index) => engine.startCinematicReel(index ?? 0),
+  onStepCinematicReel: (delta) => engine.stepCinematicReel(delta),
+  onReplayCinematicReel: () => engine.replayCinematicReelItem(),
+  onExitCinematicReel: () => engine.exitCinematicReel()
 });
 
 engine = new LastBridgeEngine(

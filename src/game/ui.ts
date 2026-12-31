@@ -33,6 +33,7 @@ import { GalaxyMapView } from './galaxyMap';
 import { PlanetGlobeView } from './planetMap';
 import { SkinShowcase } from './skinShowcase';
 import {
+  CINEMATIC_REEL_ITEMS,
   computeAdminRecommendedMeta,
   getAdCoinsReward,
   getEffectiveDamageMult,
@@ -88,6 +89,10 @@ export interface UiHandlers {
   onSkipLanding: () => void;
   onAdvanceComic: () => void;
   onDismissTutorial: (step?: TutorialStep) => void;
+  onStartCinematicReel: (index?: number) => void;
+  onStepCinematicReel: (delta: -1 | 1) => void;
+  onReplayCinematicReel: () => void;
+  onExitCinematicReel: () => void;
 }
 
 export class GameUi {
@@ -140,6 +145,13 @@ export class GameUi {
   private toastBanner = document.getElementById('toast-banner')!;
   private muteBtn = document.getElementById('mute-btn')!;
   private ingameAdminBtn = document.getElementById('ingame-admin-btn') as HTMLButtonElement;
+  private openCinematicsBtn = document.getElementById('open-cinematics-btn') as HTMLButtonElement;
+  private cinematicReelBar = document.getElementById('cinematic-reel-bar')!;
+  private reelPrevBtn = document.getElementById('reel-prev-btn') as HTMLButtonElement;
+  private reelSelect = document.getElementById('reel-select') as HTMLSelectElement;
+  private reelReplayBtn = document.getElementById('reel-replay-btn') as HTMLButtonElement;
+  private reelNextBtn = document.getElementById('reel-next-btn') as HTMLButtonElement;
+  private reelExitBtn = document.getElementById('reel-exit-btn') as HTMLButtonElement;
   private openAdminBtn = document.getElementById('open-admin-btn') as HTMLButtonElement;
   private overlayAdmin = document.getElementById('overlay-admin')!;
   private adminCloseBtn = document.getElementById('admin-close-btn') as HTMLButtonElement;
@@ -620,6 +632,28 @@ export class GameUi {
       opt.value = String(idx);
       opt.textContent = `${p.order}. ${p.name} — ${p.subtitle}`;
       this.adminPlanetSelect.appendChild(opt);
+    });
+
+    this.openCinematicsBtn.addEventListener('click', () => {
+      this.closeSettingsMenu();
+      handlers.onStartCinematicReel(0);
+    });
+    this.reelSelect.innerHTML = '';
+    CINEMATIC_REEL_ITEMS.forEach((item, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = item.label;
+      this.reelSelect.appendChild(opt);
+    });
+    this.cinematicReelBar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.cinematicReelBar.addEventListener('click', (e) => e.stopPropagation());
+    this.reelPrevBtn.addEventListener('click', () => handlers.onStepCinematicReel(-1));
+    this.reelNextBtn.addEventListener('click', () => handlers.onStepCinematicReel(1));
+    this.reelReplayBtn.addEventListener('click', () => handlers.onReplayCinematicReel());
+    this.reelExitBtn.addEventListener('click', () => handlers.onExitCinematicReel());
+    this.reelSelect.addEventListener('change', () => {
+      const idx = Number(this.reelSelect.value);
+      if (Number.isFinite(idx)) handlers.onStartCinematicReel(idx);
     });
 
     this.openAdminBtn.addEventListener('click', () => {
@@ -1568,6 +1602,11 @@ export class GameUi {
 
   public render(snapshot: HudSnapshot): void {
     this.lastSnapshot = snapshot;
+    const inReel = snapshot.cinematicReelIndex !== null;
+    this.cinematicReelBar.classList.toggle('hidden', !inReel);
+    if (inReel) {
+      this.reelSelect.value = String(snapshot.cinematicReelIndex);
+    }
     this.adminRestoreBtn.disabled = !snapshot.hasAdminBackup;
     if (snapshot.status === 'menu' && snapshot.passiveHourlyRate > 0) {
       const mins = Math.floor(snapshot.passiveElapsedSec / 60);

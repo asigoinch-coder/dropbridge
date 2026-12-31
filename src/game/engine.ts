@@ -60,6 +60,7 @@ import {
   type TrapVisual
 } from './meshes';
 import {
+  CINEMATIC_REEL_ITEMS,
   computeAdminRecommendedMeta,
   getAdCoinsReward,
   getEffectiveDamageMult,
@@ -437,6 +438,9 @@ export class LastBridgeEngine {
   private activeTutorial: TutorialStep | null = null;
   private runnerTutorialTimer = 0;
   private previewTutorial: TutorialStep | null = null;
+  private previewCinematics = false;
+  private cinematicReelIndex: number | null = null;
+  private savedReelIndices: { p: number; r: number; t: number; c: number } | null = null;
   private activeLandingStage: LandingStage = 'wilderness';
   private activeLandingPhase: LandingPhase = 'approach';
   private cinematicVeilOpacity = 0;
@@ -637,6 +641,7 @@ export class LastBridgeEngine {
     this.qaCampaign = this.isDevMode && params.get('qaCampaign') === '1';
     this.qaNoAds = this.isDevMode && params.get('qaNoAds') === '1';
     this.previewGalaxy = params.get('previewGalaxy') === '1';
+    this.previewCinematics = params.get('previewCinematics') === '1';
     const rawTd = params.get('previewTd');
     const tdPlanet = CAMPAIGN_PLANETS.find((p) => p.id === rawTd);
     if (tdPlanet) this.previewTd = tdPlanet.id;
@@ -899,6 +904,8 @@ export class LastBridgeEngine {
         this.startSectorComic(this.previewSectorComic, 'admin');
       } else if (this.previewTutorial) {
         this.launchTutorialPreview(this.previewTutorial);
+      } else if (this.previewCinematics) {
+        this.startCinematicReel(0);
       } else if (this.previewTd) {
         const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewTd));
         this.campaign.selectedPlanetIndex = pIdx;
@@ -1065,7 +1072,9 @@ export class LastBridgeEngine {
       this.previewSpace !== null ||
       this.previewTutorial !== null ||
       this.previewSectorComic !== null ||
-      this.previewCapital !== null
+      this.previewCapital !== null ||
+      this.previewCinematics ||
+      this.cinematicReelIndex !== null
     );
   }
 
@@ -1080,6 +1089,8 @@ export class LastBridgeEngine {
     this.previewTutorial = null;
     this.previewSectorComic = null;
     this.previewCapital = null;
+    this.previewCinematics = false;
+    this.cinematicReelIndex = null;
     try {
       if (window.location.search) {
         window.history.replaceState(null, '', window.location.pathname);
@@ -2829,8 +2840,159 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
+  public startCinematicReel(index = 0): void {
+    if (!this.assetsReady || !this.assets) return;
+    if (this.cinematicReelIndex === null) {
+      this.savedReelIndices = {
+        p: this.campaign.selectedPlanetIndex,
+        r: this.campaign.selectedRegionIndex,
+        t: this.campaign.selectedTerritoryIndex,
+        c: this.campaign.selectedCityIndex
+      };
+    }
+    const len = CINEMATIC_REEL_ITEMS.length;
+    const safeIdx = ((Math.floor(index) % len) + len) % len;
+    this.playCinematicReelItem(safeIdx);
+  }
+
+  public stepCinematicReel(delta: -1 | 1): void {
+    if (this.cinematicReelIndex === null) return;
+    const len = CINEMATIC_REEL_ITEMS.length;
+    this.playCinematicReelItem((this.cinematicReelIndex + delta + len) % len);
+  }
+
+  public replayCinematicReelItem(): void {
+    if (this.cinematicReelIndex === null) return;
+    this.playCinematicReelItem(this.cinematicReelIndex);
+  }
+
+  public exitCinematicReel(): void {
+    const saved = this.savedReelIndices;
+    this.savedReelIndices = null;
+    this.clearPreviewMode();
+    if (saved) {
+      this.campaign.selectedPlanetIndex = saved.p;
+      this.campaign.selectedRegionIndex = saved.r;
+      this.campaign.selectedTerritoryIndex = saved.t;
+      this.campaign.selectedCityIndex = saved.c;
+    }
+    this.cinematicVeilOpacity = 0;
+    this.activeTutorial = null;
+    this.clearEntities();
+    this.env.setMode('runner');
+    this.env.applyBiome(this.getCurrentPlanet().biome);
+    this.status = 'menu';
+    this.emitHud();
+  }
+
+  private playCinematicReelItem(idx: number): void {
+    const item = CINEMATIC_REEL_ITEMS[idx];
+    if (!item || !this.assets) return;
+    this.cinematicReelIndex = idx;
+    this.activeTutorial = null;
+    this.adminPaused = false;
+    this.inCapitalGauntlet = false;
+    this.capitalBossPhase = false;
+    this.cinematicVeilOpacity = 0;
+    this.sound.unlock();
+
+    switch (item.id) {
+      case 'intro_comic':
+        this.startIntroComic('admin');
+        break;
+      case 'landing_wilderness':
+        this.startPlanetLanding(0, 'admin', 0, 'wilderness');
+        break;
+      case 'landing_camp':
+        this.startPlanetLanding(0, 'admin', 0, 'camp');
+        break;
+      case 'landing_capital':
+        this.startPlanetLanding(1, 'admin', 0, 'capital');
+        break;
+      case 'boss_intro':
+        this.campaign.selectedPlanetIndex = 0;
+        this.campaign.selectedRegionIndex = 0;
+        this.campaign.selectedTerritoryIndex = 0;
+        this.campaign.selectedCityIndex = 0;
+        this.startCity(true);
+        this.activeTutorial = null;
+        this.squadCount = 16;
+        this.startBossDuel('mortar');
+        this.bossIntroIsPlanetFinal = false;
+        this.bossIntroDuration = BOSS_INTRO_DURATION;
+        this.bossIntroTimer = BOSS_INTRO_DURATION;
+        this.emitHud();
+        break;
+      case 'siege_city':
+        this.campaign.selectedPlanetIndex = 0;
+        this.campaign.selectedRegionIndex = 0;
+        this.campaign.selectedTerritoryIndex = 0;
+        this.campaign.selectedCityIndex = 2;
+        this.startCity(true, false);
+        this.activeTutorial = null;
+        this.squadCount = 18;
+        this.status = 'transition';
+        this.beginSiegeArrivalTransition();
+        this.emitHud();
+        break;
+      case 'siege_capital': {
+        const z12 = CAMPAIGN_PLANETS[0].regions[11];
+        this.campaign.selectedPlanetIndex = 0;
+        this.campaign.selectedRegionIndex = 11;
+        this.campaign.selectedTerritoryIndex = z12.territories.length - 1;
+        this.campaign.selectedCityIndex = 2;
+        this.startCity(true, true);
+        this.activeTutorial = null;
+        this.squadCount = 24;
+        this.status = 'transition';
+        this.beginSiegeArrivalTransition();
+        this.emitHud();
+        break;
+      }
+      case 'capital_breach':
+        this.launchCapitalPreview('valkar', 'breach');
+        break;
+      case 'planet_boss':
+        this.launchCapitalPreview('pyros', 'boss');
+        break;
+      case 'boss_death':
+        this.launchCapitalPreview('valkar', 'death');
+        break;
+      case 'defense_alert':
+        this.campaign.selectedPlanetIndex = 1;
+        this.campaign.selectedRegionIndex = 0;
+        this.campaign.selectedTerritoryIndex = 0;
+        this.campaign.selectedCityIndex = 0;
+        this.startDefense(true);
+        break;
+      case 'capital_war': {
+        const p2 = CAMPAIGN_PLANETS[2];
+        this.campaign.selectedPlanetIndex = 2;
+        this.campaign.selectedRegionIndex = 11;
+        this.campaign.selectedTerritoryIndex = p2.regions[11].territories.length - 1;
+        this.campaign.selectedCityIndex = 2;
+        this.startCapitalTdForPreview(2);
+        break;
+      }
+      case 'sector_comic':
+        this.startSectorComic('valkar', 'admin');
+        break;
+      case 'capital_alert_comic':
+        this.startCapitalComic('kryos', 'capital_alert', 'admin');
+        break;
+      case 'capital_victory_comic':
+        this.startCapitalComic('pyros', 'capital_victory', 'admin');
+        break;
+    }
+    this.activeTutorial = null;
+  }
+
   private finishIntroComic(): void {
     if (this.status !== 'intro_comic') return;
+    if (this.cinematicReelIndex !== null) {
+      this.stepCinematicReel(1);
+      return;
+    }
     if (this.introComicOrigin === 'capital_alert') {
       this.startCapitalTdForGauntlet();
       return;
@@ -2919,6 +3081,10 @@ export class LastBridgeEngine {
     this.cinematicVeilOpacity = Math.max(autoLaunchRunner ? 0.85 : 0.55, this.planetLanding.veilOpacity);
 
     this.planetLanding.stop();
+    if (this.cinematicReelIndex !== null) {
+      this.stepCinematicReel(1);
+      return;
+    }
     if (autoLaunchRunner) {
       this.campaign.selectedRegionIndex = 0;
       this.campaign.selectedTerritoryIndex = 0;
@@ -3681,6 +3847,10 @@ export class LastBridgeEngine {
       }
       if (this.bossIntroTimer <= 0) {
         this.resetCameraLens();
+        if (this.cinematicReelIndex !== null) {
+          this.stepCinematicReel(1);
+          return;
+        }
       }
       return;
     }
@@ -4042,6 +4212,10 @@ export class LastBridgeEngine {
 
       if (rawT >= 1) {
         this.resetCameraLens();
+        if (this.cinematicReelIndex !== null) {
+          this.stepCinematicReel(1);
+          return;
+        }
         this.startPlanetFinalBoss();
       }
       return;
@@ -4124,6 +4298,10 @@ export class LastBridgeEngine {
 
       if (rawT >= 1) {
         this.resetCameraLens();
+        if (this.cinematicReelIndex !== null) {
+          this.stepCinematicReel(1);
+          return;
+        }
         const planet = this.getCurrentPlanet();
         if (planet.id === 'nexo') {
           this.startCapitalTdForGauntlet();
@@ -4222,6 +4400,11 @@ export class LastBridgeEngine {
     }
 
     if (rawT >= 1) {
+      if (this.cinematicReelIndex !== null) {
+        this.resetCameraLens();
+        this.stepCinematicReel(1);
+        return;
+      }
       const city = this.getCurrentCity();
       this.siegeArrivalQueue = [];
       this.status = 'siege';
@@ -5723,7 +5906,8 @@ export class LastBridgeEngine {
       introComicMode: this.introComicMode,
       introComicPlanetId: this.introComicPlanetId,
       introComicPanelCount: this.introComicPanelCount,
-      activeTutorial: this.activeTutorial
+      activeTutorial: this.activeTutorial,
+      cinematicReelIndex: this.cinematicReelIndex
     });
   }
 
@@ -6109,6 +6293,10 @@ export class LastBridgeEngine {
       }
       if (this.defenseIntroTimer <= 0) {
         this.resetCameraLens();
+        if (this.cinematicReelIndex !== null) {
+          this.stepCinematicReel(1);
+          return;
+        }
       }
       this.vfx.update(dt);
     } else if (this.status === 'siege' || this.status === 'defense') {
@@ -6141,7 +6329,12 @@ export class LastBridgeEngine {
       if (this.activeTutorial === 'td_basics') {
         this.vfx.update(dt);
       } else {
+        const wasTdIntro = this.capitalTd.introActive;
         this.capitalTd.update(dt, this.previewAutoplay, this.camera);
+        if (wasTdIntro && !this.capitalTd.introActive && this.cinematicReelIndex !== null) {
+          this.stepCinematicReel(1);
+          return;
+        }
         this.vfx.update(dt);
       }
 
