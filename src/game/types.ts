@@ -109,8 +109,10 @@ export type TutorialStep =
   | 'district_unlocked'
   | 'planet_regions'
   | 'zone_passive'
+  | 'td_basics'
   | 'galaxy_travel'
-  | 'galaxy_passive';
+  | 'galaxy_passive'
+  | 'galaxy_fast_travel';
 
 export interface CinematicBanner {
   stage:

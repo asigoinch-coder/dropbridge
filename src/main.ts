@@ -27,6 +27,7 @@ const ui = new GameUi({
   onSelectTdBuild: (kind) => engine.selectTdBuild(kind),
   onSkipTdPrep: () => engine.skipTdPrep(),
   onTravelToPlanet: (idx) => engine.startSpaceTravel(idx),
+  onFastTravelToPlanet: (idx) => engine.fastTravelToPlanet(idx),
   onAdminSetPaused: (paused) => engine.setAdminPaused(paused),
   onAdminLaunch: (req) => engine.adminLaunch(req),
   onAdminUnlockAll: () => engine.adminUnlockAllMaps(),

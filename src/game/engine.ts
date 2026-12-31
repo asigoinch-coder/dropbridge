@@ -239,8 +239,10 @@ const ALL_TUTORIAL_STEPS: TutorialStep[] = [
   'district_unlocked',
   'planet_regions',
   'zone_passive',
+  'td_basics',
   'galaxy_travel',
-  'galaxy_passive'
+  'galaxy_passive',
+  'galaxy_fast_travel'
 ];
 
 const MAX_UPGRADE_LEVEL = 500;
@@ -1119,8 +1121,21 @@ export class LastBridgeEngine {
       this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).hourlyRate > 0
     ) {
       this.triggerTutorial('zone_passive');
+    } else if (
+      target === 'galaxy_passive' &&
+      this.status === 'menu' &&
+      !this.hasSeenTutorial('galaxy_fast_travel') &&
+      this.hasNonContiguousUnlockedPlanet()
+    ) {
+      this.triggerTutorial('galaxy_fast_travel');
     }
     this.emitHud();
+  }
+
+  private hasNonContiguousUnlockedPlanet(): boolean {
+    return CAMPAIGN_PLANETS.some(
+      (_, idx) => Math.abs(idx - this.campaign.selectedPlanetIndex) > 1 && this.isPlanetUnlocked(idx)
+    );
   }
 
   private launchTutorialPreview(step: TutorialStep): void {
@@ -1218,6 +1233,35 @@ export class LastBridgeEngine {
       this.status = 'menu';
       this.activeTutorial = step;
       this.emitHud();
+      return;
+    }
+    if (step === 'td_basics') {
+      this.startCapitalTdForPreview(0);
+      this.capitalTd.skipIntro(this.camera);
+      this.activeTutorial = 'td_basics';
+      this.emitHud();
+      return;
+    }
+    if (step === 'galaxy_fast_travel') {
+      const p0 = CAMPAIGN_PLANETS[0];
+      const p1 = CAMPAIGN_PLANETS[1];
+      this.campaign.conqueredCities = [
+        ...p0.regions.flatMap((r) => r.territories.flatMap((t) => t.cities.map((c) => c.id))),
+        ...p1.regions.flatMap((r) => r.territories.flatMap((t) => t.cities.map((c) => c.id)))
+      ];
+      this.campaign.defendedZones = [
+        ...p0.regions.map((r) => r.id),
+        ...p1.regions.map((r) => r.id)
+      ];
+      this.campaign.selectedPlanetIndex = 2;
+      this.campaign.selectedRegionIndex = 0;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 0;
+      this.campaign.planetLastCollectAt.valkar = Date.now() - 45 * 60 * 1000;
+      this.campaign.planetLastCollectAt.kryos = Date.now() - 30 * 60 * 1000;
+      this.status = 'menu';
+      this.activeTutorial = 'galaxy_fast_travel';
+      this.emitHud();
     }
   }
 
@@ -1247,7 +1291,9 @@ export class LastBridgeEngine {
         if (rect.width > 0 && rect.height > 0) {
           const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-          this.capitalTd.handlePointerClick(ndcX, ndcY, this.camera);
+          if (this.capitalTd.handlePointerClick(ndcX, ndcY, this.camera) && this.activeTutorial === 'td_basics') {
+            this.dismissTutorial('td_basics');
+          }
         }
         return;
       }
@@ -1417,9 +1463,15 @@ export class LastBridgeEngine {
 
   public selectTdBuild(kind: TdBuildKind): void {
     this.capitalTd.selectBuild(kind);
+    if (this.activeTutorial === 'td_basics') {
+      this.dismissTutorial('td_basics');
+    }
   }
 
   public skipTdPrep(): void {
+    if (this.activeTutorial === 'td_basics') {
+      this.dismissTutorial('td_basics');
+    }
     this.capitalTd.skipPrep();
   }
 
@@ -1457,6 +1509,13 @@ export class LastBridgeEngine {
   public startSpaceTravel(targetPlanetIdx: number): void {
     if (!this.assetsReady) return;
     if (!this.isPlanetUnlocked(targetPlanetIdx)) return;
+    if (
+      !this.isPreviewMode() &&
+      !this.qaCampaign &&
+      Math.abs(targetPlanetIdx - this.campaign.selectedPlanetIndex) > 1
+    ) {
+      return;
+    }
     const targetPlanet = CAMPAIGN_PLANETS[targetPlanetIdx];
     if (!targetPlanet) return;
     this.sound.unlock();
@@ -1468,7 +1527,11 @@ export class LastBridgeEngine {
     this.lastOutcomeKind = 'city';
     this.env.applyBiome(targetPlanet.biome);
     this.env.setMode('space', false);
-    if (this.activeTutorial === 'galaxy_travel' || this.activeTutorial === 'galaxy_passive') {
+    if (
+      this.activeTutorial === 'galaxy_travel' ||
+      this.activeTutorial === 'galaxy_passive' ||
+      this.activeTutorial === 'galaxy_fast_travel'
+    ) {
       this.dismissTutorial(this.activeTutorial);
     }
     this.camera.position.copy(SPACE_CAM_POS);
@@ -1478,6 +1541,22 @@ export class LastBridgeEngine {
     this.status = 'space_travel';
     this.sound.playUpgrade();
     this.emitHud();
+  }
+
+  public fastTravelToPlanet(targetPlanetIdx: number): void {
+    if (!this.assetsReady) return;
+    if (!this.isPlanetUnlocked(targetPlanetIdx)) return;
+    if (targetPlanetIdx === this.campaign.selectedPlanetIndex) return;
+    if (!CAMPAIGN_PLANETS[targetPlanetIdx]) return;
+    this.sound.unlock();
+    if (
+      this.activeTutorial === 'galaxy_travel' ||
+      this.activeTutorial === 'galaxy_passive' ||
+      this.activeTutorial === 'galaxy_fast_travel'
+    ) {
+      this.dismissTutorial(this.activeTutorial);
+    }
+    this.startPlanetLanding(targetPlanetIdx, 'travel', 0);
   }
 
   public selectRegion(regionIdx: number): void {
@@ -1723,8 +1802,10 @@ export class LastBridgeEngine {
       this.activeTutorial === 'district_unlocked' ||
       this.activeTutorial === 'planet_regions' ||
       this.activeTutorial === 'zone_passive' ||
+      this.activeTutorial === 'td_basics' ||
       this.activeTutorial === 'exit_to_map' ||
-      this.activeTutorial === 'galaxy_passive'
+      this.activeTutorial === 'galaxy_passive' ||
+      this.activeTutorial === 'galaxy_fast_travel'
     ) {
       this.dismissTutorial(this.activeTutorial);
     } else {
@@ -2484,7 +2565,11 @@ export class LastBridgeEngine {
 
     this.env.applyBiome(planet.biome);
     this.env.setMode('space', false);
-    if (this.activeTutorial === 'galaxy_travel' || this.activeTutorial === 'galaxy_passive') {
+    if (
+      this.activeTutorial === 'galaxy_travel' ||
+      this.activeTutorial === 'galaxy_passive' ||
+      this.activeTutorial === 'galaxy_fast_travel'
+    ) {
       this.dismissTutorial(this.activeTutorial);
     }
     this.planetLanding.start(planet, stage, this.assets, getEffectiveStartSquad(this.meta));
@@ -2864,6 +2949,11 @@ export class LastBridgeEngine {
         otherPlanetHasPassive
       ) {
         this.triggerTutorial('galaxy_passive');
+      } else if (
+        !this.hasSeenTutorial('galaxy_fast_travel') &&
+        this.hasNonContiguousUnlockedPlanet()
+      ) {
+        this.triggerTutorial('galaxy_fast_travel');
       } else if (this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).pending > 0) {
         this.passivePopupNonce += 1;
       }
@@ -2917,6 +3007,11 @@ export class LastBridgeEngine {
         otherPlanetHasPassive
       ) {
         this.triggerTutorial('galaxy_passive');
+      } else if (
+        !this.hasSeenTutorial('galaxy_fast_travel') &&
+        this.hasNonContiguousUnlockedPlanet()
+      ) {
+        this.triggerTutorial('galaxy_fast_travel');
       } else if (
         !this.hasSeenTutorial('zone_passive') &&
         this.getPlanetPassiveState(this.campaign.selectedPlanetIndex).hourlyRate > 0
@@ -4867,7 +4962,11 @@ export class LastBridgeEngine {
     this.clearActiveProjectiles();
     this.toastText = null;
     this.toastTimer = 0;
-    if (this.activeTutorial === 'runner_controls' || this.activeTutorial === 'siege_basics') {
+    if (
+      this.activeTutorial === 'runner_controls' ||
+      this.activeTutorial === 'siege_basics' ||
+      this.activeTutorial === 'td_basics'
+    ) {
       this.activeTutorial = null;
     }
     let salvageRatio = 0.25;
@@ -6029,8 +6128,22 @@ export class LastBridgeEngine {
         if (this.toastTimer <= 0) this.toastText = null;
       }
     } else if (this.status === 'capital_td') {
-      this.capitalTd.update(dt, this.previewAutoplay, this.camera);
-      this.vfx.update(dt);
+      if (
+        !this.capitalTd.introActive &&
+        !this.qaCampaign &&
+        !this.isPreviewMode() &&
+        !this.activeTutorial &&
+        !this.hasSeenTutorial('td_basics')
+      ) {
+        this.triggerTutorial('td_basics');
+        this.emitHud();
+      }
+      if (this.activeTutorial === 'td_basics') {
+        this.vfx.update(dt);
+      } else {
+        this.capitalTd.update(dt, this.previewAutoplay, this.camera);
+        this.vfx.update(dt);
+      }
 
       if (this.toastTimer > 0) {
         this.toastTimer -= dt;

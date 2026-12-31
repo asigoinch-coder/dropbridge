@@ -77,6 +77,7 @@ export interface UiHandlers {
   onSelectTdBuild: (kind: TdBuildKind) => void;
   onSkipTdPrep: () => void;
   onTravelToPlanet: (planetIdx: number) => void;
+  onFastTravelToPlanet: (planetIdx: number) => void;
   onAdminSetPaused: (paused: boolean) => void;
   onAdminLaunch: (req: AdminLaunchRequest) => void;
   onAdminUnlockAll: () => void;
@@ -412,6 +413,19 @@ export class GameUi {
         this.showLockNotice(
           this.galaxyLockNotice,
           `🔒 Conquista todas las regiones y el 👑 Bastión Final de ${CAMPAIGN_PLANETS[targetIdx - 1].name} para viajar`
+        );
+        return;
+      }
+      const isFastTravel = Math.abs(targetIdx - this.lastSnapshot.planetIndex) > 1;
+      if (isFastTravel) {
+        this.showRewardedAd(
+          `Viaje rápido directo a ${targetPlanet.name} (sin escalas)`,
+          () => {
+            this.mapLevel = 'globe';
+            this.lastMapSignature = '';
+            this.globeView.resetZoomInstant();
+            handlers.onFastTravelToPlanet(targetIdx);
+          }
         );
         return;
       }
@@ -1244,10 +1258,22 @@ export class GameUi {
         snapshot.defendedZones
       ) ||
       snapshot.previewPlanet === selectedTargetPlanet.id;
-    this.galaxyPlanetStatus.textContent = `${selectedTargetPlanet.name} · ${selectedTargetPlanet.subtitle}`;
+    const isCurrent = this.galaxyTargetPlanetIdx === snapshot.planetIndex;
+    const isFastTravel =
+      targetUnlocked && Math.abs(this.galaxyTargetPlanetIdx - snapshot.planetIndex) > 1;
+    this.galaxyPlanetStatus.textContent = isFastTravel
+      ? `${selectedTargetPlanet.name} · Salto rápido (📺)`
+      : `${selectedTargetPlanet.name} · ${selectedTargetPlanet.subtitle}`;
+    this.galaxyTravelBtn.classList.toggle('fast-travel', isFastTravel);
     if (!targetUnlocked) {
       this.galaxyTravelBtn.disabled = true;
       this.galaxyTravelBtn.textContent = `🔒 ${selectedTargetPlanet.name.toUpperCase()} BLOQUEADO`;
+    } else if (isCurrent) {
+      this.galaxyTravelBtn.disabled = false;
+      this.galaxyTravelBtn.textContent = `🗺️ VER ${selectedTargetPlanet.name.toUpperCase()} →`;
+    } else if (isFastTravel) {
+      this.galaxyTravelBtn.disabled = false;
+      this.galaxyTravelBtn.textContent = `📺 VIAJE RÁPIDO A ${selectedTargetPlanet.name.toUpperCase()} →`;
     } else {
       this.galaxyTravelBtn.disabled = false;
       this.galaxyTravelBtn.textContent = `🚀 VIAJAR A ${selectedTargetPlanet.name.toUpperCase()} →`;
@@ -1388,12 +1414,22 @@ export class GameUi {
       } else if (tut === 'galaxy_passive') {
         this.galaxyTargetPlanetIdx = Math.max(0, snapshot.planetIndex - 1);
         this.setMapLevel('galaxy');
+      } else if (tut === 'galaxy_fast_travel') {
+        const farIdx = CAMPAIGN_PLANETS.findIndex(
+          (_, idx) =>
+            Math.abs(idx - snapshot.planetIndex) > 1 &&
+            (snapshot.previewGalaxy ||
+              isPlanetUnlocked(idx, snapshot.conqueredCities, snapshot.defendedZones))
+        );
+        this.galaxyTargetPlanetIdx = farIdx >= 0 ? farIdx : 0;
+        this.setMapLevel('galaxy');
       }
     }
 
     // Clear previous spotlight rings before highlighting the current target
     this.victoryUpgradeDock?.classList.remove('tut-highlight');
     this.siegeBar.classList.remove('tut-highlight');
+    this.tdBar.classList.remove('tut-highlight');
     this.victoryMapBtnEl?.classList.remove('tut-highlight');
     this.passiveVaultBtn.classList.remove('tut-highlight');
     this.galaxyTravelBtn.classList.remove('tut-highlight');
@@ -1435,10 +1471,21 @@ export class GameUi {
       this.tutTag.textContent = 'BRECHA EN EL BASTIÓN';
       this.tutTitle.textContent = '¡ASALTO AL NÚCLEO ENEMIGO!';
       this.tutVisualRow.innerHTML =
-        '<span class="tut-chip gold">⚡ Reactores</span><span class="tut-chip blue">1–4 Refuerzos</span><span class="tut-chip bad">🏰 Demolición</span>';
+        '<span class="tut-chip gold">⚡ Energía</span><span class="tut-chip blue">1–4 Refuerzos</span><span class="tut-chip bad">🏰 Demolición</span>';
       this.tutDesc.textContent =
-        'Los reactores recargan energía táctica. Despliega escuadras abajo y reduce su bastión a escombros.';
+        'Los reactores recargan energía. Despliega escuadras abajo y reduce su bastión a escombros.';
       this.tutOkBtn.textContent = '▶ ¡A LA CARGA!';
+    } else if (tut === 'td_basics') {
+      this.tdBar.classList.add('tut-highlight');
+      this.tutArrow.classList.add('tut-arrow-down');
+      this.tutArrow.textContent = '▼';
+      this.tutTag.textContent = 'DEFENSA DE LA CAPITAL';
+      this.tutTitle.textContent = '¡FORTIFICA LOS ACCESOS!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip gold">⚙️ Chatarra</span><span class="tut-chip blue">1–4 Torres</span><span class="tut-chip bad">🛡️ Protege el núcleo</span>';
+      this.tutDesc.textContent =
+        'El enemigo avanza hacia la capital, Comandante. Elige una torre o barricada abajo y toca una casilla verde para construirla antes de la oleada.';
+      this.tutOkBtn.textContent = '▶ ¡A DEFENDER!';
     } else if (tut === 'exit_to_map') {
       this.victoryMapBtnEl?.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-down');
@@ -1472,12 +1519,12 @@ export class GameUi {
       this.passiveVaultBtn.classList.add('tut-highlight');
       this.tutArrow.classList.add('tut-arrow-up');
       this.tutArrow.textContent = '▲';
-      this.tutTag.textContent = 'ECONOMÍA DE GUERRA';
+      this.tutTag.textContent = 'INGRESOS DE ZONA';
       this.tutTitle.textContent = '¡TESORO DE ZONA ACTIVO!';
       this.tutVisualRow.innerHTML =
         '<span class="tut-chip gold">🏦 Ingreso pasivo</span><span class="tut-chip blue">⏱️ Hasta 1 h</span><span class="tut-chip good">📺 ×3 Suministros</span>';
       this.tutDesc.textContent =
-        'Cada zona liberada reactiva su industria y genera créditos de guerra de forma pasiva. Toca la bóveda dorada arriba para recoger el tributo.';
+        'Cada zona liberada reactiva su industria y genera créditos de forma pasiva. Toca la bóveda dorada arriba para recoger el tributo.';
       this.tutOkBtn.textContent = '✓ RECIBIDO';
     } else if (tut === 'galaxy_passive') {
       this.galaxyTravelBtn.classList.add('tut-highlight');
@@ -1485,13 +1532,26 @@ export class GameUi {
       const prevPlanetName = (
         CAMPAIGN_PLANETS[Math.max(0, snapshot.planetIndex - 1)] ?? CAMPAIGN_PLANETS[0]
       ).name;
-      this.tutTag.textContent = 'RED DE TRIBUTO GALÁCTICO';
-      this.tutTitle.textContent = '¡FINANCIA LA GUERRA!';
+      this.tutTag.textContent = 'TRIBUTO GALÁCTICO';
+      this.tutTitle.textContent = '¡FINANCIA LA CAMPAÑA!';
       this.tutVisualRow.innerHTML =
         '<span class="tut-chip gold">🪐 Mundos libres</span><span class="tut-chip good">💰 Tributo pasivo</span><span class="tut-chip blue">🚀 Viaja y cobra</span>';
       this.tutDesc.textContent =
-        `Tus planetas conquistados como ${prevPlanetName} siguen produciendo riqueza pasiva, Comandante. Viaja de vuelta a ellos desde el Mapa Galáctico para recoger su tributo y financiar la ofensiva.`;
+        `Tus planetas conquistados como ${prevPlanetName} siguen generando créditos de forma pasiva, Comandante. Viaja de vuelta a ellos desde el Mapa Galáctico para recoger su tributo.`;
       this.tutOkBtn.textContent = '✓ A SUS ÓRDENES';
+    } else if (tut === 'galaxy_fast_travel') {
+      this.galaxyTravelBtn.classList.add('tut-highlight');
+      this.tutArrow.classList.add('hidden');
+      const farPlanetName = (
+        CAMPAIGN_PLANETS[this.galaxyTargetPlanetIdx] ?? CAMPAIGN_PLANETS[0]
+      ).name;
+      this.tutTag.textContent = 'SALTO HIPERESPACIAL';
+      this.tutTitle.textContent = '¡VIAJE RÁPIDO DIRECTO!';
+      this.tutVisualRow.innerHTML =
+        '<span class="tut-chip good">📺 Ver anuncio</span><span class="tut-chip blue">⚡ Sin escalas</span><span class="tut-chip gold">💰 Recoge tributos</span>';
+      this.tutDesc.textContent =
+        `El vuelo normal solo llega a planetas contiguos, Comandante. Para saltar directo a mundos lejanos como ${farPlanetName} sin pasar por los intermedios, usa el botón de Viaje Rápido viendo un anuncio.`;
+      this.tutOkBtn.textContent = '✓ ENTENDIDO';
     } else {
       // 'galaxy_travel'
       this.galaxyTravelBtn.classList.add('tut-highlight');

@@ -1313,6 +1313,17 @@ body,
   cursor: default;
 }
 
+.galaxy-travel-pill.fast-travel {
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  border-color: rgba(134, 239, 172, 0.85);
+  box-shadow: 0 4px 0 #14532d, 0 10px 24px rgba(34, 197, 94, 0.42);
+}
+
+.galaxy-travel-pill.fast-travel:active:not(:disabled) {
+  transform: translateX(-50%) translateY(2px);
+  box-shadow: 0 2px 0 #14532d, 0 6px 14px rgba(34, 197, 94, 0.34);
+}
+
 .city-card.capital-card {
   border-color: rgba(250, 204, 21, 0.7);
   background: linear-gradient(180deg, rgba(113, 63, 18, 0.42) 0%, rgba(15, 23, 42, 0.9) 100%);
@@ -2537,6 +2548,11 @@ body,
   border-color: rgba(56, 189, 248, 0.9);
 }
 
+.tut-coach-card[data-step='td_basics'] {
+  bottom: 162px;
+  border-color: rgba(56, 189, 248, 0.92);
+}
+
 .tut-coach-card[data-step='exit_to_map'] {
   top: 118px;
   bottom: auto;
@@ -2558,7 +2574,8 @@ body,
 .tut-coach-card[data-step='district_unlocked'],
 .tut-coach-card[data-step='planet_regions'],
 .tut-coach-card[data-step='galaxy_travel'],
-.tut-coach-card[data-step='galaxy_passive'] {
+.tut-coach-card[data-step='galaxy_passive'],
+.tut-coach-card[data-step='galaxy_fast_travel'] {
   bottom: 14px;
 }
 
@@ -2570,6 +2587,11 @@ body,
 .tut-coach-card[data-step='galaxy_passive'] {
   border-color: rgba(250, 204, 21, 0.92);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.78), 0 0 28px rgba(250, 204, 21, 0.32);
+}
+
+.tut-coach-card[data-step='galaxy_fast_travel'] {
+  border-color: rgba(74, 222, 128, 0.92);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.78), 0 0 28px rgba(74, 222, 128, 0.3);
 }
 
 .tut-tag {
@@ -2975,6 +2997,17 @@ body,
 
 .open-zone-pill:active {
   transform: translateX(-50%) translateY(2px) !important;
+}
+
+.open-zone-pill.galaxy-travel-pill.fast-travel {
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+  border-color: rgba(134, 239, 172, 0.9) !important;
+  box-shadow: 0 3px 0 #14532d, 0 0 20px rgba(34, 197, 94, 0.45) !important;
+}
+
+.open-zone-pill.tut-highlight {
+  clip-path: none !important;
+  box-shadow: 0 0 0 3px #facc15, 0 0 24px rgba(250, 204, 21, 0.65) !important;
 }
 
 /* Compact Mission Strip Drawer */
