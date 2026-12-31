@@ -207,16 +207,30 @@ function normalizeGun(gltf: GLTF, accentColor: number): THREE.Group {
 
 let cachedAssetsPromise: Promise<LoadedAssets> | null = null;
 
-export function loadGameAssets(): Promise<LoadedAssets> {
-  if (cachedAssetsPromise) return cachedAssetsPromise;
+export function loadGameAssets(onProgress?: (ratio: number) => void): Promise<LoadedAssets> {
+  if (cachedAssetsPromise) {
+    if (onProgress) {
+      void cachedAssetsPromise.then(() => onProgress(1)).catch(() => {});
+    }
+    return cachedAssetsPromise;
+  }
 
-  cachedAssetsPromise = Promise.all([
-    loadGlb('./models/gun_rifle.glb'),
-    loadGlb('./models/gun_twin.glb'),
-    loadGlb('./models/gun_shotgun.glb'),
-    loadGlb('./models/gun_minigun.glb'),
-    loadGlb('./models/gun_laser.glb')
-  ]).then(([rifleG, twinG, shotgunG, minigunG, laserG]) => {
+  const urls = [
+    './models/gun_rifle.glb',
+    './models/gun_twin.glb',
+    './models/gun_shotgun.glb',
+    './models/gun_minigun.glb',
+    './models/gun_laser.glb'
+  ];
+  let loadedCount = 0;
+  const track = (url: string) =>
+    loadGlb(url).then((glb) => {
+      loadedCount += 1;
+      onProgress?.(loadedCount / urls.length);
+      return glb;
+    });
+
+  cachedAssetsPromise = Promise.all(urls.map(track)).then(([rifleG, twinG, shotgunG, minigunG, laserG]) => {
     const rifleMesh = normalizeGun(rifleG, 0x38bdf8);
     const twinMesh = normalizeGun(twinG, 0x67e8f9);
     const shotgunMesh = normalizeGun(shotgunG, 0xf59e0b);

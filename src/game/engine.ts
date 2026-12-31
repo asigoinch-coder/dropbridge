@@ -648,7 +648,8 @@ export class LastBridgeEngine {
   constructor(
     canvas: HTMLCanvasElement,
     onHudUpdate: (snapshot: HudSnapshot) => void,
-    onDamageFlash: () => void
+    onDamageFlash: () => void,
+    onBootProgress?: (ratio: number, ready: boolean) => void
   ) {
     this.canvas = canvas;
     this.onHudUpdate = onHudUpdate;
@@ -938,59 +939,68 @@ export class LastBridgeEngine {
     this.bindInput();
     this.resize();
     this.emitHud();
+    onBootProgress?.(0.45, false);
 
-    void loadGameAssets().then((loaded) => {
-      this.assets = loaded;
-      applyMarineSkin(this.previewSkin ?? this.meta.equippedSkin);
-      for (let i = 0; i < MAX_VISIBLE_SOLDIERS; i++) {
-        const rig = instantiateAnimatedRig(loaded.marine, loaded.guns, 'player');
-        rig.root.add(createContactShadow(0.46));
-        rig.root.visible = false;
-        this.soldierPool.push(rig);
-        this.squadGroup.add(rig.root);
-      }
-      this.assetsReady = true;
-      if (this.previewCapital) {
-        this.launchCapitalPreview(this.previewCapital.planetId, this.previewCapital.stage);
-      } else if (this.previewSectorComic) {
-        this.startSectorComic(this.previewSectorComic, 'admin');
-      } else if (this.previewFinale) {
-        this.startFinaleComic('admin');
-      } else if (this.previewTutorial) {
-        this.launchTutorialPreview(this.previewTutorial);
-      } else if (this.previewCinematics) {
-        this.startCinematicReel(0);
-      } else if (this.previewTd) {
-        const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewTd));
-        this.campaign.selectedPlanetIndex = pIdx;
-        this.campaign.selectedRegionIndex = 11;
-        this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
-        this.campaign.selectedCityIndex = 2;
-        this.startCapitalTdForPreview(pIdx);
-      } else if (this.previewSpace) {
-        const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewSpace));
-        this.startSpaceTravel(pIdx);
-      } else if (
-        !this.campaign.seenIntroComic &&
-        !this.qaCampaign &&
-        !this.previewPlanet &&
-        !this.previewGalaxy
-      ) {
-        this.campaign.seenIntroComic = true;
-        this.saveCampaign();
-        this.startIntroComic('boot');
-      } else if (
-        !this.campaign.seenIntroLanding &&
-        !this.qaCampaign &&
-        !this.previewPlanet &&
-        !this.previewGalaxy
-      ) {
-        this.campaign.seenIntroLanding = true;
-        this.saveCampaign();
-        this.startPlanetLanding(this.campaign.selectedPlanetIndex, 'boot');
-      }
-      this.emitHud();
-    });
+    void loadGameAssets((assetRatio) => {
+      onBootProgress?.(0.45 + assetRatio * 0.45, false);
+    })
+      .then((loaded) => {
+        this.assets = loaded;
+        applyMarineSkin(this.previewSkin ?? this.meta.equippedSkin);
+        for (let i = 0; i < MAX_VISIBLE_SOLDIERS; i++) {
+          const rig = instantiateAnimatedRig(loaded.marine, loaded.guns, 'player');
+          rig.root.add(createContactShadow(0.46));
+          rig.root.visible = false;
+          this.soldierPool.push(rig);
+          this.squadGroup.add(rig.root);
+        }
+        this.assetsReady = true;
+        if (this.previewCapital) {
+          this.launchCapitalPreview(this.previewCapital.planetId, this.previewCapital.stage);
+        } else if (this.previewSectorComic) {
+          this.startSectorComic(this.previewSectorComic, 'admin');
+        } else if (this.previewFinale) {
+          this.startFinaleComic('admin');
+        } else if (this.previewTutorial) {
+          this.launchTutorialPreview(this.previewTutorial);
+        } else if (this.previewCinematics) {
+          this.startCinematicReel(0);
+        } else if (this.previewTd) {
+          const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewTd));
+          this.campaign.selectedPlanetIndex = pIdx;
+          this.campaign.selectedRegionIndex = 11;
+          this.campaign.selectedTerritoryIndex = CAMPAIGN_PLANETS[pIdx].regions[11].territories.length - 1;
+          this.campaign.selectedCityIndex = 2;
+          this.startCapitalTdForPreview(pIdx);
+        } else if (this.previewSpace) {
+          const pIdx = Math.max(0, CAMPAIGN_PLANETS.findIndex((p) => p.id === this.previewSpace));
+          this.startSpaceTravel(pIdx);
+        } else if (
+          !this.campaign.seenIntroComic &&
+          !this.qaCampaign &&
+          !this.previewPlanet &&
+          !this.previewGalaxy
+        ) {
+          this.campaign.seenIntroComic = true;
+          this.saveCampaign();
+          this.startIntroComic('boot');
+        } else if (
+          !this.campaign.seenIntroLanding &&
+          !this.qaCampaign &&
+          !this.previewPlanet &&
+          !this.previewGalaxy
+        ) {
+          this.campaign.seenIntroLanding = true;
+          this.saveCampaign();
+          this.startPlanetLanding(this.campaign.selectedPlanetIndex, 'boot');
+        }
+        this.emitHud();
+        onBootProgress?.(1, true);
+      })
+      .catch((err) => {
+        console.error('Asset boot error:', err);
+        onBootProgress?.(1, true);
+      });
 
     this.lastFrameTime = performance.now();
     this.loop(this.lastFrameTime);

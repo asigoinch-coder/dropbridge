@@ -8,6 +8,28 @@
     />
     <meta name="referrer" content="no-referrer" />
     <title>Dropbridge</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #070b14;
+      }
+      #boot-screen {
+        position: absolute;
+        inset: 0;
+        z-index: 90;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 34%, #10203d 0%, #070b14 72%);
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      #boot-screen.hidden {
+        display: none !important;
+      }
+    </style>
   </head>
   <body>
     <svg class="ui-svg-defs" width="0" height="0" aria-hidden="true">
@@ -911,6 +933,30 @@
           <button id="reel-replay-btn" type="button" class="reel-btn" aria-label="Repetir cinemática">↻</button>
           <button id="reel-next-btn" type="button" class="reel-btn" aria-label="Siguiente cinemática">▶</button>
           <button id="reel-exit-btn" type="button" class="reel-btn exit" aria-label="Salir de cinemáticas">✕</button>
+        </div>
+
+        <div id="boot-screen" class="boot-screen" role="status" aria-live="polite" aria-label="Loading">
+          <div class="boot-bg-grid" aria-hidden="true"></div>
+          <div class="boot-core">
+            <div class="boot-emblem" aria-hidden="true">
+              <span class="boot-orbit-ring"></span>
+              <svg class="boot-logo-svg" viewBox="0 0 64 64" fill="none">
+                <path d="M32 6L52 15v16c0 13.5-8.6 22.8-20 27-11.4-4.2-20-13.5-20-27V15L32 6z" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="2.4" stroke-linejoin="round" />
+                <path d="M32 16l10 18h-6.5v12h-7V34H22l10-18z" fill="#facc15" stroke="#fef08a" stroke-width="1.2" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <h1 class="boot-title">DROPBRIDGE</h1>
+            <div class="boot-divider" aria-hidden="true"></div>
+            <div class="boot-progress-wrap">
+              <div class="boot-progress-track">
+                <div id="boot-progress-fill" class="boot-progress-fill"></div>
+              </div>
+              <div class="boot-meta">
+                <span id="boot-status" class="boot-status">•••</span>
+                <span id="boot-progress-pct" class="boot-pct">10%</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
