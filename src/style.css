@@ -2372,6 +2372,53 @@ body,
   to { transform: scale(1.02) translateX(1.5%); }
 }
 
+.comic-caption-box {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 48px;
+  z-index: 4;
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: rgba(7, 11, 22, 0.90);
+  border: 1.5px solid rgba(248, 250, 252, 0.72);
+  border-left: 4px solid var(--caption-accent, #38bdf8);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8), 3px 3px 0 rgba(2, 6, 23, 0.92);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  animation: comicCaptionIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.comic-caption-box.hidden {
+  display: none;
+}
+
+.comic-caption-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #f8fafc;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.01em;
+}
+
+@keyframes comicCaptionIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#overlay-intro-comic[data-planet='valkar'] .comic-caption-box { --caption-accent: #fbbf24; }
+#overlay-intro-comic[data-planet='kryos'] .comic-caption-box { --caption-accent: #38bdf8; }
+#overlay-intro-comic[data-planet='pyros'] .comic-caption-box { --caption-accent: #f97316; }
+#overlay-intro-comic[data-planet='nexo'] .comic-caption-box { --caption-accent: #e879f9; }
+
 .comic-bottom-strip {
   position: absolute;
   left: 14px;

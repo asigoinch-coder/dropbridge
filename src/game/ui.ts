@@ -13,6 +13,7 @@ import {
   type CapitalComicPlanetId
 } from './capitalComicAssets';
 import { FINALE_COMIC_PANELS } from './finaleComicAssets';
+import { getComicPanelVoice } from './voiceScript';
 import {
   CAMPAIGN_PLANETS,
   getLowerLevelZonesProgress,
@@ -222,6 +223,8 @@ export class GameUi {
   private overlayLanding = document.getElementById('overlay-landing')!;
   private cinematicVeil = document.getElementById('cinematic-veil')!;
   private overlayIntroComic = document.getElementById('overlay-intro-comic')!;
+  private comicCaptionBox = document.getElementById('comic-caption-box')!;
+  private comicCaptionText = document.getElementById('comic-caption-text')!;
   private introComicSkipBtn = document.getElementById('intro-comic-skip') as HTMLButtonElement;
   private comicDots = Array.from(document.querySelectorAll<HTMLElement>('.comic-dot'));
   private comicPages = Array.from(document.querySelectorAll<HTMLElement>('.comic-page'));
@@ -229,6 +232,7 @@ export class GameUi {
   private comicImgEls: HTMLImageElement[] = [];
   private comicIntroSrcs: string[] = [];
   private lastComicKey = '';
+  private lastComicCaptionKey = '';
   private tutorialLayer = document.getElementById('tutorial-layer')!;
   private tutRunnerGesture = document.getElementById('tut-runner-gesture')!;
   private tutCoachCard = document.getElementById('tut-coach-card')!;
@@ -1747,6 +1751,27 @@ export class GameUi {
         dot.classList.toggle('active', idx === step);
         dot.classList.toggle('done', idx < step);
       });
+      const captionKey = `${comicKey}:${step}`;
+      if (captionKey !== this.lastComicCaptionKey) {
+        this.lastComicCaptionKey = captionKey;
+        const voice = getComicPanelVoice(
+          snapshot.introComicMode,
+          snapshot.introComicPlanetId,
+          step
+        );
+        if (voice?.text) {
+          this.comicCaptionText.textContent = voice.text;
+          this.comicCaptionBox.classList.remove('hidden');
+          this.comicCaptionBox.style.animation = 'none';
+          void this.comicCaptionBox.offsetWidth;
+          this.comicCaptionBox.style.animation = '';
+        } else {
+          this.comicCaptionBox.classList.add('hidden');
+        }
+      }
+    } else if (this.lastComicCaptionKey !== '') {
+      this.lastComicCaptionKey = '';
+      this.comicCaptionBox.classList.add('hidden');
     }
     this.syncTutorialUi(snapshot);
     this.cinematicVeil.dataset.planet = snapshot.cinematicVeilPlanetId;

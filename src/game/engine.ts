@@ -93,6 +93,8 @@ import {
 import { PlanetLandingController } from './landingCinematic';
 import { SpaceTravelController } from './spaceTravel';
 import { VfxManager } from './vfx';
+import { VoiceController } from './voice';
+import { getComicPanelVoice, TUTORIAL_VOICE_LINES } from './voiceScript';
 
 const STORAGE_META_KEY = 'lastbridge_meta_v2';
 const STORAGE_CAMPAIGN_KEY = 'lastbridge_campaign_v3';
@@ -404,6 +406,8 @@ export class LastBridgeEngine {
   private readonly env: EnvironmentRig;
   private readonly vfx: VfxManager;
   public readonly sound = new SoundController();
+  private readonly voice = new VoiceController(() => this.sound.isMuted());
+  private lastSpokenTutorial: TutorialStep | null = null;
 
   private assets: LoadedAssets | null = null;
   private assetsReady = false;
@@ -421,13 +425,14 @@ export class LastBridgeEngine {
   private readonly capitalTd: CapitalTowerDefenseController;
   private readonly spaceTravel: SpaceTravelController;
   private readonly planetLanding: PlanetLandingController;
-  private introComicTimer = 0;
-  private introComicDuration = 32.0;
+  private introComicStep = 0;
+  private introComicPanelTimer = 0;
+  private comicVoiceActive = false;
+  private comicVoicePostDelay = 0;
   private introComicMode: 'intro' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale' = 'intro';
   private introComicPlanetId: PlanetId = 'valkar';
   private introComicPanelCount = 8;
   private introComicOrigin: 'boot' | 'admin' | 'sector' | 'capital_alert' | 'capital_victory' | 'finale' = 'boot';
-  private introComicCue = 0;
   private previewSectorComic: PlanetId | null = null;
   private previewFinale = false;
   private previewGalaxyFinale = false;
@@ -1328,6 +1333,7 @@ export class LastBridgeEngine {
   private bindInput(): void {
     const onPointerDown = (e: PointerEvent) => {
       this.sound.unlock();
+      this.voice.unlock();
       if (this.status === 'capital_td') {
         const rect = this.canvas.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0) {
@@ -1365,6 +1371,7 @@ export class LastBridgeEngine {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      this.voice.unlock();
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = true;
       if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = true;
       if (this.status === 'siege' || this.status === 'defense') {
@@ -2690,19 +2697,56 @@ export class LastBridgeEngine {
     this.emitHud();
   }
 
+  private enterComicPanel(step: number): void {
+    const count = Math.max(1, this.introComicPanelCount);
+    const clamped = Math.max(0, Math.min(count - 1, step));
+    this.introComicStep = clamped;
+    this.introComicPanelTimer = 0;
+    this.comicVoicePostDelay = 0;
+    this.comicVoiceActive = false;
+    if (this.introComicMode === 'sector' || this.introComicMode === 'capital_alert') {
+      if (clamped === 1) this.sound.playBossHit();
+      else if (clamped === 2) {
+        if (this.introComicMode === 'capital_alert') this.sound.playWarTrumpet(true);
+        else this.sound.playUpgrade();
+      } else if (clamped === 3) this.sound.playWarTrumpet(false);
+    } else if (this.introComicMode === 'capital_victory') {
+      if (clamped === 1) this.sound.playVictory();
+      else if (clamped === 3) this.sound.playWarTrumpet(false);
+      else if (clamped === 5) this.sound.playWarTrumpet(true);
+    } else if (this.introComicMode === 'intro') {
+      if (clamped === 1) this.sound.playBossHit();
+      else if (clamped === 3) this.sound.playBarrelBreak();
+      else if (clamped === 5) this.sound.playDamage();
+      else if (clamped === 6) this.sound.playWarTrumpet(false);
+      else if (clamped === 7) this.sound.playWarTrumpet(true);
+    } else if (this.introComicMode === 'finale') {
+      if (clamped === 1) this.sound.playBarrelBreak();
+      else if (clamped === 3) this.sound.playUpgrade();
+      else if (clamped === 7) this.sound.playVictory();
+    }
+
+    const clip = getComicPanelVoice(this.introComicMode, this.introComicPlanetId, clamped);
+    if (clip && !this.qaCampaign) {
+      const started = this.voice.play(clip.id, () => {
+        this.comicVoiceActive = false;
+        this.comicVoicePostDelay = 0.55;
+      });
+      this.comicVoiceActive = started;
+    }
+  }
+
   public startIntroComic(origin: 'boot' | 'admin'): void {
     this.clearEntities();
     this.squadGroup.visible = false;
     this.status = 'intro_comic';
     this.introComicMode = 'intro';
     this.introComicPanelCount = 8;
-    this.introComicDuration = 32.0;
     this.introComicOrigin = origin;
-    this.introComicTimer = 0;
-    this.introComicCue = 0;
     this.toastText = null;
     this.toastTimer = 0;
     this.cinematicVeilOpacity = 0;
+    this.enterComicPanel(0);
     this.emitHud();
   }
 
@@ -2713,14 +2757,12 @@ export class LastBridgeEngine {
     this.introComicMode = 'finale';
     this.introComicPlanetId = 'nexo';
     this.introComicPanelCount = 8;
-    this.introComicDuration = 36.0;
     this.introComicOrigin = origin;
-    this.introComicTimer = 0;
-    this.introComicCue = 0;
     this.toastText = null;
     this.toastTimer = 0;
     this.cinematicVeilOpacity = 0;
     this.sound.playWarTrumpet(true);
+    this.enterComicPanel(0);
     this.emitHud();
   }
 
@@ -2731,13 +2773,11 @@ export class LastBridgeEngine {
     this.introComicMode = 'sector';
     this.introComicPlanetId = planetId;
     this.introComicPanelCount = 4;
-    this.introComicDuration = 16.0;
     this.introComicOrigin = origin;
-    this.introComicTimer = 0;
-    this.introComicCue = 0;
     this.toastText = null;
     this.toastTimer = 0;
     this.cinematicVeilOpacity = 0;
+    this.enterComicPanel(0);
     this.emitHud();
   }
 
@@ -2807,12 +2847,10 @@ export class LastBridgeEngine {
     this.introComicMode = mode;
     this.introComicPlanetId = planetId;
     this.introComicPanelCount = mode === 'capital_alert' ? 4 : 6;
-    this.introComicDuration = this.introComicPanelCount * 4.0;
     this.introComicOrigin = origin;
-    this.introComicTimer = 0;
-    this.introComicCue = 0;
     this.toastText = null;
     this.toastTimer = 0;
+    this.enterComicPanel(0);
     this.emitHud();
   }
 
@@ -2987,6 +3025,7 @@ export class LastBridgeEngine {
   }
 
   public exitCinematicReel(): void {
+    this.voice.stop();
     const saved = this.savedReelIndices;
     this.savedReelIndices = null;
     this.clearPreviewMode();
@@ -3112,6 +3151,9 @@ export class LastBridgeEngine {
 
   private finishIntroComic(): void {
     if (this.status !== 'intro_comic') return;
+    this.comicVoiceActive = false;
+    this.comicVoicePostDelay = 0;
+    this.voice.stop();
     if (this.cinematicReelIndex !== null) {
       this.stepCinematicReel(1);
       return;
@@ -3174,14 +3216,12 @@ export class LastBridgeEngine {
   public advanceComicPanel(): void {
     if (this.status !== 'intro_comic') return;
     this.sound.unlock();
-    const count = Math.max(1, this.introComicPanelCount);
-    const panelDur = this.introComicDuration / count;
-    const curIdx = Math.min(count - 1, Math.floor((this.introComicTimer / this.introComicDuration) * count));
-    if (curIdx + 1 >= count) {
+    this.voice.unlock();
+    if (this.introComicStep + 1 >= this.introComicPanelCount) {
       this.finishIntroComic();
       return;
     }
-    this.introComicTimer = (curIdx + 1) * panelDur + 0.01;
+    this.enterComicPanel(this.introComicStep + 1);
     this.emitHud();
   }
 
@@ -3329,6 +3369,16 @@ export class LastBridgeEngine {
 
   public toggleMute(): boolean {
     const muted = this.sound.toggleMute();
+    this.voice.setMuted(muted);
+    if (!muted && this.status === 'intro_comic') {
+      const clip = getComicPanelVoice(this.introComicMode, this.introComicPlanetId, this.introComicStep);
+      if (clip) {
+        this.comicVoiceActive = this.voice.play(clip.id, () => {
+          this.comicVoiceActive = false;
+          this.comicVoicePostDelay = 0.55;
+        });
+      }
+    }
     this.emitHud();
     return muted;
   }
@@ -5963,6 +6013,14 @@ export class LastBridgeEngine {
     }
 
     const passiveNow = Date.now();
+    if (this.status !== 'intro_comic' && this.activeTutorial !== this.lastSpokenTutorial) {
+      this.lastSpokenTutorial = this.activeTutorial;
+      if (this.activeTutorial && !this.qaCampaign) {
+        this.voice.play(TUTORIAL_VOICE_LINES[this.activeTutorial].id);
+      } else {
+        this.voice.stop();
+      }
+    }
     const curPassive = this.getPlanetPassiveState(this.campaign.selectedPlanetIndex, passiveNow);
     const planetPendingCoins = CAMPAIGN_PLANETS.map(
       (_, idx) => this.getPlanetPassiveState(idx, passiveNow).pending
@@ -6051,7 +6109,7 @@ export class LastBridgeEngine {
       bossIntroPlanetId: this.bossIntroPlanetId,
       bossIntroIsPlanetFinal: this.bossIntroIsPlanetFinal,
       introComicActive: this.status === 'intro_comic',
-      introComicProgress: Math.min(1, this.introComicTimer / this.introComicDuration),
+      introComicProgress: (this.introComicStep + 0.5) / Math.max(1, this.introComicPanelCount),
       introComicMode: this.introComicMode,
       introComicPlanetId: this.introComicPlanetId,
       introComicPanelCount: this.introComicPanelCount,
@@ -6493,53 +6551,23 @@ export class LastBridgeEngine {
         if (this.toastTimer <= 0) this.toastText = null;
       }
     } else if (this.status === 'intro_comic') {
-      this.introComicTimer += dt;
-      if (this.introComicMode === 'sector' || this.introComicMode === 'capital_alert') {
-        if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {
-          this.introComicCue = 1;
-          this.sound.playBossHit();
-        } else if (this.introComicCue === 1 && this.introComicTimer >= 8.05) {
-          this.introComicCue = 2;
-          if (this.introComicMode === 'capital_alert') {
-            this.sound.playWarTrumpet(true);
-          } else {
-            this.sound.playUpgrade();
-          }
-        } else if (this.introComicCue === 2 && this.introComicTimer >= 12.05) {
-          this.introComicCue = 3;
-          this.sound.playWarTrumpet(false);
-        }
-      } else if (this.introComicMode === 'capital_victory') {
-        if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {
-          this.introComicCue = 1;
-          this.sound.playVictory();
-        } else if (this.introComicCue === 1 && this.introComicTimer >= 12.05) {
-          this.introComicCue = 2;
-          this.sound.playWarTrumpet(false);
-        } else if (this.introComicCue === 2 && this.introComicTimer >= 20.05) {
-          this.introComicCue = 3;
-          this.sound.playWarTrumpet(true);
-        }
-      } else {
-        if (this.introComicCue === 0 && this.introComicTimer >= 4.05) {
-          this.introComicCue = 1;
-          this.sound.playBossHit();
-        } else if (this.introComicCue === 1 && this.introComicTimer >= 12.05) {
-          this.introComicCue = 2;
-          this.sound.playBarrelBreak();
-        } else if (this.introComicCue === 2 && this.introComicTimer >= 20.05) {
-          this.introComicCue = 3;
-          this.sound.playDamage();
-        } else if (this.introComicCue === 3 && this.introComicTimer >= 24.05) {
-          this.introComicCue = 4;
-          this.sound.playWarTrumpet(false);
-        } else if (this.introComicCue === 4 && this.introComicTimer >= 28.05) {
-          this.introComicCue = 5;
-          this.sound.playWarTrumpet(true);
-        }
+      this.introComicPanelTimer += dt;
+      let shouldAdvance = false;
+      if (this.comicVoicePostDelay > 0) {
+        this.comicVoicePostDelay -= dt;
+        if (this.comicVoicePostDelay <= 0) shouldAdvance = true;
+      } else if (this.comicVoiceActive) {
+        if (this.introComicPanelTimer >= 10.0) shouldAdvance = true;
+      } else if (this.introComicPanelTimer >= 4.5) {
+        shouldAdvance = true;
       }
-      if (this.introComicTimer >= this.introComicDuration) {
-        this.finishIntroComic();
+      if (shouldAdvance) {
+        if (this.introComicStep + 1 >= this.introComicPanelCount) {
+          this.finishIntroComic();
+        } else {
+          this.enterComicPanel(this.introComicStep + 1);
+          this.emitHud();
+        }
       }
     } else if (this.status === 'landing') {
       this.planetLanding.update(dt, this.camera);
