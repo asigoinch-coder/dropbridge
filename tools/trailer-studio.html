@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dropbridge — Trailer Studio (1080×1920 60 FPS)</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #060a12;
+        color: #f8fafc;
+        font-family: 'Inter', system-ui, sans-serif;
+        min-height: 100vh;
+      }
+      .studio-shell {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 18px 20px 32px;
+        display: grid;
+        grid-template-columns: 380px 1fr;
+        gap: 24px;
+        align-items: start;
+      }
+      .controls {
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 16px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-family: 'Chakra Petch', sans-serif;
+        font-size: 22px;
+        letter-spacing: 0.08em;
+        color: #38bdf8;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      select,
+      button {
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        border-radius: 10px;
+        padding: 10px 14px;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        background: #0f172a;
+        color: #f8fafc;
+        cursor: pointer;
+      }
+      button.primary {
+        background: linear-gradient(135deg, #0284c7, #2563eb);
+        border-color: #7dd3fc;
+      }
+      button:disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
+      }
+      #status {
+        font-size: 13px;
+        line-height: 1.45;
+        color: #cbd5e1;
+        background: rgba(2, 6, 23, 0.72);
+        border-radius: 10px;
+        padding: 10px 12px;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+      }
+      .preview-wrap {
+        display: flex;
+        justify-content: center;
+      }
+      #stage {
+        width: 360px;
+        height: 640px;
+        border-radius: 18px;
+        border: 2px solid rgba(56, 189, 248, 0.35);
+        background: #050914;
+      }
+      /* Keep offscreen live WebGL surfaces painted by Chromium without cluttering layout */
+      .offscreen-hosts {
+        position: fixed;
+        left: -2000px;
+        top: 0;
+        pointer-events: none;
+      }
+      #engine-canvas {
+        width: 480px;
+        height: 854px;
+        display: block;
+      }
+      #showcase-host {
+        width: 480px;
+        height: 400px;
+        display: block;
+      }
+      .shop-3d-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="studio-shell">
+      <div class="controls">
+        <h1>DROPBRIDGE TRAILER STUDIO</h1>
+        <p style="margin:0;font-size:12.5px;color:#94a3b8;">
+          Renderiza en vivo a 1080×1920 · 60 FPS con motor 3D real, vitrina 360° de skins y banda sonora WebAudio.
+        </p>
+        <div class="row">
+          <label for="select-lang" style="font-size:13px;font-weight:700;">Idioma:</label>
+          <select id="select-lang">
+            <option value="es">ES · Español</option>
+            <option value="en">EN · English</option>
+          </select>
+        </div>
+        <button id="btn-play-trailer" type="button">▶️ Vista previa (30 s)</button>
+        <button id="btn-record-trailer" type="button" class="primary">🎬 Grabar y guardar MP4 (1080×1920)</button>
+        <div id="status">Cargando motor 3D, fuentes y recursos...</div>
+      </div>
+      <div class="preview-wrap">
+        <canvas id="stage" width="1080" height="1920"></canvas>
+      </div>
+    </div>
+
+    <div class="offscreen-hosts" aria-hidden="true">
+      <canvas id="engine-canvas" width="480" height="854"></canvas>
+      <div id="showcase-host"></div>
+    </div>
+
+    <script type="module" src="/tools/trailer-studio.ts"></script>
+  </body>
+</html>

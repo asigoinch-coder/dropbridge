@@ -792,7 +792,8 @@ export class LastBridgeEngine {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      powerPreference: 'high-performance'
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: this.isDevMode && window.location.pathname.includes('trailer-studio')
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.35 : 2));
     this.renderer.shadowMap.enabled = true;
@@ -1558,7 +1559,7 @@ export class LastBridgeEngine {
     this.capitalTd.skipPrep();
   }
 
-  private startCapitalTdForPreview(planetIdx: number): void {
+  private startCapitalTdForPreview(planetIdx: number, skipIntro = false): void {
     if (!this.assetsReady || !this.assets) return;
     const planet = CAMPAIGN_PLANETS[planetIdx] ?? CAMPAIGN_PLANETS[0];
     const zone = planet.regions[11];
@@ -1583,9 +1584,83 @@ export class LastBridgeEngine {
       tdMeta,
       this.assets,
       this.previewTdEntrance,
-      !this.qaCampaign
+      !skipIntro && !this.qaCampaign
     );
     this.status = 'capital_td';
+    this.emitHud();
+  }
+
+  public studioSwitchScene(mode: 'runner' | 'boss' | 'siege' | 'td' | 'space'): void {
+    if (!this.isDevMode || !this.assetsReady) return;
+    this.previewAutoplay = true;
+    this.previewGalaxy = true;
+    this.qaCampaign = false;
+    if (!this.sound.isMuted()) this.sound.toggleMute();
+    this.activeTutorial = null;
+    this.voice.stop();
+    this.toastText = null;
+    this.toastTimer = 0;
+    this.cinematicVeilOpacity = 0;
+
+    if (mode === 'runner') {
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 7;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 1;
+      this.campaign.conqueredCities = [];
+      this.campaign.underAttackZoneId = null;
+      this.meta.startSquadLevel = 12;
+      this.meta.damageLevel = 12;
+      this.meta.fireRateLevel = 12;
+      this.startCity(true);
+      this.squadCount = Math.max(24, this.squadCount);
+      this.toastText = null;
+      this.toastTimer = 0;
+      this.syncSquadFormation(true);
+    } else if (mode === 'boss') {
+      this.launchCapitalPreview('pyros', 'boss');
+      this.bossIntroTimer = 0;
+      this.resetCameraLens();
+      this.camera.position.copy(BOSS_CAM_POS);
+      this.camLookAt.copy(BOSS_CAM_LOOK);
+      this.camera.lookAt(this.camLookAt);
+      this.toastText = null;
+      this.toastTimer = 0;
+    } else if (mode === 'siege') {
+      this.campaign.selectedPlanetIndex = 0;
+      this.campaign.selectedRegionIndex = 5;
+      this.campaign.selectedTerritoryIndex = 0;
+      this.campaign.selectedCityIndex = 2;
+      this.campaign.conqueredCities = [];
+      this.meta.startSquadLevel = 12;
+      this.meta.damageLevel = 12;
+      this.meta.fireRateLevel = 12;
+      this.startCity(true);
+      this.squadCount = 30;
+      this.weapon = 'shotgun';
+      this.status = 'transition';
+      this.beginSiegeArrivalTransition();
+      this.siegeArrivalQueue = [];
+      this.spawnSiegeAlly('marine', -1.8, 2.2);
+      this.spawnSiegeAlly('shotgunner', 0.0, 2.0);
+      this.spawnSiegeAlly('moto', 1.8, 2.3);
+      this.spawnSiegeAlly('heavy', -0.9, 3.8);
+      this.resetCameraLens();
+      this.camera.position.copy(SIEGE_CAM_POS);
+      this.camLookAt.copy(SIEGE_CAM_LOOK);
+      this.camera.lookAt(this.camLookAt);
+      this.status = 'siege';
+      this.toastText = null;
+      this.toastTimer = 0;
+    } else if (mode === 'td') {
+      this.startCapitalTdForPreview(1, true);
+      this.toastText = null;
+      this.toastTimer = 0;
+    } else if (mode === 'space') {
+      this.startSpaceTravel(2);
+      this.toastText = null;
+      this.toastTimer = 0;
+    }
     this.emitHud();
   }
 

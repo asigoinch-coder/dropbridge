@@ -65,7 +65,7 @@ export default defineConfig({
     host: process.env.DROPBRIDGE_HOST || '127.0.0.1',
     port: 5173,
     watch: {
-      ignored: ['**/public/sfx/**', '**/android/**', '**/releases/**']
+      ignored: ['**/public/sfx/**', '**/android/**', '**/releases/**', '**/store-assets/**']
     }
   },
   plugins: [
@@ -113,6 +113,47 @@ export default defineConfig({
             return;
           }
           appendDevLog(CAMPAIGN_QA_LOG, req, res);
+        });
+
+        server.middlewares.use('/__save_marketing_asset', (req, res, next) => {
+          if (req.method !== 'POST') {
+            next();
+            return;
+          }
+          if (!isLoopback(req.socket.remoteAddress)) {
+            res.statusCode = 403;
+            res.end('forbidden');
+            return;
+          }
+          const urlObj = new URL(req.url ?? '', 'http://127.0.0.1');
+          const folder = urlObj.searchParams.get('folder') ?? '';
+          const name = urlObj.searchParams.get('name') ?? '';
+          if (folder !== 'video' || !/^[a-z0-9_-]+\.(mp4|webm)$/.test(name)) {
+            res.statusCode = 400;
+            res.end('invalid filename');
+            return;
+          }
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+          const MAX_BYTES = 120 * 1024 * 1024;
+          req.on('data', (chunk: Buffer) => {
+            totalBytes += chunk.length;
+            if (totalBytes <= MAX_BYTES) chunks.push(chunk);
+          });
+          req.on('end', () => {
+            if (totalBytes > MAX_BYTES) {
+              res.statusCode = 413;
+              res.end('file too large');
+              return;
+            }
+            const outDir = path.resolve(process.cwd(), 'store-assets', folder);
+            fs.mkdirSync(outDir, { recursive: true });
+            const outPath = path.join(outDir, name);
+            fs.writeFileSync(outPath, Buffer.concat(chunks));
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true, path: outPath, bytes: totalBytes }));
+          });
         });
       }
     }

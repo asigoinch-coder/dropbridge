@@ -185,6 +185,14 @@ export class SkinShowcase {
     if (this.ringInnerMat) this.ringInnerMat.color.setHex(accent.getHex());
   }
 
+  public isReady(): boolean {
+    return Boolean(this.renderer && this.rig);
+  }
+
+  public getCanvas(): HTMLCanvasElement | null {
+    return this.renderer?.domElement ?? null;
+  }
+
   public open(skin: MarineSkinDef, equippedSkin?: MarineSkinId): void {
     this.isOpen = true;
     this.currentSkin = skin;
